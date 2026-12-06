@@ -80,7 +80,7 @@ import moe.shizuku.manager.ui.component.ContributorWall
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.SegmentedCard
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.widget.Toast
@@ -109,6 +109,9 @@ import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.component.DesignPicker
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.settings.BugReportDialogActivity
 import moe.shizuku.manager.settings.SettingsBackup
@@ -287,6 +290,7 @@ fun SettingsScreen(
     var themeDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(ShizukuSettings.getLanguageTag()) }
+    val design = LocalDesign.current
     var useSystemColor by remember {
         mutableStateOf(ShizukuSettings.getPreferences().getBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, true))
     }
@@ -522,6 +526,7 @@ fun SettingsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            large = false,
             title = {
                 Text(
                     if (currentSection == null) stringResource(R.string.tab_settings)
@@ -1221,6 +1226,27 @@ fun SettingsScreen(
             }
 
             if (currentSection == SettingsSection.APPEARANCE) {
+            // The design comes first: it changes the most, and the rows under it depend on it.
+            item { SettingsSectionHeader(titleRes = R.string.settings_design) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.settings_design_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    DesignPicker(modifier = Modifier.fillMaxWidth())
+                    if (design != Design.EXPRESSIVE) {
+                        Text(
+                            stringResource(R.string.settings_design_colours_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+            }
             item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     item {
@@ -1243,6 +1269,7 @@ fun SettingsScreen(
                             onClick = { themeDialog = true }
                         )
                     }
+                    if (design == Design.EXPRESSIVE) {
                     item {
                         SegmentedListItem(
                             centerSlots = true,
@@ -1298,6 +1325,7 @@ fun SettingsScreen(
                                 onClick = { paletteDialog = true }
                             )
                         }
+                    }
                     }
                     item {
                         SegmentedListItem(

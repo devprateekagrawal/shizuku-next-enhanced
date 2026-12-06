@@ -54,6 +54,9 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VisibilityOff
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,7 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -100,6 +103,10 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.Helps
 import moe.shizuku.manager.Manifest
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.Detail
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalDesignColors
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbRoot
 import moe.shizuku.manager.home.showAccessibilityDialog
@@ -146,7 +153,7 @@ import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(bottomPadding: Dp) {
+fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
     val context = LocalContext.current
 
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
@@ -391,6 +398,43 @@ fun HomeScreen(bottomPadding: Dp) {
         if (updateAvailable) {
             runCatching { UpdateHelper.updateLastPromptedVersion() }
         }    }
+
+    // The start and stop actions, named once so both home layouts call the same code.
+    // Uses whichever method is set in Settings; never guesses from the last one that worked.
+    fun startServer() = startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
+        ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
+    }
+
+    // A bounce: forceStart replaces the running server instead of being ignored as
+    // "already running".
+    fun restartServer() = startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
+        ShizukuReceiverStarter.start(
+            context,
+            forceStart = true,
+            userInitiated = true,
+            reason = "home-restart"
+        )
+    }
+
+    fun startWireless() = startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
+        ShizukuReceiverStarter.start(
+            context,
+            userInitiated = true,
+            startMethod = ShizukuSettings.StartMethod.WIRELESS,
+            reason = "home-wireless"
+        )
+    }
+
+    fun startWith(@ShizukuSettings.StartMethod method: Int, reason: String) {
+        ShizukuReceiverStarter.start(
+            context,
+            userInitiated = true,
+            startMethod = method,
+            reason = reason
+        )
+    }
+
+    val design = LocalDesign.current
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -680,6 +724,189 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
+            if (design == Design.BENTO) {
+                // The Bento board: the same state and actions as the list below, as tiles.
+                item {
+                    BentoStatusTile(
+                        running = running,
+                        method = stringResource(startMethodLabelRes(startMethod)),
+                        actions = {
+                            ServerActionButtons(
+                                running = running,
+                                starting = startStatus is StartStatus.Starting,
+                                onStart = { startServer() },
+                                onStop = { stopShizuku(context) },
+                                onRestart = { restartServer() }
+                            )
+                        }
+                    )
+                }
+                item {
+                    StatusFactsCard(
+                        running = running,
+                        uid = uid,
+                        startMethodLabelRes = startMethodLabelRes(startMethod)
+                    )
+                }
+                item { BentoHeading(stringResource(R.string.home_bento_switches_heading)) }
+                item {
+                    DebuggingActionButtons(
+                        devOptions = devOptions,
+                        usbDebugging = usbDebugging,
+                        wirelessDebugging = wirelessDebugging,
+                        onDevOptions = {
+                            toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
+                        },
+                        onUsbDebugging = {
+                            toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) { usbDebugging = it }
+                        },
+                        wirelessSupported = wirelessSupported,
+                        onWirelessDebugging = {
+                            toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
+                                wirelessDebugging = it
+                            }
+                        }
+                    )
+                }
+                item { BentoHeading(stringResource(R.string.home_bento_protect_heading)) }
+                item {
+                    val colors = LocalDesignColors.current
+                    BentoTileGrid(
+                        listOf(
+                            BentoTileSpec(
+                                icon = Icons.Rounded.VisibilityOff,
+                                title = stringResource(R.string.home_bento_hiding),
+                                body = stringResource(
+                                    if (hidingActive) R.string.home_bento_hiding_on
+                                    else R.string.home_bento_hiding_off
+                                ),
+                                accent = colors.hide,
+                                soft = colors.hideSoft,
+                                wide = true,
+                                trailing = stringResource(R.string.home_bento_open),
+                                onClick = { onOpenDetail(Detail.HIDING) }
+                            ),
+                            BentoTileSpec(
+                                icon = Icons.Rounded.Shield,
+                                title = stringResource(R.string.tab_firewall),
+                                body = stringResource(R.string.home_bento_firewall_body),
+                                accent = colors.firewall,
+                                soft = colors.firewallSoft,
+                                onClick = { onOpenDetail(Detail.FIREWALL) }
+                            ),
+                            BentoTileSpec(
+                                icon = Icons.Rounded.RestartAlt,
+                                title = stringResource(R.string.tab_autostart),
+                                body = stringResource(R.string.home_bento_autostart_body),
+                                accent = colors.autostart,
+                                soft = colors.autostartSoft,
+                                onClick = { onOpenDetail(Detail.AUTOSTART) }
+                            )
+                        )
+                    )
+                }
+                item {
+                    BentoHeading(
+                        stringResource(R.string.home_bento_start_heading),
+                        stringResource(R.string.home_bento_start_summary)
+                    )
+                }
+                item {
+                    // Every way to start, always shown: on the board they are tiles, not a
+                    // fold. Disabled while Shizuku runs; Restart is how it is relaunched.
+                    val accent = MaterialTheme.colorScheme.primary
+                    val soft = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    val wirelessTitle = stringResource(R.string.home_wireless_adb_title)
+                    val wirelessBody = stringResource(R.string.home_wireless_adb_summary)
+                    val usbTitle = stringResource(R.string.home_usb_adb_title)
+                    val usbBody = stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
+                    val rootTitle = stringResource(R.string.home_root_title)
+                    val rootBody = stringResource(R.string.home_root_description, "Sui", "Sui")
+                        .stripHtmlTags()
+                    val systemTitle = stringResource(R.string.home_system_title)
+                    val systemBody = stringResource(R.string.home_system_summary)
+                    val adbTitle = stringResource(R.string.intents_adb_command)
+                    val adbBody = stringResource(R.string.home_adb_command_summary)
+                    val starts = buildList {
+                        if (wirelessSupported) {
+                            add(
+                                BentoTileSpec(
+                                    icon = Icons.Rounded.Wifi,
+                                    title = wirelessTitle,
+                                    body = wirelessBody,
+                                    accent = accent,
+                                    soft = soft,
+                                    enabled = !running,
+                                    onClick = { startWireless() }
+                                )
+                            )
+                        }
+                        add(
+                            BentoTileSpec(
+                                icon = Icons.Rounded.Usb,
+                                title = usbTitle,
+                                body = usbBody,
+                                accent = accent,
+                                soft = soft,
+                                enabled = !running,
+                                onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") }
+                            )
+                        )
+                        if (rooted || (adbRootSupported && ShizukuSettings.getAdbFallback())) {
+                            add(
+                                BentoTileSpec(
+                                    icon = Icons.Rounded.Numbers,
+                                    title = rootTitle,
+                                    body = rootBody,
+                                    accent = accent,
+                                    soft = soft,
+                                    enabled = !running,
+                                    onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") }
+                                )
+                            )
+                        }
+                        add(
+                            BentoTileSpec(
+                                icon = Icons.Rounded.AdminPanelSettings,
+                                title = systemTitle,
+                                body = systemBody,
+                                accent = accent,
+                                soft = soft,
+                                enabled = !running,
+                                onClick = { startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system") }
+                            )
+                        )
+                        add(
+                            BentoTileSpec(
+                                icon = Icons.Rounded.Computer,
+                                title = adbTitle,
+                                body = adbBody,
+                                accent = accent,
+                                soft = soft,
+                                enabled = !running,
+                                onClick = { showAdbCommand = true }
+                            )
+                        )
+                    }
+                    BentoTileGrid(starts)
+                }
+                item {
+                    val none = "-"
+                    BentoDeviceTile(
+                        listOf(
+                            stringResource(R.string.home_device_manager_version) to BuildConfig.VERSION_NAME,
+                            stringResource(R.string.home_device_android_version) to androidVersion(),
+                            stringResource(R.string.home_device_kernel_version) to kernelVersion(),
+                            stringResource(R.string.home_device_model) to deviceModel(),
+                            stringResource(R.string.home_device_fingerprint) to (Build.FINGERPRINT ?: none),
+                            stringResource(R.string.home_device_selinux) to
+                                (selinuxRes?.let { stringResource(it) } ?: none),
+                            stringResource(R.string.home_device_seccomp) to
+                                (seccompRes?.let { stringResource(it) } ?: none)
+                        )
+                    )
+                }
+            } else {
             item {
                 StatusCard(
                     running = running,
@@ -696,27 +923,14 @@ fun HomeScreen(bottomPadding: Dp) {
                     starting = startStatus is StartStatus.Starting,
                     // Uses whichever method is set in Settings; never guesses from the
                     // last one that happened to work.
-                    onStart = {
-                        startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                            ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
-                        }
-                    },
+                    onStart = { startServer() },
                     // One tap, no confirmation: stopping is a normal action and the
                     // dialog only slowed it down. The shared stop also cancels a start that
                     // is still queued, which a bare Shizuku.exit() cannot reach.
                     onStop = { stopShizuku(context) },
                     // A bounce: forceStart replaces the running server instead of
                     // being ignored as "already running".
-                    onRestart = {
-                        startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                            ShizukuReceiverStarter.start(
-                                context,
-                                forceStart = true,
-                                userInitiated = true,
-                                reason = "home-restart"
-                            )
-                        }
-                    }
+                    onRestart = { restartServer() }
                 )
             }
             item {
@@ -787,16 +1001,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                     stringResource(R.string.home_wireless_adb_summary)
                                 },
                                 enabled = !running,
-                                onClick = {
-                                    startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
-                                        ShizukuReceiverStarter.start(
-                                            context,
-                                            userInitiated = true,
-                                            startMethod = ShizukuSettings.StartMethod.WIRELESS,
-                                            reason = "home-wireless"
-                                        )
-                                    }
-                                }
+                                onClick = { startWireless() }
                             )
                         }
                         ExpressiveCard(
@@ -817,14 +1022,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
                             },
                             enabled = !running,
-                            onClick = {
-                                ShizukuReceiverStarter.start(
-                                    context,
-                                    userInitiated = true,
-                                    startMethod = ShizukuSettings.StartMethod.USB,
-                                    reason = "home-usb"
-                                )
-                            }
+                            onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") }
                         )
                         // adbd root is an ADB start, so the card is offered only while the
                         // fallback that makes it a root start is allowed.
@@ -846,14 +1044,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 title = stringResource(R.string.home_root_title),
                                 body = rootDescription,
                                 enabled = !running,
-                                onClick = {
-                                    ShizukuReceiverStarter.start(
-                                        context,
-                                        userInitiated = true,
-                                        startMethod = ShizukuSettings.StartMethod.ROOT,
-                                        reason = "home-root"
-                                    )
-                                }
+                                onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") }
                             )
                         }
                         ExpressiveCard(
@@ -861,14 +1052,7 @@ fun HomeScreen(bottomPadding: Dp) {
                             title = stringResource(R.string.home_system_title),
                             body = stringResource(R.string.home_system_summary),
                             enabled = !running,
-                            onClick = {
-                                ShizukuReceiverStarter.start(
-                                    context,
-                                    userInitiated = true,
-                                    startMethod = ShizukuSettings.StartMethod.SYSTEM,
-                                    reason = "home-system"
-                                )
-                            }
+                            onClick = { startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system") }
                         )
 
                         // Starting from a computer is the same kind of decision as the rest, so it
@@ -932,6 +1116,8 @@ fun HomeScreen(bottomPadding: Dp) {
                         )
                     }
                 }
+            }
+
             }
 
             if (diagnostics.isNotEmpty()) {

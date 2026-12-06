@@ -44,7 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
@@ -150,6 +150,7 @@ fun ModuleRepoScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            large = false,
             title = {
                 // Their search bar: the title itself becomes the field, rather than a field
                 // sitting in the list below it.

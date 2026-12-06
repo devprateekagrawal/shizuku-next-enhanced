@@ -40,7 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -307,6 +307,7 @@ fun CatalogScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            large = false,
             title = {
                 // The search the module screens have: the title itself becomes the field when the
                 // magnifier is pressed, rather than a field sitting in the list under it.

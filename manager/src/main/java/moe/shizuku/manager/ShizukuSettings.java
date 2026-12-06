@@ -66,6 +66,9 @@ public class ShizukuSettings {
         public static final String KEY_HIGH_CONTRAST = "high_contrast";
 
         public static final String KEY_USE_SYSTEM_COLOR = "use_system_color";
+
+        /** The app's look: bento, apple, oneui or expressive. Bento when unset. */
+        public static final String KEY_DESIGN = "design";
         /** Whether the floating navigation bar stays visible when a page scrolls. */
         public static final String KEY_ALWAYS_SHOW_NAVIGATION_BAR = "always_show_navigation_bar";
 

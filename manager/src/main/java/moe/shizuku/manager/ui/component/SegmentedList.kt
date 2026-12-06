@@ -28,7 +28,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.theme.Design
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
+import moe.shizuku.manager.ui.theme.LocalDesign
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 
 /**
  * A Material 3 list rendered as a single rounded container with dividers between
@@ -43,6 +48,34 @@ fun SegmentedColumn(
     // shape disappears and the grouping is lost. A hairline outline in the same tone
     // as the row dividers brings it back without lighting the page up.
     val outlined = LocalAmoledTheme.current
+    val design = LocalDesign.current
+
+    if (design == Design.EXPRESSIVE) {
+        // Material 3 Expressive's segmented list: every row its own small-cornered card, two dp
+        // apart, and the group's outer corners rounded by clipping the whole column. A row does
+        // not need to know whether it is the first or the last.
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .then(
+                    if (outlined) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = MaterialTheme.shapes.large
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val scope = SegmentedColumnScope(design)
+            scope.content()
+        }
+        return
+    }
 
     Surface(
         modifier = modifier
@@ -61,8 +94,11 @@ fun SegmentedColumn(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        val scope = SegmentedColumnScope()
-        Column { scope.content() }
+        val scope = SegmentedColumnScope(design)
+        Column(
+            // One UI's cards keep a little air above the first row and below the last.
+            modifier = if (design == Design.ONEUI) Modifier.padding(vertical = 6.dp) else Modifier
+        ) { scope.content() }
     }
 }
 
@@ -100,13 +136,31 @@ fun SegmentedCard(
     }
 }
 
-class SegmentedColumnScope {
+class SegmentedColumnScope(private val design: Design = Design.EXPRESSIVE) {
     private var count = 0
 
     @Composable
     fun item(content: @Composable () -> Unit) {
+        if (design == Design.EXPRESSIVE) {
+            count++
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(4.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) { content() }
+            return
+        }
         if (count > 0) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Inset separators, as each prototype draws them: Apple and Bento from the text's
+            // left edge, One UI inset on both sides.
+            HorizontalDivider(
+                modifier = when (design) {
+                    Design.ONEUI -> Modifier.padding(horizontal = 24.dp)
+                    else -> Modifier.padding(start = 16.dp)
+                },
+                thickness = if (design == Design.APPLE) 0.5.dp else 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         }
         count++
         content()
@@ -136,6 +190,7 @@ fun SegmentedListItem(
     switchEnabled: Boolean = true,
     onSwitchChange: ((Boolean) -> Unit)? = null
 ) {
+    val design = LocalDesign.current
     val dimmed = if (enabled) modifier else modifier.alpha(0.45f)
 
     // A row that carries a switch toggles from anywhere on it, which is what a settings row
@@ -187,7 +242,7 @@ fun SegmentedListItem(
 
     if (!centerSlots) {
         ListItem(
-            modifier = clickable,
+            modifier = if (design == Design.ONEUI) clickable.padding(horizontal = 8.dp) else clickable,
             headlineContent = headlineContent,
             supportingContent = supportingContent,
             leadingContent = leadingContent,
@@ -202,8 +257,11 @@ fun SegmentedListItem(
     Row(
         modifier = clickable
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .defaultMinSize(minHeight = if (design == Design.ONEUI) 62.dp else 56.dp)
+            .padding(
+                horizontal = if (design == Design.ONEUI) 24.dp else 16.dp,
+                vertical = if (design == Design.APPLE) 11.dp else if (design == Design.ONEUI) 14.dp else 12.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leadingContent != null) {

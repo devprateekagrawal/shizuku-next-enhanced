@@ -56,7 +56,7 @@ import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.televisionTextInput
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -426,6 +426,7 @@ fun AppsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectionMode && LocalWatch.current) {
             TopAppBar(
+                large = false,
                 title = {
                     Text(
                         stringResource(R.string.batch_selected_count, selected.size),
@@ -475,6 +476,7 @@ fun AppsScreen(
             )
         } else if (selectionMode) {
             TopAppBar(
+                large = false,
                 title = { Text(stringResource(R.string.batch_selected_count, selected.size)) },
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
@@ -496,6 +498,7 @@ fun AppsScreen(
             )
         } else if (LocalWatch.current) {
             TopAppBar(
+                large = false,
                 title = {
                     Text(
                         stringResource(R.string.tab_apps),

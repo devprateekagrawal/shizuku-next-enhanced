@@ -55,7 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -249,6 +249,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (selecting) {
             TopAppBar(
+                large = false,
                 // One line, and room for it: six action icons in this bar left the title about
                 // seventy points wide, which broke "1 selected" across three lines. They live in
                 // the overflow now and the count is the only thing up here.

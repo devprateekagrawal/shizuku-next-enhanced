@@ -1612,4 +1612,32 @@
 <string name="install_source_google_package_installer">Google Package Installer</string>
 <string name="install_source_aosp_package_installer">AOSP Package Installer</string>
 
+    <string name="settings_design">Design</string>
+    <string name="settings_design_summary">How the whole app looks. Switches at once, nothing restarts.</string>
+    <string name="design_bento">Bento</string>
+    <string name="design_bento_summary">Tile board, feature colours, floating dock</string>
+    <string name="design_apple">Apple</string>
+    <string name="design_apple_summary">Grouped lists, large titles, tab bar</string>
+    <string name="design_oneui">One UI</string>
+    <string name="design_oneui_summary">Tall header, round cards, easy reach</string>
+    <string name="design_expressive">Material Expressive</string>
+    <string name="design_expressive_summary">Material 3, follows your colours</string>
+    <string name="settings_design_colours_note">Bento, Apple and One UI use their own colours. Pick Material Expressive to use your wallpaper or an accent colour.</string>
+    <string name="home_bento_start_heading">Start Shizuku</string>
+    <string name="home_bento_start_summary">Choose how Shizuku gets its shell access.</string>
+    <string name="home_bento_switches_heading">Debugging switches</string>
+    <string name="home_bento_device">This device</string>
+    <string name="home_bento_running_title">Shizuku is running</string>
+    <string name="home_bento_stopped_title">Shizuku is not running</string>
+    <string name="home_bento_running_body">Apps you allowed can use shell-level access right now.</string>
+    <string name="home_bento_stopped_body">Start it below. Apps that need Shizuku wait until it is back.</string>
+    <string name="home_bento_hiding">Hiding</string>
+    <string name="home_bento_hiding_on">Watching your listed apps</string>
+    <string name="home_bento_hiding_off">Off. Open to choose apps to hide settings from.</string>
+    <string name="home_bento_open">Open</string>
+    <string name="home_bento_state_running">Running</string>
+    <string name="home_bento_state_stopped">Stopped</string>
+    <string name="home_bento_protect_heading">Protect and hide</string>
+    <string name="home_bento_firewall_body">Choose apps that may not use the internet.</string>
+    <string name="home_bento_autostart_body">Choose apps that may not start on their own.</string>
 </resources>
