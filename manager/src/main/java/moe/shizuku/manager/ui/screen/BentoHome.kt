@@ -151,9 +151,11 @@ internal fun BentoChip(text: String, onColor: Boolean = false) {
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),
         fontFamily = FontFamily.Monospace,
-        fontSize = 12.sp,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
         color = if (onColor) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1
+        // A long name wraps rather than being cut: the chip is there to be read.
+        maxLines = 3
     )
 }
 

@@ -1633,7 +1633,7 @@
     <string name="home_bento_stopped_body">Start it below. Apps that need Shizuku wait until it is back.</string>
     <string name="home_bento_hiding">Hiding</string>
     <string name="home_bento_hiding_on">Watching your listed apps</string>
-    <string name="home_bento_hiding_off">Off. Open to choose apps to hide settings from.</string>
+    <string name="home_bento_hiding_off">Open to choose apps to hide settings from.</string>
     <string name="home_bento_open">Open</string>
     <string name="home_bento_state_running">Running</string>
     <string name="home_bento_state_stopped">Stopped</string>

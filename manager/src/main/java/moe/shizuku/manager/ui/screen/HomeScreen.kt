@@ -1250,26 +1250,34 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             if (design == Design.ONEUI) {
                 // One UI's bottom-reachable actions: the same Start, Stop and Restart, held above
                 // the navigation bar over a fade, so they are never scrolled out of reach.
-                val fade = MaterialTheme.colorScheme.surface
-                Box(
+                // A short fade over the list, then the page colour solid behind the buttons, so a
+                // disabled (see-through) button never shows the list under it.
+                val page = MaterialTheme.colorScheme.background
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to fade.copy(alpha = 0f),
-                                0.3f to fade
-                            )
-                        )
-                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = bottomPadding + 8.dp)
                 ) {
-                    ServerActionButtons(
-                        running = running,
-                        starting = startStatus is StartStatus.Starting,
-                        onStart = { startServer() },
-                        onStop = { stopShizuku(context) },
-                        onRestart = { restartServer() }
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page)))
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(page)
+                            .padding(start = 12.dp, end = 12.dp, bottom = bottomPadding + 8.dp)
+                    ) {
+                        ServerActionButtons(
+                            running = running,
+                            starting = startStatus is StartStatus.Starting,
+                            onStart = { startServer() },
+                            onStop = { stopShizuku(context) },
+                            onRestart = { restartServer() }
+                        )
+                    }
                 }
             }
 
