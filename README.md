@@ -2,22 +2,30 @@
 
 <img src="docs/logo.png" width="132" alt="Shizuku Next">
 
-# Shizuku-Next
+# Shizuku-Next Enhanced
 
-An enhanced fork of Shizuku that lets apps use system APIs through ADB or root.
+An enhanced fork of [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) that adds a per-app **recovery grace** period — so apps that refuse to run while debugging is on can still be used, while Shizuku restores itself automatically.
 
 <img width="200" alt="Home screen" src="docs/screenshots/home.png">
 <img width="200" alt="Apps screen" src="docs/screenshots/apps.png">
 <img width="200" alt="Settings screen" src="docs/screenshots/settings.png">
 
-[![Stars](https://img.shields.io/github/stars/rushiranpise/Shizuku-Next?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/rushiranpise/Shizuku-Next/total?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/releases)
-[![Latest Stable](https://img.shields.io/github/v/release/rushiranpise/Shizuku-Next?style=for-the-badge&label=Latest%20Stable)](https://github.com/rushiranpise/Shizuku-Next/releases/latest)
-[![Latest Beta](https://img.shields.io/github/v/release/rushiranpise/Shizuku-Next?include_prereleases&style=for-the-badge&label=Latest%20Beta)](https://github.com/rushiranpise/Shizuku-Next/releases)
-[![Issues](https://img.shields.io/github/issues/rushiranpise/Shizuku-Next?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/issues)
-[![Crowdin](https://img.shields.io/badge/Translate-Crowdin-2e3340?style=for-the-badge&logo=crowdin)](https://crowdin.com/project/Shizuku-Next)
+Built on [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) &middot; original [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku) &middot; Apache-2.0
 
 </div>
+
+## This is an enhanced fork
+
+**Shizuku-Next Enhanced** is a fork of [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next). All of Shizuku — the privileged server, the API, the ADB/root start methods, the app, and the base per-app signal-hiding feature — is the work of the upstream projects and is used here under the Apache License 2.0.
+
+**What this fork adds** is a per-app **recovery grace** system on top of the existing per-app hiding. Upstream already hides an app's objected-to debugging signals *while that app is in the foreground*; this fork adds a configurable grace period that keeps them hidden for a chosen time *after* the app leaves — so the app survives permission dialogs, floating windows and hand-offs (for example a UPI/banking hand-off) — with:
+
+- **Max-grace:** when several listed apps are open at once, the *longest* grace governs; a short-grace app can't cut a long-grace one short.
+- **Automatic recovery** when the held app is closed or the grace timer ends.
+- A **live countdown notification** (large timer, *Start Shizuku now* / *+1 min*).
+- A per-app **grace configuration screen**, and a **Back-to-Hiding** navigation fix.
+
+See **[CONTRIBUTIONS.md](CONTRIBUTIONS.md)** and **[NOTICE](NOTICE)** for a precise, file-by-file statement of what is original to this fork and what remains upstream.
 
 ## About
 
@@ -139,6 +147,7 @@ The debug task builds a debuggable server. In Android Studio, enable **Always in
 
 - [RikkaW / RikkaApps](https://github.com/RikkaApps/Shizuku) - original Shizuku, server, and API.
 - [thedjchi](https://github.com/thedjchi/Shizuku) - upstream fork and many inherited features.
+- [rushiranpise / Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) - the direct upstream this fork is built on.
 - [kerneldroid](https://github.com/kerneldroid) - [Nightzuku](https://github.com/kerneldroid/Nightzuku), where the ADB modules feature comes from: the module format itself, actions and services, and the `window.Shizuku` WebUI bridge.
 - [Shevery](https://github.com/HmnDev-Tech/shevery) - the published module API and guide this app's module support is written against, and the module catalogue it searches.
 - [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall) (AhmetCanArslan) - the firewall's fallback to the system API where a ROM has no connectivity command for it to use, and the technique behind it: the interface reached as Shizuku with a wrapped binder, by reflection.
