@@ -113,7 +113,7 @@ fun DesignNavigationBar(
     modifier: Modifier = Modifier
 ) {
     // An iOS tab bar stays put while the page scrolls, so Apple never hides it.
-    val hideModifier = if (hideState == null || design == Design.APPLE) {
+    val hideModifier = if (hideState == null || design == Design.APPLE || design == Design.ONEUI) {
         Modifier
     } else {
         Modifier.graphicsLayer {

@@ -89,6 +89,7 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.AutoStartGate
 import moe.shizuku.manager.manage.BlockedGates
 import moe.shizuku.manager.manage.FirewallChain
+import moe.shizuku.manager.manage.FirewallGate
 import moe.shizuku.manager.manage.FirewallAppMode
 import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.FirewallMode
@@ -519,30 +520,10 @@ fun LabsToggleScreen(
                     // of them and a refusal reads the same wherever it was asked for.
                     refused = !AutoStartGate.setOn(context, checked)
                 } else {
-                    // The firewall's list is about an app op and has no rule of its own - what it
-                    // acts on is what the platform reports - so the gate keeps the list itself: off
-                    // writes it down and puts every app on it back, on puts those apps back again.
-                    // A round trip therefore returns exactly what was there, which is what makes
-                    // offering it safe.
-                    val key = feature.name
-                    if (checked) {
-                        BlockedGates.kept(key).forEach { app -> writeBlocked(app, true) }
-                        BlockedGates.setEnabled(key, true)
-                    } else {
-                        // Only a list that was actually put back is remembered, and only then is
-                        // the gate switched off: reporting off over apps the platform still blocks
-                        // is a switch that says it worked while nothing changed, which is how this
-                        // was reported (issue #101).
-                        val current = PackageTools.readFirewallBlockedInstalled(context)
-                        val stayed = current.filterNot { app -> writeBlocked(app, false) }
-                        if (stayed.isEmpty()) {
-                            BlockedGates.setKept(key, current)
-                            BlockedGates.setEnabled(key, false)
-                        } else {
-                            refused = true
-                            BlockedGates.setEnabled(key, true)
-                        }
-                    }
+                    // The firewall's list is about an app op and has no rule of its own, so the
+                    // gate keeps the list itself; FirewallGate holds that rule, shared with the
+                    // switch on Home so both work the list the same way.
+                    refused = !FirewallGate.setOn(context, checked)
                 }
                 // The watch starts and stops with the gates, so it is told to look again: turning
                 // the last one off has nothing left to do.

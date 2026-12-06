@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -86,6 +87,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +112,8 @@ import moe.shizuku.manager.ui.theme.LocalDesignColors
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbRoot
 import moe.shizuku.manager.home.showAccessibilityDialog
+import moe.shizuku.manager.manage.AutoStartGate
+import moe.shizuku.manager.manage.FirewallGate
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
@@ -188,6 +192,13 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
         mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
     }
     var hidingActive by remember { mutableStateOf(false) }
+    // The Bento board's quick switches: each feature's whole list, armed or not.
+    var firewallOn by remember { mutableStateOf(FirewallGate.isOn()) }
+    var autostartOn by remember { mutableStateOf(AutoStartGate.isOn()) }
+    // A running recovery grace, for the Bento ring: whose it is, and how much is left of how much.
+    var graceApp by remember { mutableStateOf<String?>(null) }
+    var graceLeft by remember { mutableStateOf(0L) }
+    var graceTotal by remember { mutableStateOf(0L) }
     // Saved, so the section somebody opened is still open after a rotation.
     var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
@@ -295,6 +306,8 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
         // for force dark as well, and up for a list that a mode has been switched off around.
         // Only hiding that is armed and live makes the warning under it true.
         hidingActive = HidingWatchService.isRunning() && Hiding.isActive()
+        firewallOn = FirewallGate.isOn()
+        autostartOn = AutoStartGate.isOn()
         // A start that is already running has nothing left to report; without this a
         // "starting" state from a path that finishes elsewhere would stick.
         if (running) {
@@ -436,6 +449,48 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
 
     val design = LocalDesign.current
 
+    // The ring counts down once a second, from the grace the watch keeps in this process. Only
+    // Bento draws it; nothing runs for the other designs.
+    if (design == Design.BENTO) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                val pkg = Hiding.graceAppName()
+                val left = Hiding.graceRemainingMillis()
+                if (pkg != null && left > 0L) {
+                    if (pkg != graceApp) {
+                        graceApp = runCatching {
+                            val pm = context.packageManager
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
+                        graceTotal = 0L
+                    }
+                    graceTotal = maxOf(graceTotal, Hiding.graceMinutesFor(pkg) * 60_000L, left)
+                    graceLeft = left
+                } else {
+                    graceApp = null
+                    graceLeft = 0L
+                }
+                kotlinx.coroutines.delay(1_000L)
+            }
+        }
+    }
+
+    // One path for both quick switches: switch at once, do the work off the main thread, then
+    // show what the list really is, and say so when the platform kept some app blocked.
+    fun setGate(firewall: Boolean, on: Boolean) {
+        if (firewall) firewallOn = on else autostartOn = on
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                val ok = if (firewall) FirewallGate.setOn(context, on) else AutoStartGate.setOn(context, on)
+                HidingWatchService.refresh(context)
+                ok
+            }
+            firewallOn = FirewallGate.isOn()
+            autostartOn = AutoStartGate.isOn()
+            if (!done) Toast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.app_name)) },
@@ -450,7 +505,12 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
             // A warning about where Android says Shizuku's permission lives, and nothing more:
@@ -770,29 +830,45 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                 }
                 item { BentoHeading(stringResource(R.string.home_bento_protect_heading)) }
                 item {
+                    BentoHidingTile(
+                        on = hidingActive,
+                        graceApp = graceApp,
+                        remainingMillis = graceLeft,
+                        totalMillis = graceTotal,
+                        accent = LocalDesignColors.current.hide,
+                        onOpen = { onOpenDetail(Detail.HIDING) },
+                        // The notification's two actions, the same calls its receiver makes.
+                        onStartNow = {
+                            scope.launch(Dispatchers.IO) {
+                                Hiding.endGraceNow()
+                                Hiding.reconcile()
+                                HidingWatchService.refresh(context)
+                            }
+                        },
+                        onExtend = {
+                            scope.launch(Dispatchers.IO) {
+                                Hiding.extendGraceMillis(1)
+                                HidingWatchService.refresh(context)
+                            }
+                        }
+                    )
+                }
+                item { BentoHeading(stringResource(R.string.home_bento_quick_heading)) }
+                item {
                     val colors = LocalDesignColors.current
                     BentoTileGrid(
                         listOf(
-                            BentoTileSpec(
-                                icon = Icons.Rounded.VisibilityOff,
-                                title = stringResource(R.string.home_bento_hiding),
-                                body = stringResource(
-                                    if (hidingActive) R.string.home_bento_hiding_on
-                                    else R.string.home_bento_hiding_off
-                                ),
-                                accent = colors.hide,
-                                soft = colors.hideSoft,
-                                wide = true,
-                                filled = true,
-                                trailing = stringResource(R.string.home_bento_open),
-                                onClick = { onOpenDetail(Detail.HIDING) }
-                            ),
                             BentoTileSpec(
                                 icon = Icons.Rounded.Shield,
                                 title = stringResource(R.string.tab_firewall),
                                 body = stringResource(R.string.home_bento_firewall_body),
                                 accent = colors.firewall,
                                 soft = colors.firewallSoft,
+                                tech = "chain3",
+                                // Both lists are shell calls, so they switch only while Shizuku runs.
+                                toggle = firewallOn,
+                                toggleEnabled = running,
+                                onToggle = { setGate(firewall = true, on = it) },
                                 onClick = { onOpenDetail(Detail.FIREWALL) }
                             ),
                             BentoTileSpec(
@@ -801,6 +877,10 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                                 body = stringResource(R.string.home_bento_autostart_body),
                                 accent = colors.autostart,
                                 soft = colors.autostartSoft,
+                                tech = AutoStartGate.OP,
+                                toggle = autostartOn,
+                                toggleEnabled = running,
+                                onToggle = { setGate(firewall = false, on = it) },
                                 onClick = { onOpenDetail(Detail.AUTOSTART) }
                             )
                         )
@@ -916,7 +996,8 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                 )
             }
 
-            item {
+            // One UI keeps them in a bar above the navigation instead, within thumb reach.
+            if (design != Design.ONEUI) item {
                 // The actions sit outside the status card and stay on screen in the
                 // same place, so the buttons don't move around as the state changes.
                 ServerActionButtons(
@@ -1166,9 +1247,35 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             }
             }
 
+            if (design == Design.ONEUI) {
+                // One UI's bottom-reachable actions: the same Start, Stop and Restart, held above
+                // the navigation bar over a fade, so they are never scrolled out of reach.
+                val fade = MaterialTheme.colorScheme.surface
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to fade.copy(alpha = 0f),
+                                0.3f to fade
+                            )
+                        )
+                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = bottomPadding + 8.dp)
+                ) {
+                    ServerActionButtons(
+                        running = running,
+                        starting = startStatus is StartStatus.Starting,
+                        onStart = { startServer() },
+                        onStop = { stopShizuku(context) },
+                        onRestart = { restartServer() }
+                    )
+                }
+            }
+
             ScrollToTopButton(
                 listState = listState,
-                bottomPadding = bottomPadding,
+                bottomPadding = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp,
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
@@ -1614,6 +1721,9 @@ private fun ButtonIconLabel(
 }
 
 private val RestartBlue = Color(0xFF2563EB)
+
+/** Room One UI's floating action bar takes above the navigation: the 56 dp row and its margins. */
+private val OneUiActionsHeight = 80.dp
 
 /**
  * Start, Stop and Restart below the status card, all always visible. An action that

@@ -1640,4 +1640,11 @@
     <string name="home_bento_protect_heading">Protect and hide</string>
     <string name="home_bento_firewall_body">Choose apps that may not use the internet.</string>
     <string name="home_bento_autostart_body">Choose apps that may not start on their own.</string>
+    <string name="home_bento_quick_heading">Quick switches</string>
+    <string name="home_bento_on_open">On ›</string>
+    <string name="home_bento_off_open">Off ›</string>
+    <string name="home_bento_grace_left">left</string>
+    <string name="home_bento_grace_idle">idle</string>
+    <string name="home_bento_hiding_off_title">Hiding is off</string>
+    <string name="home_bento_hiding_idle_body">Nothing is held right now. The ring fills when a listed app leaves the screen.</string>
 </resources>

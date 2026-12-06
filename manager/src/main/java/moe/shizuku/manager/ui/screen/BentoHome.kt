@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -33,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.theme.LocalDesignColors
 
 /*
@@ -52,6 +61,12 @@ internal class BentoTileSpec(
     val wide: Boolean = false,
     val trailing: String? = null,
     val filled: Boolean = false,
+    /** The real name behind the tile, in the small monospace chip under its sentence. */
+    val tech: String? = null,
+    /** A quick on/off for the whole feature, drawn in the tile's corner; null for no switch. */
+    val toggle: Boolean? = null,
+    val toggleEnabled: Boolean = true,
+    val onToggle: (Boolean) -> Unit = {},
     val onClick: () -> Unit
 )
 
@@ -225,6 +240,13 @@ private fun BentoTile(tile: BentoTileSpec, modifier: Modifier) {
                     Icon(tile.icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.weight(1f))
+                if (tile.toggle != null) {
+                    ExpressiveSwitch(
+                        checked = tile.toggle,
+                        onCheckedChange = tile.onToggle,
+                        enabled = tile.toggleEnabled
+                    )
+                }
                 tile.trailing?.let {
                     Text(
                         it,
@@ -251,6 +273,165 @@ private fun BentoTile(tile: BentoTileSpec, modifier: Modifier) {
                 maxLines = if (tile.wide) 3 else 4,
                 overflow = TextOverflow.Ellipsis
             )
+            tile.tech?.let {
+                Spacer(Modifier.height(8.dp))
+                BentoChip(it, onColor = tile.filled)
+            }
+        }
+    }
+}
+
+/** m:ss, the way the countdown reads in the ring and in the notification. */
+private fun countdown(millis: Long): String {
+    val s = (millis.coerceAtLeast(0L) + 999L) / 1000L
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+/**
+ * The Hiding tile: the feature's indigo, and a ring that empties as a recovery grace runs out. Idle
+ * it says what it is watching; while a grace holds the settings off for an app that has left the
+ * screen it counts down, with the notification's two ways to cut it short.
+ */
+@Composable
+internal fun BentoHidingTile(
+    on: Boolean,
+    graceApp: String?,
+    remainingMillis: Long,
+    totalMillis: Long,
+    accent: Color,
+    onOpen: () -> Unit,
+    onStartNow: () -> Unit,
+    onExtend: () -> Unit
+) {
+    val live = graceApp != null && remainingMillis > 0L
+    val progress = if (live && totalMillis > 0L) {
+        (remainingMillis.toFloat() / totalMillis).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val soft = Color.White.copy(alpha = 0.82f)
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = accent,
+        contentColor = Color.White
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.home_bento_hiding),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    stringResource(if (on) R.string.home_bento_on_open else R.string.home_bento_off_open),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val width = 8.dp.toPx()
+                        val inset = width / 2
+                        val arcSize = androidx.compose.ui.geometry.Size(size.width - width, size.height - width)
+                        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.2f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width)
+                        )
+                        if (progress > 0f) {
+                            drawArc(
+                                color = Color.White,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (live) countdown(remainingMillis) else "\u2014",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        )
+                        Text(
+                            stringResource(if (live) R.string.home_bento_grace_left else R.string.home_bento_grace_idle),
+                            fontSize = 11.sp,
+                            color = soft
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            live -> stringResource(R.string.hiding_grace_notification_title, graceApp!!)
+                            on -> stringResource(R.string.home_bento_hiding_on)
+                            else -> stringResource(R.string.home_bento_hiding_off_title)
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        when {
+                            live -> stringResource(R.string.hiding_grace_notification_text)
+                            on -> stringResource(R.string.home_bento_hiding_idle_body)
+                            else -> stringResource(R.string.home_bento_hiding_off)
+                        },
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = soft
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    BentoChip(
+                        when {
+                            live -> "hiding_grace_minutes \u00b7 ${(totalMillis + 59_999L) / 60_000L}"
+                            on -> "HidingWatchService \u00b7 watching"
+                            else -> "HidingWatchService \u00b7 off"
+                        },
+                        onColor = true
+                    )
+                }
+            }
+            if (live) {
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.2f),
+                        contentColor = Color.White
+                    )
+                    FilledTonalButton(onClick = onStartNow, colors = colors, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.hiding_grace_start_now), maxLines = 1)
+                    }
+                    FilledTonalButton(onClick = onExtend, colors = colors) {
+                        Text(stringResource(R.string.hiding_grace_extend), maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
