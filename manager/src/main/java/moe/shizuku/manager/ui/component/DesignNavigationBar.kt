@@ -112,7 +112,8 @@ fun DesignNavigationBar(
     hideState: NavigationHideState?,
     modifier: Modifier = Modifier
 ) {
-    val hideModifier = if (hideState == null) {
+    // An iOS tab bar stays put while the page scrolls, so Apple never hides it.
+    val hideModifier = if (hideState == null || design == Design.APPLE) {
         Modifier
     } else {
         Modifier.graphicsLayer {
@@ -224,7 +225,8 @@ private fun AppleTabBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(scheme.surfaceContainer.copy(alpha = 0.94f))
+            // No backdrop blur on Android, so near-solid: content under it must not read through.
+            .background(scheme.surfaceContainer.copy(alpha = 0.985f))
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant)
         Row(

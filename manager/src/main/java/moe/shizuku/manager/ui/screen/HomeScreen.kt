@@ -783,6 +783,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                                 accent = colors.hide,
                                 soft = colors.hideSoft,
                                 wide = true,
+                                filled = true,
                                 trailing = stringResource(R.string.home_bento_open),
                                 onClick = { onOpenDetail(Detail.HIDING) }
                             ),

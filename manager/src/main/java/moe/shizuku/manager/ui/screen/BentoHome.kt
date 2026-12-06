@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ internal class BentoTileSpec(
     val enabled: Boolean = true,
     val wide: Boolean = false,
     val trailing: String? = null,
+    val filled: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -60,29 +62,45 @@ internal fun BentoStatusTile(
     method: String,
     actions: @Composable () -> Unit
 ) {
-    val colors = LocalDesignColors.current
-    val state = if (running) colors.good else colors.bad
+    val scheme = MaterialTheme.colorScheme
+    val content = if (running) Color.White else scheme.onSurface
+    val secondary = if (running) Color.White.copy(alpha = 0.9f) else scheme.onSurfaceVariant
+    val dot = if (running) Color(0xFFB9FFD9) else scheme.outline
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = scheme.surfaceContainer,
+        contentColor = content
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(
+            modifier = Modifier
+                .then(
+                    if (running) {
+                        Modifier.background(
+                            Brush.linearGradient(listOf(Color(0xFF16A36F), Color(0xFF0E7F57)))
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(18.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .background(state, CircleShape)
+                        .background(dot, CircleShape)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped),
-                    color = state,
+                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped)
+                        .uppercase(),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 12.sp,
+                    letterSpacing = 0.6.sp
                 )
                 Spacer(Modifier.weight(1f))
-                BentoChip(method)
+                BentoChip(method, onColor = running)
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -98,7 +116,7 @@ internal fun BentoStatusTile(
                     if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = secondary
             )
             Spacer(Modifier.height(14.dp))
             actions()
@@ -108,15 +126,18 @@ internal fun BentoStatusTile(
 
 /** A small monospace label, the way the board marks a technical value. */
 @Composable
-internal fun BentoChip(text: String) {
+internal fun BentoChip(text: String, onColor: Boolean = false) {
     Text(
         text,
         modifier = Modifier
-            .background(LocalDesignColors.current.techBackground, RoundedCornerShape(8.dp))
+            .background(
+                if (onColor) Color.White.copy(alpha = 0.18f) else LocalDesignColors.current.techBackground,
+                RoundedCornerShape(8.dp)
+            )
             .padding(horizontal = 8.dp, vertical = 3.dp),
         fontFamily = FontFamily.Monospace,
         fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (onColor) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1
     )
 }
@@ -127,13 +148,15 @@ internal fun BentoHeading(title: String, summary: String? = null) {
     Column(modifier = Modifier.padding(start = 4.dp, top = 8.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
             fontWeight = FontWeight.ExtraBold
         )
         if (summary != null) {
             Text(
                 summary,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -184,23 +207,28 @@ private fun BentoTile(tile: BentoTileSpec, modifier: Modifier) {
         enabled = tile.enabled,
         modifier = modifier.alpha(if (tile.enabled) 1f else 0.5f),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = if (tile.filled) tile.accent else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (tile.filled) Color.White else MaterialTheme.colorScheme.onSurface
     ) {
+        val accent = if (tile.filled) Color.White else tile.accent
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .background(tile.soft, RoundedCornerShape(13.dp)),
+                        .background(
+                            if (tile.filled) Color.White.copy(alpha = 0.18f) else tile.soft,
+                            RoundedCornerShape(13.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(tile.icon, contentDescription = null, tint = tile.accent, modifier = Modifier.size(22.dp))
+                    Icon(tile.icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 tile.trailing?.let {
                     Text(
                         it,
-                        color = tile.accent,
+                        color = accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         maxLines = 1
@@ -219,7 +247,7 @@ private fun BentoTile(tile: BentoTileSpec, modifier: Modifier) {
             Text(
                 tile.body,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (tile.filled) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (tile.wide) 3 else 4,
                 overflow = TextOverflow.Ellipsis
             )

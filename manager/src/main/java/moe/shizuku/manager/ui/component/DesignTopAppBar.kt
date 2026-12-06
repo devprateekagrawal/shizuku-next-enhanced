@@ -159,7 +159,7 @@ fun TopAppBar(
 
     val spec = when (design) {
         Design.APPLE -> BarSpec(row = 44.dp, largeHeight = 52.dp, largeSize = 34, largeWeight = FontWeight.Bold, largeStart = 16.dp, centred = true)
-        Design.ONEUI -> BarSpec(row = 56.dp, largeHeight = 132.dp, largeSize = 36, largeWeight = FontWeight.Bold, largeStart = 28.dp, centred = false)
+        Design.ONEUI -> BarSpec(row = 56.dp, largeHeight = 168.dp, largeSize = 36, largeWeight = FontWeight.Bold, largeStart = 28.dp, centred = false)
         else -> BarSpec(row = 64.dp, largeHeight = 64.dp, largeSize = 38, largeWeight = FontWeight.Normal, largeStart = 20.dp, centred = false)
     }
     val collapse = LocalTitleCollapse.current

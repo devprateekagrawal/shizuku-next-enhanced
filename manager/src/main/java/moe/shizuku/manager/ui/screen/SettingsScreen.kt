@@ -526,7 +526,6 @@ fun SettingsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            large = false,
             title = {
                 Text(
                     if (currentSection == null) stringResource(R.string.tab_settings)
