@@ -476,6 +476,29 @@ object Hiding {
     private val graceDeadlines = ConcurrentHashMap<String, Long>()
 
     /**
+     * Each held app's own session boundary: the wall-clock time it was last genuinely in front -
+     * its resume, or when the read was live the moment it was last seen there. A close is judged
+     * against the app's own last use, never one mark shared across every held app at once.
+     *
+     * The grace map spans several apps, and a single shared "hidden since" mark could not tell them
+     * apart: a long grace kept that mark alive, so a short-grace app that was closed and gone still
+     * read as closed (its exit sat after the mark) - and once the long grace ended and the mark was
+     * forgotten, the same app read as never closed and a stale foreground report re-armed its grace.
+     * Keyed per app, each boundary survives another app's grace and is only moved forward when its
+     * own app is seen in front again, which is the one event - a genuine reopen - that should re-arm.
+     * Wall-clock (not elapsedRealtime) so it compares against the exit records, which are wall-clock.
+     */
+    private val sessionStart = ConcurrentHashMap<String, Long>()
+
+    /**
+     * The app's own session boundary for a close check, falling back to the shared hidden-since mark
+     * the first time an app is seen - before it has a boundary of its own - which keeps the plain
+     * foreground-only path (grace 0, no hold to protect) exactly as it was.
+     */
+    private fun sessionStartFor(packageName: String): Long =
+        sessionStart[packageName] ?: hiddenSince()
+
+    /**
      * Whether the last pass saw a grace's app genuinely in front. A grace clock is kept wound while
      * its app is open, so the deadline alone cannot tell "open" from "held"; this can, and it is
      * what keeps the countdown notification from showing while the app it speaks for is on screen.
@@ -518,6 +541,7 @@ object Hiding {
      */
     fun endGraceNow() {
         graceDeadlines.clear()
+        sessionStart.clear()
         graceActiveInFront = false
     }
 
@@ -546,13 +570,25 @@ object Hiding {
             val millis = graceMillisFor(inFront)
             // Grace > 0 winds this app's own deadline; grace 0 restores just this app, leaving every
             // other held app's deadline untouched (the old single-slot code cleared them all here).
-            if (millis > 0L) graceDeadlines[inFront] = now + millis
-            else graceDeadlines.remove(inFront)
+            if (millis > 0L) {
+                graceDeadlines[inFront] = now + millis
+                // Record this app's own session boundary - its resume, or now for a live read - so a
+                // later close is judged against this app's last use, not a mark shared with the
+                // others. Only ever moved forward, so a genuine reopen past an earlier exit re-arms.
+                val resume = foregroundResumedAt ?: System.currentTimeMillis()
+                val previous = sessionStart[inFront]
+                if (previous == null || resume > previous) sessionStart[inFront] = resume
+            } else {
+                graceDeadlines.remove(inFront)
+                sessionStart.remove(inFront)
+            }
         }
-        // Drop every grace that has run out or whose app the user has been seen to close: that is
-        // the moment the app is really gone and the server can come straight back for it.
+        // Drop every grace that has run out or whose app the user has been seen to close since that
+        // app's own last use: that is the moment the app is really gone and the server can come
+        // straight back for it. The boundary is kept past the prune, so a stale report that names the
+        // closed app again cannot re-arm it while another app's grace still holds.
         graceDeadlines.entries.removeAll { (pkg, until) ->
-            until <= now || closedByUserSince(pkg, hiddenSince())
+            until <= now || closedByUserSince(pkg, sessionStartFor(pkg))
         }
         // The held apps, plus the genuine foreground when it is one we hide for even at grace 0.
         val active = HashSet(graceDeadlines.keys)
@@ -796,7 +832,7 @@ object Hiding {
             // platform can still name the stopped app in front, and arming the grace from that stale
             // report would, if the reopen then failed, hold the settings off past the 15-second hold.
             // A genuine resume releases the hold above this line, so a real reopen still arms grace.
-            it != opening && !closedByUserSince(it, hiddenSince()) && mayActFor(it)
+            it != opening && !closedByUserSince(it, sessionStartFor(it)) && mayActFor(it)
         }
         // The observed app in front, plus - once an app leaves - every app a grace is still holding
         // the settings off for, until each one's grace runs out or the user is seen to close it.
