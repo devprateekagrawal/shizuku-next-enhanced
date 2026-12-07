@@ -1,0 +1,31 @@
+Shizuku-Next Enhanced
+Copyright 2026 the Shizuku-Next Enhanced contributors (@devprateekagrawal)
+
+This product is an enhanced fork of Shizuku-Next
+(https://github.com/rushiranpise/Shizuku-Next), which itself descends from:
+
+  - RikkaApps/Shizuku  (https://github.com/RikkaApps/Shizuku)
+      original Shizuku, privileged server and API
+  - thedjchi/Shizuku   (https://github.com/thedjchi/Shizuku)
+      intermediate fork
+
+All of the above are licensed under the Apache License, Version 2.0, and the
+copyright in that work is retained by its respective authors. This fork keeps
+their LICENSE unchanged.
+
+Changes made in this fork (Apache License, Version 2.0;
+Copyright 2026 the Shizuku-Next Enhanced contributors):
+
+  This fork adds a per-app "recovery grace" system on top of the upstream
+  per-app signal-hiding feature: a configurable grace period that keeps an
+  app's hidden debugging signals suppressed for a chosen time after the app
+  leaves the foreground (with the longest active grace governing when several
+  apps are open), automatic restoration on app close or grace expiry, a live
+  countdown notification, a per-app grace configuration screen, and a
+  Back-to-Hiding navigation fix.
+
+  The base per-app signal-hiding feature itself is upstream work, not part of
+  these changes.
+
+See CONTRIBUTIONS.md for the full, file-by-file statement of what this fork
+adds and what remains upstream.
