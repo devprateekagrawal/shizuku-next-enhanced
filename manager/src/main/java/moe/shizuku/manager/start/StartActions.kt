@@ -39,7 +39,10 @@ import rikka.shizuku.Shizuku
  */
 fun stopShizuku(context: Context): Boolean {
     ShizukuSettings.setManuallyStopped(true)
-    WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+    // Before the first unlock WorkManager has not been set up and asking for it throws.
+    if (context.ensureWorkManager()) {
+        WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+    }
     // And the start the foreground service began before the unlock, if it is still going.
     LockedBootStartService.cancelRun("stopped by the user") {}
 
