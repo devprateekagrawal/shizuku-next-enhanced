@@ -499,12 +499,12 @@ fun CenteredMessage(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun AppIcon(pi: PackageInfo) {
+fun AppIcon(pi: PackageInfo, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val context = LocalContext.current
     val icon = remember(pi.packageName) {
         runCatching { pi.applicationInfo!!.loadIcon(context.packageManager) }.getOrNull()
     }
-    AppIcon(icon)
+    AppIcon(icon, size)
 }
 
 /**
@@ -512,24 +512,24 @@ fun AppIcon(pi: PackageInfo) {
  * name, or one whose application record is gone because it is no longer installed.
  */
 @Composable
-fun AppIcon(packageName: String) {
+fun AppIcon(packageName: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val context = LocalContext.current
     val icon = remember(packageName) {
         runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
     }
-    AppIcon(icon)
+    AppIcon(icon, size)
 }
 
 @Composable
-private fun AppIcon(drawable: android.graphics.drawable.Drawable?) {
+private fun AppIcon(drawable: android.graphics.drawable.Drawable?, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val bitmap by produceState<ImageBitmap?>(null, drawable) {
         value = withContext(Dispatchers.IO) {
             runCatching { drawable?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull()
         }
     }
     if (bitmap != null) {
-        Image(bitmap = bitmap!!, contentDescription = null, modifier = Modifier.size(40.dp))
+        Image(bitmap = bitmap!!, contentDescription = null, modifier = Modifier.size(size))
     } else {
-        Spacer(modifier = Modifier.size(40.dp))
+        Spacer(modifier = Modifier.size(size))
     }
 }

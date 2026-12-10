@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One UI / Material Expressive header buttons (prototype ou-bar / mx-bar). -->
+    <string name="header_search">Search</string>
+    <string name="header_more">More</string>
+    <string name="header_search_title">Search Shizuku</string>
+    <string name="header_search_plain">Jump to any tab or Labs tool.</string>
+    <string name="header_search_hint">Search screens and tools</string>
+    <string name="header_search_none">Nothing matches. Try another word.</string>
+    <string name="header_home_plain">Whether Shizuku is running, and how to start it</string>
+    <string name="header_more_settings_plain">Theme, start options and behaviour</string>
+</resources>

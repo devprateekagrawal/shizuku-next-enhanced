@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -137,7 +139,9 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 fun ModulesScreen(
     bottomPadding: Dp = 0.dp,
     active: Boolean = true,
-    onFullscreenChange: (Boolean) -> Unit = {}
+    onFullscreenChange: (Boolean) -> Unit = {},
+    /** Set when Modules is opened as a screen of its own (Apple, from Labs). */
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -328,6 +332,7 @@ fun ModulesScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
+                ownSearch = true,
                 large = false,
                 title = {
                     // Their search bar: the title itself becomes the field, rather than a field
@@ -359,6 +364,13 @@ fun ModulesScreen(
                     }
                 },
                 windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(ProtoIcons.back, contentDescription = null)
+                        }
+                    }
+                },
                 actions = {
                     TelevisionRefreshButton(refreshing, refresh)
                     if (searching) {

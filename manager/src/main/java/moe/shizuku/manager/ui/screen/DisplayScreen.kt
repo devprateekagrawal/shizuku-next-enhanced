@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -202,7 +203,7 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             }
         )

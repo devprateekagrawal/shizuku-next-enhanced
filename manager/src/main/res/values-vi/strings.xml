@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Bắt đầu bằng cách sử dụng gỡ lỗi không dây.</string>
     <string name="home_usb_adb_title"><![CDATA[Khởi chạy qua gỡ lỗi USB]]></string>
     <string name="home_usb_adb_summary">Sử dụng cổng ADB hiện có để khởi động.</string>
-    <string name="home_support_body">Shizuku-Next miễn phí và không có quảng cáo. Sự giúp đỡ của bạn sẽ giúp nhà phát triển có thêm thời gian duy trì ứng dụng.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced miễn phí và không có quảng cáo. Sự giúp đỡ của bạn sẽ giúp nhà phát triển có thêm thời gian duy trì ứng dụng.</string>
     <string name="diagnostics_title">Chẩn đoán</string>
     <string name="diagnostics_copy">Sao chép chẩn đoán</string>
     <string name="diagnostics_copied">Thông tin chẩn đoán đã được sao chép</string>
@@ -616,11 +616,11 @@
     <string name="permissions_pairing_service_restricted">Cho phép cài đặt bị hạn chế trong thông tin ứng dụng.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_action_continue">Tiếp tục</string>
-    <string name="setup_welcome_title">Chào mừng đến với Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next khởi động và quản lý dịch vụ Shizuku, cho phép các ứng dụng sử dụng các quyền thường yêu cầu adb hoặc root. Mọi thứ ở đây có thể được thay đổi trong Cài đặt.</string>
+    <string name="setup_welcome_title">Chào mừng đến với Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced khởi động và quản lý dịch vụ Shizuku, cho phép các ứng dụng sử dụng các quyền thường yêu cầu adb hoặc root. Mọi thứ ở đây có thể được thay đổi trong Cài đặt.</string>
     <string name="setup_start_title">Shizuku nên bắt đầu như thế nào?</string>
     <string name="setup_start_body">Thao tác này quyết định nguồn cấp quyền cho dịch vụ. Bạn có thể thay đổi trong Cài đặt, mục Phương thức khởi động.</string>
     <string name="setup_root_body">Một lần nhấn, không cần cáp và không cần ghép nối. Cần một trình quản lý gốc cấp quyền truy cập cho Shizuku.</string>
@@ -636,7 +636,7 @@
     <string name="settings_translate_note">Dịch ứng dụng trên Crowdin.</string>
     <string name="settings_report_bug">Báo cáo lỗi</string>
     <string name="settings_support_coffee">Tặng nhà phát triển một ly cà phê</string>
-    <string name="settings_support_coffee_note">Hãy ủng hộ sự phát triển của Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Hãy ủng hộ sự phát triển của Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Người đóng góp</string>
     <string name="settings_contributors_hint">Kéo để khám phá · Nhấn lại để zoom · Nhấp để xem chi tiết</string>
     <!--
@@ -888,7 +888,7 @@
     <string name="accessibility_write_failed">Không thể thay đổi dịch vụ. Kiểm tra xem Shizuku có đang chạy không.</string>
     <string name="accessibility_notification_channel">Dịch vụ trợ năng</string>
     <string name="accessibility_notification_title">Đã bật dịch vụ trợ năng</string>
-    <string name="accessibility_notification_text">Shizuku-Next bật lại các dịch vụ đã bị tắt khi Android tắt chúng.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced bật lại các dịch vụ đã bị tắt khi Android tắt chúng.</string>
     <string name="wifi_passwords_show">Hiện mật khẩu</string>
     <string name="wifi_passwords_hide">Ẩn mật khẩu</string>
     <string name="wifi_passwords_copy">Sao chép mật khẩu</string>

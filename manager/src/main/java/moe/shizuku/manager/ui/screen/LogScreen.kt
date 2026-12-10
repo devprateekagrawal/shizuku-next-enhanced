@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.pageSearchTarget
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.os.Process
@@ -145,7 +147,7 @@ fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             }
         )
@@ -549,7 +551,7 @@ private fun SavedTab(bottomPadding: Dp) {
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 IconButton(onClick = { viewing = null }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
                 Text(open.file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Box(modifier = Modifier.weight(1f))
@@ -864,7 +866,8 @@ private fun SearchField(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .televisionTextInput(MaterialTheme.shapes.extraLarge),
+            .televisionTextInput(MaterialTheme.shapes.extraLarge)
+            .pageSearchTarget(),
         placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {

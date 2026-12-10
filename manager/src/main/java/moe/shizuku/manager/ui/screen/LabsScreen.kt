@@ -1,5 +1,8 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.material.icons.outlined.Layers
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
 import android.content.Context
 import android.os.Build
 import androidx.annotation.StringRes
@@ -69,7 +72,9 @@ import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.ui.Detail
-import moe.shizuku.manager.ui.component.FeaturePlateIcon
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoTileItem
+import moe.shizuku.manager.ui.component.ProtoTiles
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
@@ -130,70 +135,28 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
         }
         active = withContext(Dispatchers.IO) { activeFeatures(context) }
     }
-    // Every feature there is, in no particular order. The order is worked out below.
-    val entries = listOfNotNull(
-        LabEntry(R.string.tab_manage, Icons.Outlined.AdminPanelSettings, Detail.APP_OPS),
-        LabEntry(R.string.tab_shell, Icons.Outlined.Terminal, Detail.SHELL),
-        // Chain 3 exists from Android 11, but not every older ROM exposes it. The row is shown
-        // only after the device answers, because a row whose switches cannot do anything is
-        // worse than no row.
-        if (firewallAvailable) {
-            LabEntry(
-                AppToggleFeature.FIREWALL.titleRes,
-                AppToggleFeature.FIREWALL.icon,
-                Detail.FIREWALL
-            )
-        } else {
-            null
-        },
-        LabEntry(
-            AppToggleFeature.AUTOSTART.titleRes,
-            AppToggleFeature.AUTOSTART.icon,
-            Detail.AUTOSTART
-        ),
-        // The six hiding modes are one row rather than six: they are the same list with a
-        // different setting behind it, and six rows of the same shape was most of the list.
-        LabEntry(R.string.tab_hiding, Icons.Outlined.VisibilityOff, Detail.HIDING),
-        LabEntry(R.string.tab_log, Icons.AutoMirrored.Outlined.ReceiptLong, Detail.LOG),
-        LabEntry(R.string.tab_device_info, Icons.Outlined.PhoneAndroid, Detail.DEVICE_INFO),
-        LabEntry(R.string.tab_force_dark, Icons.Outlined.DarkMode, Detail.FORCE_DARK),
-        // The audio service's own `set-ringer-mode` command arrived with Android 15; before it
-        // there is nothing this could hold the mode with, so the row is not offered.
-        if (RingerLock.isSupported()) {
-            LabEntry(R.string.tab_sound_lock, Icons.Outlined.Lock, Detail.RINGER_LOCK)
-        } else {
-            null
-        },
-        LabEntry(R.string.tab_accessibility, Icons.Outlined.AccessibilityNew, Detail.ACCESSIBILITY),
-        LabEntry(R.string.tab_activities, Icons.Outlined.Widgets, Detail.ACTIVITIES),
-        LabEntry(R.string.labs_quick_tiles, Icons.Outlined.Tune, Detail.QUICK_TILES),
-        LabEntry(R.string.tab_power, Icons.Outlined.PowerSettingsNew, Detail.POWER),
-        LabEntry(R.string.tab_display, Icons.Outlined.AspectRatio, Detail.DISPLAY),
-        // The platform added this change with Android 16. On an older device the command has
-        // nothing to apply, so a row whose switches could only fail is not offered.
-        if (RotationOverride.isSupported()) {
-            LabEntry(R.string.tab_rotation, Icons.Outlined.ScreenRotation, Detail.ROTATION)
-        } else {
-            null
-        },
-        LabEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, Detail.WIFI_PASSWORDS),
-        LabEntry(R.string.tab_files, Icons.Outlined.FolderOpen, Detail.FILES),
-        LabEntry(R.string.tab_install, Icons.Outlined.Android, Detail.INSTALL),
-        LabEntry(R.string.lab_more_apps, Icons.Outlined.Extension, Detail.MORE_APPS)
-    )
-
-    // By name, not by the order these features arrived in. A list is read by looking something up:
-    // the order they were built in put the six hiding lists after the two that need a running
-    // server, so finding one meant reading the whole list. Sorted here rather than written out in
-    // order above, so a row added later cannot land in the wrong place - it goes wherever its name
-    // goes.
-    val rows = entries
-        .map { entry -> entry to stringResource(entry.labelRes) }
-        .sortedBy { (_, label) -> label.lowercase() }
+    // In the prototype's order (prototypes/engine/core.js `labs`): the features people come for
+    // first, then the tools. Entries the device cannot run are left out, as before, and a tool
+    // that is a tab of its own in this design (Apple: Hiding; the others: Modules) is not a tile.
+    val design = LocalDesign.current
+    val entries = labEntries(design, firewallAvailable)
+    val tiles = entries.map { e ->
+        ProtoTileItem(
+            icon = e.icon,
+            name = stringResource(e.labelRes),
+            plain = stringResource(e.plainRes),
+            active = e.detail in active,
+            key = e.detail.name,
+            // The tile that opened a detail takes the focus back when it closes, on a TV.
+            focus = Modifier.televisionReturnFocus(e.detail),
+            onClick = { onOpenDetail(e.detail) },
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.tab_labs)) },
+            subtitle = stringResource(R.string.header_labs_sub),
             windowInsets = watchTopAppBarInsets(),
         )
 
@@ -206,55 +169,9 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 16.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
-            items(rows, key = { (entry, _) -> entry.detail.name }) { (entry, label) ->
-                SegmentedCard {
-                    SegmentedListItem(
-                        // The item that opened a detail takes the focus back when it closes, on a
-                        // TV; off one this is nothing.
-                        modifier = Modifier.televisionReturnFocus(entry.detail),
-                        centerSlots = true,
-                        // The icon keeps the tinted plate it had on the tiles. It is what makes
-                        // the list scannable the way a launcher's icons are: at this size the
-                        // outline of the icon alone is not enough to tell one row from another at
-                        // a glance, and the colour is what the eye lands on first.
-                        leadingContent = {
-                            Box {
-                                FeaturePlateIcon(entry.icon)
-
-                                // On the plate's corner, the same mark the tiles carried: a mode
-                                // that is on with apps listed looks exactly like one that is off
-                                // from here, and this is the one thing about a row that changes on
-                                // its own.
-                                if (entry.detail in active) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .offset(x = 2.dp, y = 2.dp)
-                                            .size(ActiveDotSize)
-                                            .background(ActiveGreen, CircleShape)
-                                    )
-                                }
-                            }
-                        },
-                        headlineContent = { Text(label) },
-                        trailingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null
-                            )
-                        },
-                        onClick = { onOpenDetail(entry.detail) }
-                    )
-                }
-            }
+                item("tiles") { ProtoTiles(tiles) }
             }
 
             ScrollToTopButton(
@@ -332,9 +249,49 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
     }
 }
 
+/**
+ * The Labs tiles in the prototype's order (prototypes/engine/core.js `labs`), also the list the
+ * header's app-wide search offers. Entries the device cannot run are left out, and a tool that is
+ * a tab of its own in this design (Apple: Hiding; the others: Modules) is not a tile.
+ */
+internal fun labEntries(
+    design: Design,
+    // Android 13 is known to have chain 3; before that the caller asks the device.
+    firewallAvailable: Boolean = FirewallChain.supportsFirewall() &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+): List<LabEntry> = listOfNotNull(
+    if (design != Design.APPLE) LabEntry(R.string.tab_hiding, R.string.labs_plain_hiding, ProtoIcons.hiding, Detail.HIDING) else null,
+    // Chain 3 exists from Android 11, but not every older ROM exposes it. The tile is shown
+    // only after the device answers, because a tile whose switches cannot do anything is
+    // worse than no tile.
+    if (firewallAvailable) LabEntry(AppToggleFeature.FIREWALL.titleRes, R.string.labs_plain_firewall, ProtoIcons.firewall, Detail.FIREWALL) else null,
+    LabEntry(AppToggleFeature.AUTOSTART.titleRes, R.string.labs_plain_autostart, ProtoIcons.autostart, Detail.AUTOSTART),
+    LabEntry(R.string.tab_log, R.string.labs_plain_log, ProtoIcons.log, Detail.LOG),
+    // Apple's tab bar has Hiding where Modules is, so Modules is reached from here.
+    if (design == Design.APPLE) LabEntry(R.string.tools_modules, R.string.labs_plain_modules, ProtoIcons.modules, Detail.MODULES) else null,
+    LabEntry(R.string.tab_manage, R.string.labs_plain_appops, ProtoIcons.perm, Detail.APP_OPS),
+    LabEntry(R.string.tab_shell, R.string.labs_plain_shell, ProtoIcons.terminal, Detail.SHELL),
+    LabEntry(R.string.tab_force_dark, R.string.labs_plain_forcedark, ProtoIcons.moon, Detail.FORCE_DARK),
+    // The audio service's own `set-ringer-mode` command arrived with Android 15.
+    if (RingerLock.isSupported()) LabEntry(R.string.tab_sound_lock, R.string.labs_plain_soundlock, ProtoIcons.sound, Detail.RINGER_LOCK) else null,
+    LabEntry(R.string.tab_activities, R.string.labs_plain_activities, ProtoIcons.open, Detail.ACTIVITIES),
+    LabEntry(R.string.tab_power, R.string.labs_plain_power, ProtoIcons.power, Detail.POWER),
+    LabEntry(R.string.tab_display, R.string.labs_plain_display, ProtoIcons.display, Detail.DISPLAY),
+    // The platform added this change with Android 16.
+    if (RotationOverride.isSupported()) LabEntry(R.string.tab_rotation, R.string.labs_plain_rotation, ProtoIcons.rotate, Detail.ROTATION) else null,
+    LabEntry(R.string.tab_wifi_passwords, R.string.labs_plain_wifipw, ProtoIcons.wifikey, Detail.WIFI_PASSWORDS),
+    LabEntry(R.string.tab_files, R.string.labs_plain_files, ProtoIcons.folder, Detail.FILES),
+    LabEntry(R.string.tab_install, R.string.labs_plain_installer, ProtoIcons.download, Detail.INSTALL),
+    LabEntry(R.string.tab_accessibility, R.string.labs_plain_a11y, ProtoIcons.a11y, Detail.ACCESSIBILITY),
+    LabEntry(R.string.labs_quick_tiles, R.string.labs_plain_qstiles, ProtoIcons.tile, Detail.QUICK_TILES),
+    LabEntry(R.string.tab_device_info, R.string.labs_plain_devinfo, ProtoIcons.phone, Detail.DEVICE_INFO),
+    LabEntry(R.string.lab_more_apps, R.string.labs_plain_catalog, ProtoIcons.apps, Detail.MORE_APPS),
+)
+
 /** One row of the list: what it is called, what is on it, and where it goes. */
-private data class LabEntry(
+internal data class LabEntry(
     @StringRes val labelRes: Int,
+    @StringRes val plainRes: Int,
     val icon: ImageVector,
     val detail: Detail
 )

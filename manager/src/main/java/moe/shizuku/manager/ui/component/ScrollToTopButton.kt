@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ui.theme.LocalWatch
@@ -34,6 +35,9 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 /**
  * Watches the display setting, so turning the button off removes one that is already on screen.
  */
+/** How far down a page is scrolled before the button shows: the prototype's `.deep` (600px). */
+private val DEEP_SCROLL = 600.dp
+
 @Composable
 private fun rememberShowScrollToTop(): Boolean {
     val preferences = ShizukuSettings.getPreferences()
@@ -79,9 +83,19 @@ fun ScrollToTopButton(
     // landed on top of the last row it was supposed to help with.
     if (LocalWatch.current) return
     if (!rememberShowScrollToTop()) return
-    val scrolled by remember {
+    // The prototype shows it once the page is scrolled past 600dp (`.phone.deep .totop`). A lazy
+    // list knows only the rows on screen, so rows above are counted at the sizes last seen (or the
+    // average of those seen) to get how far down the page is.
+    val deepPx = with(LocalDensity.current) { DEEP_SCROLL.toPx() }
+    val sizes = remember(listState) { HashMap<Int, Int>() }
+    val scrolled by remember(listState, deepPx) {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            val first = listState.firstVisibleItemIndex
+            listState.layoutInfo.visibleItemsInfo.forEach { sizes[it.index] = it.size }
+            val avg = if (sizes.isEmpty()) 0 else sizes.values.sum() / sizes.size
+            var above = 0
+            for (i in 0 until first) above += sizes[i] ?: avg
+            above + listState.firstVisibleItemScrollOffset > deepPx
         }
     }
     val scope = rememberCoroutineScope()
@@ -119,7 +133,8 @@ fun ScrollToTopButton(
 ) {
     if (LocalWatch.current) return
     if (!rememberShowScrollToTop()) return
-    val scrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val deepPx = with(LocalDensity.current) { DEEP_SCROLL.toPx() }
+    val scrolled by remember(deepPx) { derivedStateOf { scrollState.value > deepPx } }
     val scope = rememberCoroutineScope()
 
     AnimatedVisibility(

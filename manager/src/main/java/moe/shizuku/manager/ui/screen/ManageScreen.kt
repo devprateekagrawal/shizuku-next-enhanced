@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
@@ -365,6 +366,7 @@ fun ManageScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
             large = false,
             title = {
                 Text(
@@ -396,7 +398,7 @@ fun ManageScreen(
                 } else if (onBack != null) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            ProtoIcons.back,
                             contentDescription = null
                         )
                     }

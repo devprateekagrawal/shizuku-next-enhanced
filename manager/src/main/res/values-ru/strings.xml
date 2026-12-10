@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Запускается через беспроводную отладку.</string>
     <string name="home_usb_adb_title"><![CDATA[Запуск через отладку по USB]]></string>
     <string name="home_usb_adb_summary">Запускается через отладку по USB.</string>
-    <string name="home_support_body">Shizuku-Next бесплатен и не содержит рекламы. Чашка кофе помогает возместить время, затрачиваемое на поддержку проекта.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced бесплатен и не содержит рекламы. Чашка кофе помогает возместить время, затрачиваемое на поддержку проекта.</string>
     <string name="diagnostics_title">Диагностика</string>
     <string name="diagnostics_copy">Копировать диагностику</string>
     <string name="diagnostics_copied">Диагностика скопирована</string>
@@ -870,14 +870,14 @@
     <string name="permissions_pairing_service_restricted">Разрешите ограниченные настройки в информации о приложении.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">Шаг %1$d/%2$d</string>
     <string name="setup_action_skip">Пропустить</string>
     <string name="setup_action_continue">Продолжить</string>
     <string name="setup_action_done">Готово</string>
-    <string name="setup_welcome_title">Добро пожаловать в Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next запускает и управляет сервисом Shizuku, позволяющим программам использовать разрешения, для которых обычно требуются adb или root. Все здесь можно изменить позже в настройках.</string>
+    <string name="setup_welcome_title">Добро пожаловать в Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced запускает и управляет сервисом Shizuku, позволяющим программам использовать разрешения, для которых обычно требуются adb или root. Все здесь можно изменить позже в настройках.</string>
     <string name="setup_start_title">С чего должен начать Shizuku?</string>
     <string name="setup_start_body">Это определяет, откуда сервис получает свои разрешения. Вы можете изменить это позже в настройках в разделе \"Способ запуска\".</string>
     <string name="setup_root_title">Root</string>
@@ -896,7 +896,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Сообщить об ошибке</string>
     <string name="settings_support_coffee">Поддержать автора</string>
-    <string name="settings_support_coffee_note">Поддержите разработку Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Поддержите разработку Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Участники</string>
     <string name="settings_contributors_hint">Перетаскивайте для навигации · изменяйте масштаб щипком · коснитесь для подробностей</string>
     <!--
@@ -1363,7 +1363,7 @@
     <string name="accessibility_write_failed">Не удается изменить службу. Убедитесь, что Shizuku запущен.</string>
     <string name="accessibility_notification_channel">Службы специальных возможностей</string>
     <string name="accessibility_notification_title">Услуги доступности остаются активными</string>
-    <string name="accessibility_notification_text">Shizuku-Next снова включает заблокированные сервисы, когда Android их отключает.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced снова включает заблокированные сервисы, когда Android их отключает.</string>
     <string name="wifi_passwords_show">Показать пароль</string>
     <string name="wifi_passwords_hide">Скрыть пароль</string>
     <string name="wifi_passwords_copy">Копировать пароль</string>

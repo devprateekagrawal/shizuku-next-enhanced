@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -307,6 +308,7 @@ fun CatalogScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
             large = false,
             title = {
                 // The search the module screens have: the title itself becomes the field when the
@@ -332,7 +334,7 @@ fun CatalogScreen(
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {

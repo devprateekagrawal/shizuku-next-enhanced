@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.pageSearchTarget
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -233,7 +235,7 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {
@@ -730,6 +732,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .televisionTextInput(MaterialTheme.shapes.extraLarge)
+            .pageSearchTarget()
     )
 }
 

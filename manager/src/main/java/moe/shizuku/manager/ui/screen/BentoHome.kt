@@ -1,26 +1,37 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,15 +40,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.shizuku.manager.R
@@ -45,239 +61,432 @@ import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.theme.LocalDesignColors
 
 /*
- * The Bento design's home: the same state and the same actions as the list home, laid out as a
- * board of tiles. Every tile here stands for something the list home has too; nothing is shown
- * twice and nothing is left out.
+ * The Bento design's home, laid out as the prototype's board of tiles: radius 24, padding 16,
+ * 10 between tiles, a 34dp icon box. Plain words only: no code chips beside a sentence. Code is
+ * shown only where the code is the content (the version label, the fingerprint).
  */
 
-/** One tile of the board. A [wide] tile takes the whole row; the others go two to a row. */
-internal class BentoTileSpec(
-    val icon: ImageVector,
-    val title: String,
-    val body: String,
-    val accent: Color,
-    val soft: Color,
-    val enabled: Boolean = true,
-    val wide: Boolean = false,
-    val trailing: String? = null,
-    val filled: Boolean = false,
-    /** The real name behind the tile, in the small monospace chip under its sentence. */
-    val tech: String? = null,
-    /** A quick on/off for the whole feature, drawn in the tile's corner; null for no switch. */
-    val toggle: Boolean? = null,
-    val toggleEnabled: Boolean = true,
-    val onToggle: (Boolean) -> Unit = {},
-    val onClick: () -> Unit
-)
+internal val BentoTileShape = RoundedCornerShape(24.dp)
+private val BentoButtonShape = RoundedCornerShape(14.dp)
+internal val BentoGap = 10.dp
 
-/** The big status tile: a coloured dot, what is happening in a heading, and the actions. */
+/** The tile surface every board tile shares. */
+@Composable
+internal fun BentoCard(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val inner: @Composable () -> Unit = {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier, shape = BentoTileShape, color = color, contentColor = contentColor, content = inner)
+    } else {
+        Surface(modifier = modifier, shape = BentoTileShape, color = color, contentColor = contentColor, content = inner)
+    }
+}
+
+/** The 34dp rounded icon box at the top of a tile. */
+@Composable
+internal fun BentoIconBox(icon: ImageVector, tint: Color, background: Color) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .background(background, RoundedCornerShape(11.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+    }
+}
+
+@Composable
+private fun BentoTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun BentoSmall(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, fontSize = 12.5.sp, lineHeight = 17.sp, color = color)
+}
+
+/** The board's button: 14dp corners, bold label; [small] is the tile-sized one. */
+@Composable
+private fun BentoButton(
+    text: String,
+    onClick: () -> Unit,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+    small: Boolean = false,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    loading: Boolean = false
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.defaultMinSize(minHeight = if (small) 32.dp else 42.dp),
+        shape = BentoButtonShape,
+        contentPadding = if (small) PaddingValues(horizontal = 14.dp, vertical = 6.dp) else PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = content,
+            disabledContainerColor = container.copy(alpha = container.alpha * 0.45f),
+            disabledContentColor = content.copy(alpha = 0.45f)
+        )
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = content)
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, fontSize = if (small) 13.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** A monospace value, for code that is the content itself (the version label, the fingerprint). */
+@Composable
+internal fun BentoCode(text: String, onColor: Boolean = false, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier
+            .background(
+                if (onColor) Color.White.copy(alpha = 0.18f) else LocalDesignColors.current.techBackground,
+                RoundedCornerShape(5.dp)
+            )
+            .padding(horizontal = 6.dp, vertical = 1.5.dp),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.5.sp,
+        lineHeight = 15.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (onColor) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        // Wraps like the prototype's chip (version on line one, API on line two).
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/**
+ * The status tile: green while Shizuku runs, a plain card while it is stopped. Stopped it offers
+ * one start with the configured method; running it offers Restart and Stop. While a start is in
+ * flight the start shows its progress and Stop sits beside it, so a start that hangs can be
+ * called off.
+ */
 @Composable
 internal fun BentoStatusTile(
     running: Boolean,
-    method: String,
-    actions: @Composable () -> Unit
+    starting: Boolean,
+    version: String,
+    startLabel: String,
+    onStart: () -> Unit,
+    onRestart: () -> Unit,
+    onStop: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val content = if (running) Color.White else scheme.onSurface
-    val secondary = if (running) Color.White.copy(alpha = 0.9f) else scheme.onSurfaceVariant
-    val dot = if (running) Color(0xFFB9FFD9) else scheme.outline
+    val dark = LocalDesignColors.current.techBackground.luminanceIsDark()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = BentoTileShape,
         color = scheme.surfaceContainer,
-        contentColor = content
+        contentColor = if (running) Color.White else scheme.onSurface
     ) {
         Column(
             modifier = Modifier
                 .then(
-                    if (running) {
-                        Modifier.background(
-                            Brush.linearGradient(listOf(Color(0xFF16A36F), Color(0xFF0E7F57)))
-                        )
-                    } else {
-                        Modifier
-                    }
+                    if (running) Modifier.background(Brush.linearGradient(listOf(Color(0xFF16A36F), Color(0xFF0E7F57))))
+                    else Modifier
                 )
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
-                        .background(dot, CircleShape)
-                )
-                Spacer(Modifier.width(8.dp))
+                        .size(17.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (running) {
+                        Box(Modifier.size(17.dp).background(Color(0x40B9FFD9), CircleShape))
+                    }
+                    Box(Modifier.size(9.dp).background(if (running) Color(0xFFB9FFD9) else scheme.outline, CircleShape))
+                }
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped)
-                        .uppercase(),
+                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped).uppercase(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     letterSpacing = 0.6.sp
                 )
                 Spacer(Modifier.weight(1f))
-                BentoChip(method, onColor = running)
+                BentoCode(version, onColor = running)
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title),
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.alpha(0.9f)
+            )
             Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(
-                    if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title
-                ),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(
-                    if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondary
-            )
-            Spacer(Modifier.height(14.dp))
-            actions()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (running) {
+                    BentoButton(
+                        text = stringResource(R.string.action_restart),
+                        onClick = onRestart,
+                        container = Color.White.copy(alpha = 0.2f),
+                        content = Color.White,
+                        icon = Icons.Rounded.Refresh,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoButton(
+                        text = stringResource(R.string.action_stop),
+                        onClick = onStop,
+                        container = if (dark) Color.Black.copy(alpha = 0.35f) else Color.White,
+                        content = if (dark) Color(0xFFFFB4AB) else Color(0xFFC62828),
+                        icon = Icons.Rounded.Stop,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    BentoButton(
+                        text = startLabel,
+                        onClick = onStart,
+                        enabled = !starting,
+                        loading = starting,
+                        container = scheme.primary,
+                        content = Color.White,
+                        icon = Icons.Rounded.PlayArrow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (starting) {
+                        BentoButton(
+                            text = stringResource(R.string.action_stop),
+                            onClick = onStop,
+                            container = scheme.error.copy(alpha = 0.12f),
+                            content = scheme.error,
+                            icon = Icons.Rounded.Stop
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-/** A small monospace label, the way the board marks a technical value. */
-@Composable
-internal fun BentoChip(text: String, onColor: Boolean = false) {
-    Text(
-        text,
-        modifier = Modifier
-            .background(
-                if (onColor) Color.White.copy(alpha = 0.18f) else LocalDesignColors.current.techBackground,
-                RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        color = if (onColor) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-        // A long name wraps rather than being cut: the chip is there to be read.
-        maxLines = 3
-    )
-}
+private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
 
 /** A section heading on the board, with an optional line under it. */
 @Composable
 internal fun BentoHeading(title: String, summary: String? = null) {
-    Column(modifier = Modifier.padding(start = 4.dp, top = 8.dp)) {
-        Text(
-            title,
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+    Column(
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
         if (summary != null) {
             Text(
                 summary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
-/** Tiles two to a row, a wide tile alone on its row; the two in a row share one height. */
+/** Two tiles side by side, sharing one height. */
 @Composable
-internal fun BentoTileGrid(tiles: List<BentoTileSpec>) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val rows = mutableListOf<List<BentoTileSpec>>()
-        var pending: BentoTileSpec? = null
-        for (tile in tiles) {
-            if (tile.wide) {
-                pending?.let { rows += listOf(it) }
-                pending = null
-                rows += listOf(tile)
-            } else if (pending == null) {
-                pending = tile
-            } else {
-                rows += listOf(pending, tile)
-                pending = null
-            }
-        }
-        pending?.let { rows += listOf(it) }
-
-        for (row in rows) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                for (tile in row) {
-                    BentoTile(tile, Modifier.weight(1f).fillMaxHeight())
-                }
-                // A lone half tile keeps its half, so it lines up with the pairs above it.
-                if (row.size == 1 && !row[0].wide) Spacer(Modifier.weight(1f))
-            }
-        }
+internal fun BentoPair(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(BentoGap)
+    ) {
+        left(Modifier.weight(1f).fillMaxHeight())
+        right(Modifier.weight(1f).fillMaxHeight())
     }
 }
 
+/** The dashed note: an info mark and one plain sentence. */
 @Composable
-private fun BentoTile(tile: BentoTileSpec, modifier: Modifier) {
-    Surface(
-        onClick = tile.onClick,
-        enabled = tile.enabled,
-        modifier = modifier.alpha(if (tile.enabled) 1f else 0.5f),
-        shape = MaterialTheme.shapes.large,
-        color = if (tile.filled) tile.accent else MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = if (tile.filled) Color.White else MaterialTheme.colorScheme.onSurface
-    ) {
-        val accent = if (tile.filled) Color.White else tile.accent
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(
-                            if (tile.filled) Color.White.copy(alpha = 0.18f) else tile.soft,
-                            RoundedCornerShape(13.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(tile.icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                if (tile.toggle != null) {
-                    ExpressiveSwitch(
-                        checked = tile.toggle,
-                        onCheckedChange = tile.onToggle,
-                        enabled = tile.toggleEnabled
-                    )
-                }
-                tile.trailing?.let {
-                    Text(
-                        it,
-                        color = accent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        maxLines = 1
-                    )
-                }
+internal fun BentoNote(text: String) {
+    val line = MaterialTheme.colorScheme.outline
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val w = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = line,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                    cornerRadius = CornerRadius(24.dp.toPx() - w / 2),
+                    style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                )
             }
-            Spacer(Modifier.height(12.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One way to start: icon, name, the trade in one sentence, and its Start button. */
+@Composable
+internal fun BentoStartTile(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    button: String,
+    primary: Boolean,
+    available: Boolean,
+    buttonEnabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    BentoCard(modifier = modifier.alpha(if (available) 1f else 0.62f)) {
+        BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+        Spacer(Modifier.height(4.dp))
+        BentoTitle(title)
+        BentoSmall(body)
+        Spacer(Modifier.height(6.dp))
+        BentoButton(
+            text = button,
+            onClick = onClick,
+            enabled = available && buttonEnabled,
+            small = true,
+            container = if (primary) scheme.primary else scheme.primaryContainer,
+            content = if (primary) Color.White else scheme.primary
+        )
+    }
+}
+
+/** A tile that opens something: icon, name, sentence, and "Open ›" at its foot. */
+@Composable
+internal fun BentoOpenTile(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    action: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    BentoCard(modifier = modifier, onClick = onClick) {
+        BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+        Spacer(Modifier.height(4.dp))
+        BentoTitle(title)
+        BentoSmall(body)
+        Spacer(Modifier.weight(1f))
+        Text(
+            action,
+            modifier = Modifier.padding(top = 10.dp),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = scheme.primary
+        )
+    }
+}
+
+/** A quick switch: the feature's colour, its switch in the corner, and how many apps it holds. */
+@Composable
+internal fun BentoQuickTile(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    accent: Color,
+    soft: Color,
+    checked: Boolean,
+    switchEnabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BentoCard(modifier = modifier, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconBox(icon, accent, soft)
+            Spacer(Modifier.weight(1f))
+            ExpressiveSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = switchEnabled,
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedTrackColor = accent,
+                    checkedThumbColor = Color.White,
+                    checkedBorderColor = accent
+                )
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        BentoTitle(title)
+        BentoSmall(body)
+    }
+}
+
+/** One allowed app, as a letter in a coloured circle. */
+internal class BentoAvatar(val letter: String, val color: Color)
+
+private val AvatarColors = listOf(
+    Color(0xFF8D6E63), Color(0xFF2E9E5B), Color(0xFF4F5BD5), Color(0xFF14A098), Color(0xFF5B6575)
+)
+
+internal fun bentoAvatarColor(index: Int): Color = AvatarColors[index % AvatarColors.size]
+
+/** "Allowed apps": how many may use Shizuku, and their letters. */
+@Composable
+internal fun BentoAppsTile(count: Int?, avatars: List<BentoAvatar>, onClick: () -> Unit, icon: ImageVector) {
+    val scheme = MaterialTheme.colorScheme
+    val card = scheme.surfaceContainer
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+            BentoTitle(stringResource(R.string.home_bento_allowed_apps), Modifier.weight(1f))
             Text(
-                tile.title,
-                style = MaterialTheme.typography.titleMedium,
+                "${count ?: "–"} ›",
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = scheme.primary
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                tile.body,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (tile.filled) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (tile.wide) 3 else 4,
-                overflow = TextOverflow.Ellipsis
-            )
-            tile.tech?.let {
-                Spacer(Modifier.height(8.dp))
-                BentoChip(it, onColor = tile.filled)
+        }
+        BentoSmall(
+            if (count == null) stringResource(R.string.home_bento_allowed_unknown)
+            else androidx.compose.ui.res.pluralStringResource(R.plurals.home_bento_allowed_count, count, count)
+        )
+        if (avatars.isNotEmpty()) {
+            Row(modifier = Modifier.padding(top = 8.dp)) {
+                avatars.take(8).forEachIndexed { i, a ->
+                    Box(
+                        modifier = Modifier
+                            .offset(x = (-6 * i).dp)
+                            .size(30.dp)
+                            .background(card, CircleShape)
+                            .padding(2.dp)
+                            .background(a.color, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(a.letter, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
     }
@@ -301,170 +510,153 @@ internal fun BentoHidingTile(
     remainingMillis: Long,
     totalMillis: Long,
     accent: Color,
+    hiddenSettings: Int,
+    listedApps: Int,
     onOpen: () -> Unit,
     onStartNow: () -> Unit,
     onExtend: () -> Unit
 ) {
     val live = graceApp != null && remainingMillis > 0L
-    val progress = if (live && totalMillis > 0L) {
-        (remainingMillis.toFloat() / totalMillis).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val progress = if (live && totalMillis > 0L) (remainingMillis.toFloat() / totalMillis).coerceIn(0f, 1f) else 0f
     val soft = Color.White.copy(alpha = 0.82f)
-    Surface(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = accent,
-        contentColor = Color.White
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(13.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(22.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    stringResource(R.string.home_bento_hiding),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(if (on) R.string.home_bento_on_open else R.string.home_bento_off_open),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val width = 8.dp.toPx()
-                        val inset = width / 2
-                        val arcSize = androidx.compose.ui.geometry.Size(size.width - width, size.height - width)
-                        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.2f),
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width)
-                        )
-                        if (progress > 0f) {
-                            drawArc(
-                                color = Color.White,
-                                startAngle = -90f,
-                                sweepAngle = 360f * progress,
-                                useCenter = false,
-                                topLeft = topLeft,
-                                size = arcSize,
-                                style = Stroke(width, cap = StrokeCap.Round)
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            if (live) countdown(remainingMillis) else "\u2014",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            stringResource(if (live) R.string.home_bento_grace_left else R.string.home_bento_grace_idle),
-                            fontSize = 11.sp,
-                            color = soft
-                        )
+    BentoCard(modifier = Modifier.fillMaxWidth(), color = accent, contentColor = Color.White, onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BentoIconBox(Icons.Rounded.VisibilityOff, Color.White, Color.White.copy(alpha = 0.18f))
+            BentoTitle(stringResource(R.string.home_bento_hiding), Modifier.weight(1f))
+            Text(
+                stringResource(if (on) R.string.home_bento_on_open else R.string.home_bento_off_open),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // The prototype's ring: r 19 of a 44 box, stroke 5 of 44.
+                    val unit = size.width / 44f
+                    val r = 19f * unit
+                    val stroke = 5f * unit
+                    val topLeft = Offset(center.x - r, center.y - r)
+                    val arc = androidx.compose.ui.geometry.Size(2 * r, 2 * r)
+                    drawArc(Color.White.copy(alpha = 0.2f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                    if (progress > 0f) {
+                        drawArc(Color.White, -90f, 360f * progress, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
                     }
                 }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        when {
-                            live -> stringResource(R.string.hiding_grace_notification_title, graceApp!!)
-                            on -> stringResource(R.string.home_bento_hiding_on)
-                            else -> stringResource(R.string.home_bento_hiding_off_title)
-                        },
+                        if (live) countdown(remainingMillis) else "—",
+                        fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 20.sp,
                         lineHeight = 20.sp
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        when {
-                            live -> stringResource(R.string.hiding_grace_notification_text)
-                            on -> stringResource(R.string.home_bento_hiding_idle_body)
-                            else -> stringResource(R.string.home_bento_hiding_off)
-                        },
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
+                        stringResource(if (live) R.string.home_bento_grace_left else R.string.home_bento_grace_idle),
+                        fontSize = 11.sp,
                         color = soft
                     )
-                    Spacer(Modifier.height(8.dp))
-                    BentoChip(
-                        when {
-                            live -> "hiding_grace_minutes \u00b7 ${(totalMillis + 59_999L) / 60_000L}"
-                            on -> "HidingWatchService \u00b7 watching"
-                            else -> "HidingWatchService \u00b7 off"
-                        },
-                        onColor = true
-                    )
                 }
             }
-            if (live) {
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.2f),
-                        contentColor = Color.White
-                    )
-                    FilledTonalButton(onClick = onStartNow, colors = colors, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.hiding_grace_start_now), maxLines = 1)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                BentoTitle(
+                    when {
+                        live -> stringResource(R.string.hiding_grace_notification_title, graceApp!!)
+                        on -> stringResource(R.string.home_bento_hiding_on)
+                        else -> stringResource(R.string.home_bento_hiding_off_title)
                     }
-                    FilledTonalButton(onClick = onExtend, colors = colors) {
-                        Text(stringResource(R.string.hiding_grace_extend), maxLines = 1)
-                    }
+                )
+                BentoSmall(
+                    when {
+                        live -> stringResource(R.string.hiding_grace_notification_text)
+                        on -> stringResource(R.string.home_bento_hiding_idle_body)
+                        else -> stringResource(R.string.home_bento_hiding_off)
+                    },
+                    color = soft
+                )
+            }
+        }
+        if (live) {
+            Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BentoButton(
+                    stringResource(R.string.hiding_grace_start_now), onStartNow,
+                    Color.White.copy(alpha = 0.18f), Color.White, Modifier.weight(1f)
+                )
+                BentoButton(
+                    stringResource(R.string.hiding_grace_extend), onExtend,
+                    Color.White.copy(alpha = 0.18f), Color.White, Modifier.weight(1f)
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.home_bento_hidden_count, hiddenSettings, listedApps),
+            modifier = Modifier.padding(top = 6.dp),
+            fontSize = 12.sp,
+            color = soft
+        )
+    }
+}
+
+/** One value of the device tile. */
+internal class BentoDeviceValue(val label: String, val value: String, val note: String? = null, val code: Boolean = false)
+
+/** "This device": two columns of label and value; a code value (the fingerprint) takes a whole row. */
+@Composable
+internal fun BentoDeviceTile(icon: ImageVector, values: List<BentoDeviceValue>) {
+    val scheme = MaterialTheme.colorScheme
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+            BentoTitle(stringResource(R.string.home_bento_device))
+        }
+        Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val halves = values.filter { !it.code }.chunked(2)
+            for (row in halves) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (v in row) BentoDeviceCell(v, Modifier.weight(1f))
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            for (v in values.filter { it.code }) BentoDeviceCell(v, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** "This device": the device rows as a label-and-value list on one tile. */
 @Composable
-internal fun BentoDeviceTile(rows: List<Pair<String, String>>) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
+private fun BentoDeviceCell(v: BentoDeviceValue, modifier: Modifier) {
+    Column(modifier = modifier) {
+        Text(v.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(2.dp))
+        if (v.code) {
+            BentoCode(v.value)
+        } else {
+            Text(v.value, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+            v.note?.let { BentoSmall(it) }
+        }
+    }
+}
+
+/** A row in the "Pair & other methods" sheet: icon, title, sentence, whole row tappable. */
+@Composable
+internal fun BentoSheetRow(icon: ImageVector, title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                stringResource(R.string.home_bento_device),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold
-            )
-            for ((label, value) in rows) {
-                Column {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(value, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+        Column(Modifier.weight(1f)) {
+            BentoTitle(title)
+            BentoSmall(body)
         }
     }
 }

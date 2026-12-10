@@ -865,14 +865,14 @@
     <string name="permissions_pairing_service_restricted">アプリ情報で「制限付き設定を許可」を選択してください。</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">ステップ %1$d / %2$d</string>
     <string name="setup_action_skip">スキップ</string>
     <string name="setup_action_continue">続行</string>
     <string name="setup_action_done">完了</string>
-    <string name="setup_welcome_title">Shizuku-Next へようこそ</string>
-    <string name="setup_welcome_body">Shizuku-Next は Shizuku サービスを起動・管理するもので、これを利用することで、通常はadbやroot権限を必要とする権限をアプリから使用できるようになります。ここでの設定は、後からいつでも「設定」画面で変更可能です。</string>
+    <string name="setup_welcome_title">Shizuku-Next-Enhanced へようこそ</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced は Shizuku サービスを起動・管理するもので、これを利用することで、通常はadbやroot権限を必要とする権限をアプリから使用できるようになります。ここでの設定は、後からいつでも「設定」画面で変更可能です。</string>
     <string name="setup_start_title">Shizukuをどの方法で起動しますか？</string>
     <string name="setup_start_body">サービスがどのように権限を取得するかを決定します。この設定は後から「設定」の「デフォルトの開始方法」で変更できます。</string>
     <string name="setup_root_title">Root</string>

@@ -1,5 +1,44 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoCountLine
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoFeatureTheme
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoGroupFoot
+import moe.shizuku.manager.ui.component.ProtoGroupSegment
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoSwitchDivider
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoMasterBar
+import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoWarnLine
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.protoSheetButtonHeight
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalDesignColors
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -265,7 +304,8 @@ fun LabsToggleScreen(
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(ToggleFilter.ALL) }
+    val watch = LocalWatch.current
+    var filter by remember { mutableStateOf(if (watch) ToggleFilter.ALL else ToggleFilter.BLOCKED) }
     // The other question the list answers, and the one the app-ops list already asked: what
     // kind of app it is, so a system package can be told from something you installed.
     var kind by remember { mutableStateOf(ManageFilter.ALL) }
@@ -295,6 +335,15 @@ fun LabsToggleScreen(
     var bulkMenu by remember { mutableStateOf(false) }
     var bulkToggle by remember { mutableStateOf<BulkToggleState?>(null) }
     val scope = rememberCoroutineScope()
+    var filterSheet by remember { mutableStateOf(false) }
+    var bulkSheet by remember { mutableStateOf(false) }
+    // The prototype's Show chips: any number of kinds, none meaning every app.
+    var show by remember { mutableStateOf(setOf<ManageFilter>()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
 
     /** The key one row's state is kept under: a package, or a package under another user. */
     fun slotKey(pi: PackageInfo): String =
@@ -427,10 +476,22 @@ fun LabsToggleScreen(
 
     val shown = remember(
         apps, blocked, launcherless, systemPackages, userPackages, disabledPackages,
-        query, filter, kind, pinned, sort.order, sort.keepInPlace
+        query, filter, kind, show, pinned, sort.order, sort.keepInPlace
     ) {
         val byKind = if (feature.userAppsOnly) {
             apps.filter { it.packageName in userPackages }
+        } else if (show.isNotEmpty()) {
+            apps.filter { pi ->
+                show.any { k ->
+                    when (k) {
+                        ManageFilter.ALL -> true
+                        ManageFilter.USER -> pi.packageName in userPackages
+                        ManageFilter.SYSTEM -> pi.packageName in systemPackages
+                        ManageFilter.DISABLED -> pi.packageName in disabledPackages
+                        ManageFilter.HIDDEN -> pi.packageName in launcherless
+                    }
+                }
+            }
         } else when (kind) {
             ManageFilter.ALL -> apps
             ManageFilter.USER -> apps.filter { it.packageName in userPackages }
@@ -646,8 +707,10 @@ fun LabsToggleScreen(
         }
     }
 
+    if (LocalWatch.current) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
             large = false,
             title = {
                 Column {
@@ -683,7 +746,7 @@ fun LabsToggleScreen(
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {
@@ -1141,6 +1204,413 @@ fun LabsToggleScreen(
             )
         }
     }
+    } else {
+        // The prototype's list page (core.js firewall / autostart / sig-*): hero with the mode's
+        // switch, the firewall mode or VPN client where they apply, search, Allowed/Blocked (or
+        // Hidden/Visible) with the count and Bulk actions, the app rows, and the note. The kind
+        // filter, sort and Keep in place moved behind the header's filter button.
+        val dc = LocalDesignColors.current
+        val design = LocalDesign.current
+        val signal = feature.signal
+        val (accent, soft) = when {
+            signal != null -> dc.hide to dc.hideSoft
+            feature == AppToggleFeature.FIREWALL -> dc.firewall to dc.firewallSoft
+            else -> dc.autostart to dc.autostartSoft
+        }
+        val canAct = !feature.needsShell || running
+        val canBulk = gateOn && !carriesSession && canAct && shown.any { it.packageName !in pinned }
+        val mobileOnlyOffered = feature == AppToggleFeature.FIREWALL && PackageTools.supportsMobileOnly()
+
+        // One app: avatar, what the list does to it in a plain line, then the row's own buttons
+        // (open with the settings hidden, network, pin) and its switch. Hybrid adds the per-app
+        // mode as chips under the line; the app's status chips (System, Disabled, …) sit there too.
+        val PhoneRow: @Composable (PackageInfo) -> Unit = { pi ->
+            val slot = slotKey(pi)
+            val isBlocked = slot in blocked
+            val label = appLabel(pm, pi)
+            val hybrid = feature == AppToggleFeature.FIREWALL && isBlocked && firewallMode == FirewallMode.HYBRID
+            val appMode = if (hybrid) changedAppModes[slot] ?: SmartForegroundFirewall.appMode(slot) else null
+            val isMobileOnly = slot in mobileOnly
+            val plain = when {
+                signal != null -> stringResource(if (isBlocked) signal.protoRowPlain() else R.string.proto_sig_row_visible)
+                feature == AppToggleFeature.FIREWALL -> if (!isBlocked) stringResource(R.string.proto_fw_row_allowed) else {
+                    val base = stringResource(
+                        if (appMode == FirewallAppMode.FOREGROUND_ONLY) R.string.proto_fw_row_foreground else R.string.proto_fw_row_blocked
+                    )
+                    if (!mobileOnlyOffered) base
+                    else stringResource(if (isMobileOnly) R.string.proto_fw_row_mobile else R.string.proto_fw_row_all, base)
+                }
+                else -> stringResource(if (isBlocked) R.string.proto_auto_row_blocked else R.string.proto_auto_row_allowed)
+            }
+            val statusHidden = FirewallKey.userIdOf(slot) == UserHandleCompat.myUserId() && pi.packageName in launcherless
+            ProtoRow(
+                label = label,
+                plain = plain,
+                lead = {
+                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) { AppIcon(pi, size = protoAvatarSize()) }
+                },
+                below = {
+                    AppStatusChips(pi, hidden = statusHidden, modifier = Modifier.padding(top = 4.dp))
+                    if (appMode != null) {
+                        Spacer(Modifier.height(9.dp))
+                        ProtoChips {
+                            FirewallAppMode.entries.forEach { choice ->
+                                ProtoChip(
+                                    stringResource(choice.label), appMode == choice,
+                                    {
+                                        if (choice != appMode) scope.launch {
+                                            val changed = withContext(Dispatchers.IO) {
+                                                SmartForegroundFirewall.setAppMode(context, slot, choice)
+                                            }
+                                            if (changed) {
+                                                changedAppModes = changedAppModes + (slot to choice)
+                                            } else {
+                                                Toast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    enabled = gateOn && running
+                                )
+                            }
+                        }
+                    }
+                }
+            ) {
+                ProtoSwitchDivider()
+                // Offered only where hiding it is something this app can do right now.
+                val openWithHiding = signal?.takeIf { isBlocked && gateOn && !carriesSession && canAct }
+                if (signal != null) {
+                    ProtoIconButton(
+                        ProtoIcons.open,
+                        stringResource(R.string.hiding_open_with_hiding),
+                        {
+                            if (openWithHiding != null) scope.launch {
+                                withContext(Dispatchers.IO) { Hiding.openWithHiding(openWithHiding, pi.packageName) }
+                            }
+                        },
+                        enabled = openWithHiding != null
+                    )
+                }
+                if (mobileOnlyOffered) {
+                    ProtoIconButton(
+                        if (isMobileOnly) ProtoIcons.phone else ProtoIcons.wifi,
+                        stringResource(if (isMobileOnly) R.string.firewall_mobile_only_on else R.string.firewall_mobile_only_off),
+                        {
+                            scope.launch {
+                                val changed = withContext(Dispatchers.IO) {
+                                    PackageTools.setFirewallMobileOnly(context, slot, !isMobileOnly)
+                                }
+                                if (!changed) {
+                                    Toast.makeText(context, R.string.firewall_mobile_only_failed, Toast.LENGTH_SHORT).show()
+                                }
+                                mobileOnly = withContext(Dispatchers.IO) { PackageTools.readFirewallMobileOnly(context) }
+                                blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
+                            }
+                        },
+                        enabled = gateOn && canAct
+                    )
+                }
+                val isPinned = pi.packageName in pinned
+                ProtoIconButton(
+                    ProtoIcons.pin,
+                    stringResource(if (isPinned) R.string.labs_unpin_app else R.string.labs_pin_app),
+                    {
+                        val nowPinned = PinnedApps.toggle(pi.packageName)
+                        pinned = if (nowPinned) pinned + pi.packageName else pinned - pi.packageName
+                    },
+                    dim = !isPinned
+                )
+                ExpressiveSwitch(
+                    checked = isBlocked,
+                    enabled = canAct && !carriesSession && gateOn,
+                    onCheckedChange = { checked ->
+                        blocked = if (checked) blocked + slot else blocked - slot
+                        toggle(slot, checked)
+                    }
+                )
+            }
+        }
+        ProtoFeatureTheme(accent, soft) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            stringResource(
+                                if (feature == AppToggleFeature.HIDE_ACCESSIBILITY) R.string.proto_sig_title_a11y
+                                else feature.titleRes
+                            )
+                        )
+                    },
+                    windowInsets = watchTopAppBarInsets(),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(ProtoIcons.back, contentDescription = null)
+                        }
+                    },
+                    actions = {
+                        ProtoToolButton(
+                            icon = ProtoIcons.filter,
+                            label = stringResource(R.string.proto_filter_sort),
+                            onClick = { filterSheet = true },
+                            active = show.isNotEmpty()
+                        )
+                    }
+                )
+
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(running) { if (!running) listState.scrollToItem(0) }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomPadding)
+                    ) {
+                        if (!running) item("stopped") {
+                            ProtoBlock(bottom = protoStopNoteBottom()) {
+                                ProtoStopNote(
+                                    title = stringResource(R.string.proto_stopped_title),
+                                    text = stringResource(R.string.proto_stopped_text),
+                                    startLabel = stringResource(R.string.action_start),
+                                    onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "labs-toggle") }
+                                )
+                            }
+                        }
+                        // The user's stopped look: every page's main switch is greyed while Shizuku is
+                        // stopped, Firewall's too (its rules are applied through Shizuku).
+                        val gateCanAct = canAct && running
+                        if (design == Design.ONEUI) item("master") {
+                            ProtoMasterBar(
+                                on = gateOn,
+                                label = stringResource(if (gateOn) R.string.proto_on else R.string.proto_off),
+                                onToggle = { setGate(it) },
+                                enabled = gateCanAct
+                            )
+                        }
+                        item("hero") {
+                            val count = blocked.size
+                            val title: String
+                            val plain: String
+                            when {
+                                signal != null -> {
+                                    title = stringResource(signal.labelRes)
+                                    plain = if (gateOn) stringResource(R.string.proto_sig_on_plain, stringResource(signal.protoPlain()))
+                                    else stringResource(R.string.proto_sig_off_plain, count)
+                                }
+                                feature == AppToggleFeature.FIREWALL -> {
+                                    title = stringResource(if (gateOn) R.string.proto_fw_on else R.string.proto_fw_off)
+                                    plain = stringResource(if (gateOn) R.string.proto_fw_on_plain else R.string.proto_fw_off_plain, count)
+                                }
+                                else -> {
+                                    title = stringResource(if (gateOn) R.string.proto_auto_on else R.string.proto_auto_off)
+                                    plain = stringResource(if (gateOn) R.string.proto_auto_on_plain else R.string.proto_auto_off_plain, count)
+                                }
+                            }
+                            ProtoBlock {
+                                ProtoHero(
+                                    icon = signal?.protoIcon()?.first
+                                        ?: if (feature == AppToggleFeature.FIREWALL) ProtoIcons.firewall else ProtoIcons.autostart,
+                                    title = title,
+                                    plain = plain,
+                                    tone = if (gateOn) ProtoTone.OK else ProtoTone.OFF,
+                                    accent = accent,
+                                    control = {
+                                        ExpressiveSwitch(
+                                            checked = gateOn,
+                                            onCheckedChange = { setGate(it) },
+                                            enabled = gateCanAct,
+                                            onAccent = design == Design.BENTO && gateOn
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        if (feature == AppToggleFeature.FIREWALL && FirewallChain.canReadRule()) item("mode") {
+                            FirewallModeGroup(mode = firewallMode, enabled = gateOn && running)
+                        }
+                        if (signal == Signal.VPN) item("vpn") {
+                            val client = vpnClient?.let { vpnClientLabel } ?: stringResource(R.string.proto_vpn_none)
+                            ProtoGroup(
+                                rows = listOf<@Composable () -> Unit>({
+                                    ProtoRow(
+                                        label = stringResource(R.string.hiding_vpn_client),
+                                        plain = client,
+                                        lead = { ProtoRowIcon(ProtoIcons.vpn, "vpn") },
+                                        onClick = { pickingVpn = true }
+                                    ) { ProtoValue(stringResource(R.string.proto_change)) }
+                                })
+                            )
+                        }
+                        if (carriesSession) item("carries") {
+                            ProtoBlock {
+                                ProtoWarnLine(
+                                    stringResource(
+                                        if (feature == AppToggleFeature.HIDE_WIRELESS_DEBUGGING) R.string.hiding_carries_session_wireless
+                                        else R.string.hiding_carries_session_usb
+                                    )
+                                )
+                            }
+                        }
+                        item("search") {
+                            ProtoBlock {
+                                ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
+                            }
+                        }
+                        item("seg") {
+                            val on = feature.onLabelRes
+                            val off = feature.offLabelRes
+                            val opts = if (signal != null) {
+                                listOf(ToggleFilter.BLOCKED to stringResource(on), ToggleFilter.ALLOWED to stringResource(off))
+                            } else {
+                                listOf(ToggleFilter.ALLOWED to stringResource(off), ToggleFilter.BLOCKED to stringResource(on))
+                            }
+                            ProtoBlock {
+                                ProtoSeg(opts, filter, { filter = it })
+                                Spacer(Modifier.height(10.dp))
+                                ProtoCountLine(
+                                    text = stringResource(feature.countRes, blocked.size) + " ·",
+                                    action = stringResource(R.string.labs_bulk_actions),
+                                    onAction = { bulkSheet = true }
+                                )
+                            }
+                        }
+                        val foot = when {
+                            signal != null -> null
+                            feature == AppToggleFeature.FIREWALL -> R.string.proto_fw_foot
+                            else -> R.string.proto_pinned_foot
+                        }
+                        when {
+                            loading -> item("loading") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                            }
+                            shown.isEmpty() -> item("empty") {
+                                val text = when {
+                                    // Only where the list itself needs Shizuku to be read (Autostart with its
+                                    // gate on); the hiding lists are this app's own record, so the prototype's
+                                    // wording holds while stopped too.
+                                    !running && feature == AppToggleFeature.AUTOSTART && gateOn -> R.string.apps_needs_shizuku
+                                    query.isNotBlank() -> R.string.apps_no_match
+                                    show.isNotEmpty() -> R.string.apps_filter_empty
+                                    filter == ToggleFilter.BLOCKED -> if (signal != null) R.string.proto_empty_hidden else R.string.proto_empty_blocked
+                                    else -> if (signal != null) R.string.proto_empty_all_hidden else R.string.proto_empty_all_blocked
+                                }
+                                ProtoGroupSegment(first = true, last = true, gapAfter = foot == null) { ProtoEmpty(stringResource(text)) }
+                                if (foot != null) ProtoGroupFoot(stringResource(foot))
+                            }
+                            else -> protoGroupItems(
+                                items = shown,
+                                key = { it.rowKey() },
+                                foot = null,
+                            ) { pi -> PhoneRow(pi) }
+                        }
+                        if (!loading && shown.isNotEmpty() && foot != null) item("foot") { ProtoGroupFoot(stringResource(foot)) }
+                        if (signal != null) item("note") {
+                            ProtoBlock { ProtoNote(stringResource(R.string.proto_sig_note)) }
+                        }
+                    }
+
+                    ScrollToTopButton(
+                        listState = listState,
+                        bottomPadding = bottomPadding,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    )
+                }
+            }
+
+            // The header's filter button (prototype MENUS.list): kinds to show (not on a hiding
+            // list, which is only apps you installed), sort, and Keep apps in place.
+            if (filterSheet) {
+                ProtoMenuSheet(
+                    title = stringResource(R.string.proto_filter_sort),
+                    plain = stringResource(R.string.proto_list_filter_plain),
+                    doneLabel = stringResource(R.string.proto_done),
+                    onDismiss = { filterSheet = false }
+                ) {
+                    if (!feature.userAppsOnly) ProtoMenuSection(stringResource(R.string.proto_show)) {
+                        ProtoChips {
+                            listOf(
+                                ManageFilter.USER to R.string.manage_filter_user,
+                                ManageFilter.SYSTEM to R.string.manage_filter_system,
+                                ManageFilter.DISABLED to R.string.manage_filter_disabled,
+                                ManageFilter.HIDDEN to R.string.manage_filter_hidden
+                            ).forEach { (k, res) ->
+                                ProtoChip(stringResource(res), k in show, { show = if (k in show) show - k else show + k })
+                            }
+                        }
+                    }
+                    ProtoMenuSection(stringResource(R.string.proto_sort)) {
+                        ProtoChips {
+                            listOf(
+                                SortOrder.ALPHABETICAL to R.string.app_management_sort_alphabetical,
+                                SortOrder.RECENTLY_INSTALLED to R.string.app_management_sort_last_added,
+                                SortOrder.RECENTLY_UPDATED to R.string.app_management_sort_updated
+                            ).forEach { (o, res) ->
+                                ProtoChip(stringResource(res), sort.order == o, { sort.order = o })
+                            }
+                        }
+                    }
+                    ProtoMenuSection {
+                        ProtoMenuRows {
+                            ProtoRow(
+                                label = stringResource(R.string.proto_keep_in_place),
+                                plain = stringResource(R.string.proto_keep_in_place_plain),
+                                padding = PaddingValues(vertical = 9.dp),
+                                onClick = { sort.keepInPlace = !sort.keepInPlace }
+                            ) {
+                                ExpressiveSwitch(checked = sort.keepInPlace, onCheckedChange = { sort.keepInPlace = it })
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bulk actions (prototype sheet bulk-*): the two bulk changes over what is shown, and
+            // clearing the pins. Each change still goes through the confirm, progress and result
+            // dialogs below.
+            if (bulkSheet) {
+                ProtoMenuSheet(
+                    title = stringResource(R.string.labs_bulk_actions),
+                    plain = stringResource(R.string.proto_bulk_plain),
+                    doneLabel = stringResource(R.string.proto_cancel),
+                    onDismiss = { bulkSheet = false }
+                ) {
+                    ProtoMenuSection {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProtoButton(
+                                stringResource(if (signal != null) R.string.proto_bulk_hide_all else R.string.proto_bulk_block_all),
+                                { bulkSheet = false; beginBulk(true) },
+                                Modifier.fillMaxWidth(),
+                                kind = ProtoBtnKind.PRIMARY,
+                                enabled = canBulk,
+                                minHeight = protoSheetButtonHeight(),
+                                sheet = true
+                            )
+                            ProtoButton(
+                                stringResource(if (signal != null) R.string.proto_bulk_show_all else R.string.proto_bulk_allow_all),
+                                { bulkSheet = false; beginBulk(false) },
+                                Modifier.fillMaxWidth(),
+                                enabled = canBulk,
+                                minHeight = protoSheetButtonHeight(),
+                                sheet = true
+                            )
+                            ProtoButton(
+                                stringResource(R.string.labs_clear_pins),
+                                {
+                                    PinnedApps.clear()
+                                    pinned = emptySet()
+                                    bulkSheet = false
+                                },
+                                Modifier.fillMaxWidth(),
+                                kind = ProtoBtnKind.TEXT,
+                                enabled = pinned.isNotEmpty(),
+                                minHeight = protoSheetButtonHeight(),
+                                sheet = true
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     when (val state = bulkToggle) {
         is BulkToggleState.Confirm -> BulkConfirmDialog(
@@ -1399,3 +1869,103 @@ private val FirewallAppMode.label: Int
         FirewallAppMode.ALWAYS_BLOCK -> R.string.firewall_app_always_block
         FirewallAppMode.FOREGROUND_ONLY -> R.string.firewall_app_foreground_only
     }
+
+/**
+ * The prototype's Firewall mode group: the three modes as a segment with what the chosen one does,
+ * and, once a dynamic mode is chosen, the row saying whether its rules are being applied.
+ */
+@Composable
+private fun FirewallModeGroup(mode: FirewallMode, enabled: Boolean) {
+    val context = LocalContext.current
+    val status by SmartForegroundFirewallService.status.collectAsState()
+    val canChoose = (enabled || mode != FirewallMode.DEFAULT) &&
+        status != SmartForegroundFirewallService.Status.STARTING
+    val modePlain = when (mode) {
+        FirewallMode.DEFAULT -> R.string.proto_fw_mode_default_plain
+        FirewallMode.SMART_FOREGROUND -> R.string.proto_fw_mode_smart_plain
+        FirewallMode.HYBRID -> R.string.proto_fw_mode_hybrid_plain
+    }
+    // `.row.col` in each prototype: the design's row padding, then `.rp` (size / line height) 10dp below.
+    val design = LocalDesign.current
+    val (padH, padV) = when (design) {
+        Design.BENTO -> 16.dp to 12.dp
+        Design.APPLE -> 16.dp to 11.dp
+        Design.ONEUI -> 24.dp to 14.dp
+        Design.EXPRESSIVE -> 16.dp to 14.dp
+    }
+    val (rpSize, rpLine) = when (design) {
+        Design.BENTO -> 13f to 1.4f
+        Design.APPLE -> 13f to 1.35f
+        Design.ONEUI -> 13.5f to 1.4f
+        Design.EXPRESSIVE -> 14f to 1.4f
+    }
+    val rows = buildList<@Composable () -> Unit> {
+        add {
+            Column(Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV)) {
+                ProtoSeg(
+                    options = FirewallMode.entries.map {
+                        it to stringResource(if (it == FirewallMode.SMART_FOREGROUND) R.string.proto_fw_mode_smart else it.label)
+                    },
+                    selected = mode,
+                    onSelect = { choice ->
+                        if (choice != mode && (enabled || choice == FirewallMode.DEFAULT)) {
+                            if (!SmartForegroundFirewallService.selectMode(context, choice)) {
+                                Toast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    enabled = canChoose,
+                    segWrap = false
+                )
+                Text(
+                    stringResource(modePlain),
+                    fontSize = rpSize.sp,
+                    lineHeight = (rpSize * rpLine).sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // `<p class="rp">`: 8px column gap + 2px margin-top; the browser's default
+                    // `p` margin-bottom (1em = the .rp font size) stays under it.
+                    modifier = Modifier.padding(top = 10.dp, bottom = rpSize.dp)
+                )
+            }
+        }
+        if (mode != FirewallMode.DEFAULT) add {
+            val watching = status == SmartForegroundFirewallService.Status.WATCHING
+            ProtoRow(
+                label = stringResource(if (watching) R.string.proto_fw_dynamic_on else R.string.proto_fw_dynamic_off),
+                plain = stringResource(
+                    when {
+                        watching -> R.string.proto_fw_dynamic_on_plain
+                        status == SmartForegroundFirewallService.Status.RESTORING -> R.string.firewall_smart_restoring
+                        else -> R.string.firewall_smart_unavailable
+                    }
+                ),
+                lead = { ProtoRowIcon(ProtoIcons.bolt, "bolt") }
+            )
+        }
+    }
+    ProtoGroup(
+        title = stringResource(R.string.proto_fw_mode),
+        plain = stringResource(R.string.proto_fw_mode_plain),
+        rows = rows
+    )
+}
+
+/** What a hiding list's hero says it does, in the prototype's words. */
+private fun Signal.protoPlain(): Int = when (this) {
+    Signal.DEVELOPER_OPTIONS -> R.string.proto_sig_dev
+    Signal.USB_DEBUGGING -> R.string.proto_sig_usb
+    Signal.WIRELESS_DEBUGGING -> R.string.proto_sig_wifi
+    Signal.ACCESSIBILITY -> R.string.proto_sig_a11y
+    Signal.PRIVATE_DNS -> R.string.proto_sig_dns
+    Signal.VPN -> R.string.proto_sig_vpn
+}
+
+/** The same, said of one app on the list. */
+private fun Signal.protoRowPlain(): Int = when (this) {
+    Signal.DEVELOPER_OPTIONS -> R.string.proto_sig_row_dev
+    Signal.USB_DEBUGGING -> R.string.proto_sig_row_usb
+    Signal.WIRELESS_DEBUGGING -> R.string.proto_sig_row_wifi
+    Signal.ACCESSIBILITY -> R.string.proto_sig_row_a11y
+    Signal.PRIVATE_DNS -> R.string.proto_sig_row_dns
+    Signal.VPN -> R.string.proto_sig_row_vpn
+}

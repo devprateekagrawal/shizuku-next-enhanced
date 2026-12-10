@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.content.pm.PackageInfo
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -345,6 +346,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
             large = false,
             title = {
                 Column {
@@ -393,7 +395,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {

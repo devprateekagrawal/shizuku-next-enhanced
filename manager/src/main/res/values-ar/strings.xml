@@ -17,7 +17,7 @@
     <string name="home_wireless_adb_summary">Starts using wireless debugging.</string>
     <string name="home_usb_adb_title"><![CDATA[Start via USB debugging]]></string>
     <string name="home_usb_adb_summary">Starts using USB debugging.</string>
-    <string name="home_support_body">Shizuku-Next is free and has no ads. A coffee goes towards the time it takes to maintain.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced is free and has no ads. A coffee goes towards the time it takes to maintain.</string>
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_copy">Copy diagnostics</string>
     <string name="diagnostics_copied">Diagnostics copied</string>
@@ -960,7 +960,7 @@ intent:#Intent;action=android.intent.action.VIEW;data=https://example.com;end
     <string name="permissions_pairing_service_restricted">السماح للإعدادات المقيدة في معلومات التطبيق.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">الخطوة %1$d من %2$d</string>
     <string name="setup_action_skip">تخطي</string>

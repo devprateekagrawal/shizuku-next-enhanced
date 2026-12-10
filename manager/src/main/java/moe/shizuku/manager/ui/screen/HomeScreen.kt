@@ -55,6 +55,10 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -94,6 +98,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,6 +123,9 @@ import moe.shizuku.manager.manage.AutoStartGate
 import moe.shizuku.manager.manage.FirewallGate
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.LabSwitch
+import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.manage.Signal
+import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.start.StartFailureKind
 import moe.shizuku.manager.start.StartStatus
@@ -157,7 +167,7 @@ import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
+fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApps: () -> Unit = {}) {
     val context = LocalContext.current
 
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
@@ -199,6 +209,16 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
     var graceApp by remember { mutableStateOf<String?>(null) }
     var graceLeft by remember { mutableStateOf(0L) }
     var graceTotal by remember { mutableStateOf(0L) }
+    // The board's counts. Read while Shizuku runs (they are shell or server calls) and kept from
+    // the last read while it is stopped; null until the first read, so nothing shows a made-up 0.
+    var firewallCount by remember { mutableStateOf<Int?>(null) }
+    var autostartCount by remember { mutableStateOf<Int?>(null) }
+    var allowedCount by remember { mutableStateOf<Int?>(null) }
+    var allowedAvatars by remember { mutableStateOf<List<BentoAvatar>>(emptyList()) }
+    var hiddenSettings by remember { mutableStateOf(0) }
+    var listedApps by remember { mutableStateOf(0) }
+    var otherMethodsSheet by remember { mutableStateOf(false) }
+    val bentoBoard = LocalDesign.current == Design.BENTO
     // Saved, so the section somebody opened is still open after a rotation.
     var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
@@ -356,6 +376,29 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             val (selinux, seccomp) = readDeviceStatus()
             selinuxRes = selinux
             seccompRes = seccomp
+            if (bentoBoard) {
+                runCatching {
+                    hiddenSettings = Signal.entries.sumOf { Hiding.appsFor(it).size }
+                    listedApps = Hiding.appsOnAnyList().size
+                }
+                if (running) {
+                    runCatching { firewallCount = PackageTools.readFirewallBlockedInstalled(context).size }
+                    runCatching { autostartCount = PackageTools.readOpDeniedInstalled(AutoStartGate.OP).size }
+                    runCatching {
+                        val pm = context.packageManager
+                        val allowed = AuthorizationManager.getPackages(exclude = listOf(context.packageName))
+                            .filter { p ->
+                                val appUid = p.applicationInfo?.uid ?: return@filter false
+                                AuthorizationManager.granted(p.packageName, appUid)
+                            }
+                        allowedCount = allowed.size
+                        allowedAvatars = allowed.mapIndexed { i, p ->
+                            val label = p.applicationInfo?.let { pm.getApplicationLabel(it).toString() } ?: p.packageName
+                            BentoAvatar(label.trim().take(1).uppercase().ifEmpty { "?" }, bentoAvatarColor(i))
+                        }
+                    }
+                }
+            }
             // Read off the same pass as the rest of the state, so the card cannot describe a
             // service that was there when the screen appeared and not now.
             diagnostics = buildDiagnostics(
@@ -493,7 +536,8 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.app_name)) },
+            title = { Text(stringResource(R.string.header_home_title)) },
+            subtitle = stringResource(R.string.header_home_sub),
             windowInsets = watchTopAppBarInsets(),
         )
 
@@ -511,7 +555,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                     end = 16.dp,
                     bottom = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(if (design == Design.BENTO) BentoGap else 13.dp)
             ) {
             // A warning about where Android says Shizuku's permission lives, and nothing more:
             // every part of the app works with it wrong, but other apps look Shizuku up by that
@@ -765,7 +809,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             // looks at when Shizuku is not running and they want to know why. While hiding is
             // live, a server that dies on its own, and comes back on its own, is the expected
             // behaviour - and an app that hides the connection it runs on cannot avoid it.
-            if (hidingActive) {
+            if (hidingActive && design != Design.BENTO) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -785,50 +829,27 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
             }
 
             if (design == Design.BENTO) {
-                // The Bento board: the same state and actions as the list below, as tiles.
+                // The Bento board, as the prototype lays it out. Every stock action is still here
+                // once: the ones the board has no tile for (pairing, System UID, the computer
+                // command, the debugging switches) are in the "Pair & other methods" sheet.
                 item {
                     BentoStatusTile(
                         running = running,
-                        method = stringResource(startMethodLabelRes(startMethod)),
-                        actions = {
-                            ServerActionButtons(
-                                running = running,
-                                starting = startStatus is StartStatus.Starting,
-                                onStart = { startServer() },
-                                onStop = { stopShizuku(context) },
-                                onRestart = { restartServer() }
-                            )
-                        }
-                    )
-                }
-                item {
-                    StatusFactsCard(
-                        running = running,
-                        uid = uid,
-                        startMethodLabelRes = startMethodLabelRes(startMethod)
-                    )
-                }
-                item { BentoHeading(stringResource(R.string.home_bento_switches_heading)) }
-                item {
-                    DebuggingActionButtons(
-                        devOptions = devOptions,
-                        usbDebugging = usbDebugging,
-                        wirelessDebugging = wirelessDebugging,
-                        onDevOptions = {
-                            toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
-                        },
-                        onUsbDebugging = {
-                            toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) { usbDebugging = it }
-                        },
-                        wirelessSupported = wirelessSupported,
-                        onWirelessDebugging = {
-                            toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
-                                wirelessDebugging = it
+                        starting = startStatus is StartStatus.Starting,
+                        version = "v${BuildConfig.VERSION_NAME} · API ${Shizuku.getLatestServiceVersion()}",
+                        startLabel = stringResource(
+                            when (startMethod) {
+                                ShizukuSettings.StartMethod.USB -> R.string.home_usb_adb_title
+                                ShizukuSettings.StartMethod.ROOT -> R.string.home_root_title
+                                ShizukuSettings.StartMethod.SYSTEM -> R.string.home_system_title
+                                else -> R.string.home_wireless_adb_title
                             }
-                        }
+                        ),
+                        onStart = { startServer() },
+                        onRestart = { restartServer() },
+                        onStop = { stopShizuku(context) }
                     )
                 }
-                item { BentoHeading(stringResource(R.string.home_bento_protect_heading)) }
                 item {
                     BentoHidingTile(
                         on = hidingActive,
@@ -836,6 +857,8 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                         remainingMillis = graceLeft,
                         totalMillis = graceTotal,
                         accent = LocalDesignColors.current.hide,
+                        hiddenSettings = hiddenSettings,
+                        listedApps = listedApps,
                         onOpen = { onOpenDetail(Detail.HIDING) },
                         // The notification's two actions, the same calls its receiver makes.
                         onStartNow = {
@@ -853,39 +876,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                         }
                     )
                 }
-                item { BentoHeading(stringResource(R.string.home_bento_quick_heading)) }
-                item {
-                    val colors = LocalDesignColors.current
-                    BentoTileGrid(
-                        listOf(
-                            BentoTileSpec(
-                                icon = Icons.Rounded.Shield,
-                                title = stringResource(R.string.tab_firewall),
-                                body = stringResource(R.string.home_bento_firewall_body),
-                                accent = colors.firewall,
-                                soft = colors.firewallSoft,
-                                tech = "chain3",
-                                // Both lists are shell calls, so they switch only while Shizuku runs.
-                                toggle = firewallOn,
-                                toggleEnabled = running,
-                                onToggle = { setGate(firewall = true, on = it) },
-                                onClick = { onOpenDetail(Detail.FIREWALL) }
-                            ),
-                            BentoTileSpec(
-                                icon = Icons.Rounded.RestartAlt,
-                                title = stringResource(R.string.tab_autostart),
-                                body = stringResource(R.string.home_bento_autostart_body),
-                                accent = colors.autostart,
-                                soft = colors.autostartSoft,
-                                tech = AutoStartGate.OP,
-                                toggle = autostartOn,
-                                toggleEnabled = running,
-                                onToggle = { setGate(firewall = false, on = it) },
-                                onClick = { onOpenDetail(Detail.AUTOSTART) }
-                            )
-                        )
-                    )
-                }
+                item { BentoNote(stringResource(R.string.home_bento_hiding_note)) }
                 item {
                     BentoHeading(
                         stringResource(R.string.home_bento_start_heading),
@@ -893,97 +884,145 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                     )
                 }
                 item {
-                    // Every way to start, always shown: on the board they are tiles, not a
-                    // fold. Disabled while Shizuku runs; Restart is how it is relaunched.
-                    val accent = MaterialTheme.colorScheme.primary
-                    val soft = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    val wirelessTitle = stringResource(R.string.home_wireless_adb_title)
-                    val wirelessBody = stringResource(R.string.home_wireless_adb_summary)
-                    val usbTitle = stringResource(R.string.home_usb_adb_title)
-                    val usbBody = stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
-                    val rootTitle = stringResource(R.string.home_root_title)
-                    val rootBody = stringResource(R.string.home_root_description, "Sui", "Sui")
-                        .stripHtmlTags()
-                    val systemTitle = stringResource(R.string.home_system_title)
-                    val systemBody = stringResource(R.string.home_system_summary)
-                    val adbTitle = stringResource(R.string.intents_adb_command)
-                    val adbBody = stringResource(R.string.home_adb_command_summary)
-                    val starts = buildList {
-                        if (wirelessSupported) {
-                            add(
-                                BentoTileSpec(
+                    // A start while Shizuku runs does nothing, so the buttons wait; Restart in the
+                    // status tile is how a running server is relaunched.
+                    val rootAvailable = rooted || (adbRootSupported && ShizukuSettings.getAdbFallback())
+                    Column(verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+                        BentoPair(
+                            left = { m ->
+                                BentoStartTile(
                                     icon = Icons.Rounded.Wifi,
-                                    title = wirelessTitle,
-                                    body = wirelessBody,
-                                    accent = accent,
-                                    soft = soft,
-                                    enabled = !running,
-                                    onClick = { startWireless() }
+                                    title = stringResource(R.string.home_bento_wireless),
+                                    body = stringResource(R.string.home_bento_wireless_body),
+                                    button = stringResource(R.string.action_start),
+                                    primary = true,
+                                    available = wirelessSupported,
+                                    buttonEnabled = !running,
+                                    onClick = { startWireless() },
+                                    modifier = m
                                 )
-                            )
-                        }
-                        add(
-                            BentoTileSpec(
-                                icon = Icons.Rounded.Usb,
-                                title = usbTitle,
-                                body = usbBody,
-                                accent = accent,
-                                soft = soft,
-                                enabled = !running,
-                                onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") }
-                            )
-                        )
-                        if (rooted || (adbRootSupported && ShizukuSettings.getAdbFallback())) {
-                            add(
-                                BentoTileSpec(
-                                    icon = Icons.Rounded.Numbers,
-                                    title = rootTitle,
-                                    body = rootBody,
-                                    accent = accent,
-                                    soft = soft,
-                                    enabled = !running,
-                                    onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") }
+                            },
+                            right = { m ->
+                                BentoStartTile(
+                                    icon = Icons.Rounded.Usb,
+                                    title = stringResource(R.string.home_bento_usb),
+                                    body = stringResource(R.string.home_bento_usb_body),
+                                    button = stringResource(R.string.action_start),
+                                    primary = false,
+                                    available = true,
+                                    buttonEnabled = !running,
+                                    onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") },
+                                    modifier = m
                                 )
-                            )
-                        }
-                        add(
-                            BentoTileSpec(
-                                icon = Icons.Rounded.AdminPanelSettings,
-                                title = systemTitle,
-                                body = systemBody,
-                                accent = accent,
-                                soft = soft,
-                                enabled = !running,
-                                onClick = { startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system") }
-                            )
+                            }
                         )
-                        add(
-                            BentoTileSpec(
-                                icon = Icons.Rounded.Computer,
-                                title = adbTitle,
-                                body = adbBody,
-                                accent = accent,
-                                soft = soft,
-                                enabled = !running,
-                                onClick = { showAdbCommand = true }
-                            )
+                        BentoPair(
+                            left = { m ->
+                                BentoStartTile(
+                                    icon = Icons.Rounded.Key,
+                                    title = stringResource(R.string.home_bento_root),
+                                    body = stringResource(
+                                        if (rootAvailable) R.string.home_bento_root_body else R.string.home_bento_root_none
+                                    ),
+                                    button = stringResource(R.string.action_start),
+                                    primary = false,
+                                    available = rootAvailable,
+                                    buttonEnabled = !running,
+                                    onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") },
+                                    modifier = m
+                                )
+                            },
+                            right = { m ->
+                                BentoOpenTile(
+                                    icon = Icons.Rounded.Link,
+                                    title = stringResource(R.string.home_bento_pair),
+                                    body = stringResource(R.string.home_bento_pair_body),
+                                    action = stringResource(R.string.home_bento_open_arrow),
+                                    onClick = { otherMethodsSheet = true },
+                                    modifier = m
+                                )
+                            }
                         )
                     }
-                    BentoTileGrid(starts)
+                }
+                item { BentoHeading(stringResource(R.string.home_bento_quick_heading)) }
+                item {
+                    val colors = LocalDesignColors.current
+                    BentoPair(
+                        left = { m ->
+                            BentoQuickTile(
+                                icon = Icons.Rounded.Shield,
+                                title = stringResource(R.string.tab_firewall),
+                                body = firewallCount?.let {
+                                    pluralStringResource(R.plurals.home_bento_firewall_count, it, it)
+                                } ?: stringResource(R.string.home_bento_firewall_body),
+                                accent = colors.firewall,
+                                soft = colors.firewallSoft,
+                                // Both lists are shell calls, so they switch only while Shizuku runs.
+                                checked = firewallOn,
+                                switchEnabled = running,
+                                onCheckedChange = { setGate(firewall = true, on = it) },
+                                onClick = { onOpenDetail(Detail.FIREWALL) },
+                                modifier = m
+                            )
+                        },
+                        right = { m ->
+                            BentoQuickTile(
+                                icon = Icons.Rounded.RestartAlt,
+                                title = stringResource(R.string.tab_autostart),
+                                body = autostartCount?.let {
+                                    pluralStringResource(R.plurals.home_bento_autostart_count, it, it)
+                                } ?: stringResource(R.string.home_bento_autostart_body),
+                                accent = colors.autostart,
+                                soft = colors.autostartSoft,
+                                checked = autostartOn,
+                                switchEnabled = running,
+                                onCheckedChange = { setGate(firewall = false, on = it) },
+                                onClick = { onOpenDetail(Detail.AUTOSTART) },
+                                modifier = m
+                            )
+                        }
+                    )
+                }
+                item {
+                    BentoAppsTile(
+                        count = allowedCount,
+                        avatars = allowedAvatars,
+                        onClick = onOpenApps,
+                        icon = Icons.Rounded.GridView
+                    )
                 }
                 item {
                     val none = "-"
+                    val enforcing = selinuxRes == R.string.selinux_enforcing
                     BentoDeviceTile(
-                        listOf(
-                            stringResource(R.string.home_device_manager_version) to BuildConfig.VERSION_NAME,
-                            stringResource(R.string.home_device_android_version) to androidVersion(),
-                            stringResource(R.string.home_device_kernel_version) to kernelVersion(),
-                            stringResource(R.string.home_device_model) to deviceModel(),
-                            stringResource(R.string.home_device_fingerprint) to (Build.FINGERPRINT ?: none),
-                            stringResource(R.string.home_device_selinux) to
-                                (selinuxRes?.let { stringResource(it) } ?: none),
-                            stringResource(R.string.home_device_seccomp) to
-                                (seccompRes?.let { stringResource(it) } ?: none)
+                        icon = Icons.Rounded.PhoneAndroid,
+                        values = listOf(
+                            BentoDeviceValue(stringResource(R.string.home_device_manager_version), BuildConfig.VERSION_NAME),
+                            BentoDeviceValue(stringResource(R.string.home_device_android_version), Build.VERSION.RELEASE ?: none),
+                            BentoDeviceValue(stringResource(R.string.home_device_model), deviceModel()),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_kernel_version),
+                                kernelVersion().substringBefore('-')
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_selinux),
+                                selinuxRes?.let { stringResource(it) } ?: none,
+                                note = if (enforcing) stringResource(R.string.home_bento_selinux_note) else null
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_seccomp),
+                                when (seccompRes) {
+                                    null -> none
+                                    R.string.seccomp_disabled -> stringResource(R.string.seccomp_disabled)
+                                    else -> stringResource(R.string.home_bento_seccomp_on)
+                                }
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_fingerprint),
+                                Build.FINGERPRINT ?: none,
+                                code = true
+                            )
                         )
                     )
                 }
@@ -1245,6 +1284,9 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                     }
                 )
             }
+            if (design == Design.BENTO) {
+                item { BentoNote(stringResource(R.string.home_bento_footer)) }
+            }
             }
 
             if (design == Design.ONEUI) {
@@ -1286,6 +1328,73 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}) {
                 bottomPadding = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp,
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
+        }
+    }
+
+    if (otherMethodsSheet) {
+        // The board's "Pair & other methods": the stock actions that have no tile of their own,
+        // each here once.
+        ModalBottomSheet(onDismissRequest = { otherMethodsSheet = false }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.home_bento_pair),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    BentoSheetRow(
+                        icon = Icons.Rounded.Link,
+                        title = stringResource(R.string.action_pair),
+                        body = stringResource(R.string.home_bento_sheet_pair_body)
+                    ) {
+                        otherMethodsSheet = false
+                        runCatching { context.showAccessibilityDialog() }
+                    }
+                }
+                BentoSheetRow(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = stringResource(R.string.home_system_title),
+                    body = stringResource(R.string.home_system_summary),
+                    enabled = !running
+                ) {
+                    otherMethodsSheet = false
+                    startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system")
+                }
+                BentoSheetRow(
+                    icon = Icons.Rounded.Computer,
+                    title = stringResource(R.string.intents_adb_command),
+                    body = stringResource(R.string.home_adb_command_summary)
+                ) {
+                    otherMethodsSheet = false
+                    showAdbCommand = true
+                }
+                Text(
+                    stringResource(R.string.home_bento_switches_heading),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    DebuggingActionButtons(
+                        devOptions = devOptions,
+                        usbDebugging = usbDebugging,
+                        wirelessDebugging = wirelessDebugging,
+                        onDevOptions = {
+                            toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
+                        },
+                        onUsbDebugging = {
+                            toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) { usbDebugging = it }
+                        },
+                        wirelessSupported = wirelessSupported,
+                        onWirelessDebugging = {
+                            toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
+                                wirelessDebugging = it
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 

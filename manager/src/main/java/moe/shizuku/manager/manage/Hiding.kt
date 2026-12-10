@@ -151,6 +151,7 @@ object Hiding {
     private const val PREF_PREFIX_APPS = "hiding_apps_"
     private const val PREF_PAUSED = "hiding_paused"
     private const val PREF_DISABLED = "hiding_disabled_signals"
+    private const val PREF_MASTER_SAVED = "hiding_master_saved_signals"
     private const val PREF_HIDDEN_KEYS = "hiding_hidden_keys"
     private const val PREF_HIDDEN_SINCE = "hiding_since"
     private const val PREF_RESTART_ON_OPEN = "hiding_restart_on_open"
@@ -356,6 +357,34 @@ object Hiding {
         ShizukuSettings.getPreferences().edit()
             .putStringSet(PREF_DISABLED, disabled)
             .apply()
+    }
+
+    /**
+     * The Hiding screen's one switch: on while any mode is on.
+     *
+     * There is no switch of its own underneath, because the modes already are the switches and a
+     * second one over them would be a third state to explain. Turning it off turns every mode off
+     * and remembers which were on; turning it on brings back exactly those (all of them when
+     * nothing was remembered), so one flip off and on again leaves the screen as it was.
+     */
+    fun isOn(): Boolean = Signal.entries.any { isSignalEnabled(it) }
+
+    fun setOn(on: Boolean) {
+        val prefs = ShizukuSettings.getPreferences()
+        if (on) {
+            val saved = prefs.getStringSet(PREF_MASTER_SAVED, emptySet()).orEmpty()
+            val restore = Signal.entries.map { it.name }.filter { saved.isEmpty() || it in saved }
+            prefs.edit()
+                .putStringSet(PREF_DISABLED, Signal.entries.map { it.name }.filter { it !in restore }.toSet())
+                .remove(PREF_MASTER_SAVED)
+                .apply()
+        } else {
+            val enabled = Signal.entries.filter { isSignalEnabled(it) }.map { it.name }.toSet()
+            prefs.edit()
+                .putStringSet(PREF_MASTER_SAVED, enabled)
+                .putStringSet(PREF_DISABLED, Signal.entries.map { it.name }.toSet())
+                .apply()
+        }
     }
 
     private fun disabledSignals(): Set<String> =

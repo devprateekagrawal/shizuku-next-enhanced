@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Začne používat bezdrátové ladění.</string>
     <string name="home_usb_adb_title"><![CDATA[Spustit přes USB ladění]]></string>
     <string name="home_usb_adb_summary">Začne používat ladění USB.</string>
-    <string name="home_support_body">Shizuku-Next je zdarma a nemá žádné reklamy. Káva jde až na dobu, kterou je třeba pro vývoj.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced je zdarma a nemá žádné reklamy. Káva jde až na dobu, kterou je třeba pro vývoj.</string>
     <string name="diagnostics_title">Diagnostika</string>
     <string name="diagnostics_copy">Kopírovat diagnostiku</string>
     <string name="diagnostics_copied">Diagnostika zkopírována</string>
@@ -870,14 +870,14 @@
     <string name="permissions_pairing_service_restricted">Povolit omezená nastavení v informacích o aplikaci.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">Krok %1$d z %2$d</string>
     <string name="setup_action_skip">Přeskočit</string>
     <string name="setup_action_continue">Pokračovat</string>
     <string name="setup_action_done">Hotovo</string>
-    <string name="setup_welcome_title">Vítejte v Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next startuje a spravuje službu Shizuku, která umožňuje aplikacím používat oprávnění, která normálně potřebují adb nebo root. Vše zde lze později změnit v Nastavení.</string>
+    <string name="setup_welcome_title">Vítejte v Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced startuje a spravuje službu Shizuku, která umožňuje aplikacím používat oprávnění, která normálně potřebují adb nebo root. Vše zde lze později změnit v Nastavení.</string>
     <string name="setup_start_title">Jak by měl Shizuku začít?</string>
     <string name="setup_start_body">Toto určuje, kde služba získá oprávnění. Později ji ji můžete změnit v Nastavení, podle metody Start.</string>
     <string name="setup_root_title">Root</string>
@@ -896,7 +896,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Nahlásit chybu</string>
     <string name="settings_support_coffee">Kupte mi kávu</string>
-    <string name="settings_support_coffee_note">Podpořte vývoj Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Podpořte vývoj Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Přispěvatelé</string>
     <string name="settings_contributors_hint">Potažením prozkoumat · Přiblížit přibížením dvěma prsty · Klepnout pro detaily</string>
     <!--
@@ -1350,7 +1350,7 @@
     <string name="accessibility_write_failed">Nelze změnit službu. Zkontrolujte, zda je spuštěn Shizuku.</string>
     <string name="accessibility_notification_channel">Služby v oblasti usnadnění přístupu</string>
     <string name="accessibility_notification_title">Ponechat služby přístupnosti zapnuté</string>
-    <string name="accessibility_notification_text">Shizuku-Next zapne uzamčené služby, když je Android vypne.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced zapne uzamčené služby, když je Android vypne.</string>
     <string name="wifi_passwords_show">Zopbrazit heslo</string>
     <string name="wifi_passwords_hide">Skrýt heslo</string>
     <string name="wifi_passwords_copy">Kopírovat heslo</string>

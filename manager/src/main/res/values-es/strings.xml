@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Iniciar usando depuración inalambrica.</string>
     <string name="home_usb_adb_title"><![CDATA[Iniciar mediante depuración por USB]]></string>
     <string name="home_usb_adb_summary">Iniciar usando depuración por USB.</string>
-    <string name="home_support_body">Shizuku-Next es gratis y no tiene anuncios. Invitarme a un café ayuda a cubrir el tiempo que lleva mantenerlo.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced es gratis y no tiene anuncios. Invitarme a un café ayuda a cubrir el tiempo que lleva mantenerlo.</string>
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_copy">Copiar diagnóstico</string>
     <string name="diagnostics_copied">Diagnóstico copiado</string>
@@ -866,14 +866,14 @@
     <string name="permissions_pairing_service_restricted">Permitir configuraciones restringidas en la información de la aplicación.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">Paso %1$d de %2$d</string>
     <string name="setup_action_skip">Saltar</string>
     <string name="setup_action_continue">Continuar</string>
     <string name="setup_action_done">Hecho</string>
-    <string name="setup_welcome_title">Bienvenido a Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next inicia y gestiona el servicio de Shizuku, lo que permite a las aplicaciones usar permisos que normalmente requieren ADB o root. Todo lo que configure aquí se puede cambiar más tarde en Configuración.</string>
+    <string name="setup_welcome_title">Bienvenido a Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced inicia y gestiona el servicio de Shizuku, lo que permite a las aplicaciones usar permisos que normalmente requieren ADB o root. Todo lo que configure aquí se puede cambiar más tarde en Configuración.</string>
     <string name="setup_start_title">¿Cómo debe iniciarse Shizuku?</string>
     <string name="setup_start_body">Esto decide de dónde obtiene sus permisos el servicio. Puede cambiarlo más adelante en Configuración, dentro de Método de inicio.</string>
     <string name="setup_root_title">Root</string>
@@ -892,7 +892,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Informar de un error</string>
     <string name="settings_support_coffee">Invíteme a un café</string>
-    <string name="settings_support_coffee_note">Apoyar el desarrollo de Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Apoyar el desarrollo de Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Colaboradores</string>
     <string name="settings_contributors_hint">Arrastre para explorar · Pellizque para acercar · Toque para ver los detalles</string>
     <!--
@@ -1357,7 +1357,7 @@
     <string name="accessibility_write_failed">No se pudo cambiar el servicio. Compruebe que Shizuku está en ejecución.</string>
     <string name="accessibility_notification_channel">Servicios de accesibilidad</string>
     <string name="accessibility_notification_title">Servicios de accesibilidad mantenidos activos</string>
-    <string name="accessibility_notification_text">Shizuku-Next vuelve a activar los servicios bloqueados cuando Android los desactiva.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced vuelve a activar los servicios bloqueados cuando Android los desactiva.</string>
     <string name="wifi_passwords_show">Mostrar contraseña</string>
     <string name="wifi_passwords_hide">Ocultar contraseña</string>
     <string name="wifi_passwords_copy">Copiar contraseña</string>

@@ -112,6 +112,11 @@ class MainActivity : FragmentActivity() {
      */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Debug captures (compare/tools/app_shot.py) keep the test phone's screen on.
+        if (BuildConfig.DEBUG && intent.getStringExtra("dbg") != null) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        moe.shizuku.manager.ui.DebugNav.handle(intent)
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_START_SERVICE_VIA_WADB, false)) {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)

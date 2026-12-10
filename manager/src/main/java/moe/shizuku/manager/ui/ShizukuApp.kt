@@ -1,5 +1,9 @@
 package moe.shizuku.manager.ui
 
+import moe.shizuku.manager.ui.component.AppJump
+import moe.shizuku.manager.ui.component.LocalAppJump
+import moe.shizuku.manager.ui.component.ProtoIcons
+
 import android.app.Activity
 import android.os.SystemClock
 import android.widget.Toast
@@ -93,6 +97,7 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ui.component.CollapsingTitleHost
 import moe.shizuku.manager.ui.component.DesignNavigationBar
+import moe.shizuku.manager.ui.component.LocalBackLabel
 import moe.shizuku.manager.ui.component.NavigationHideState
 import moe.shizuku.manager.ui.component.NavigationTab
 import moe.shizuku.manager.ui.component.TelevisionFocusOutline
@@ -148,6 +153,9 @@ enum class Detail(
 ) {
     APP_OPS,
     SHELL,
+
+    /** Modules as a screen of its own: Apple keeps Hiding in that tab slot and opens this from Labs. */
+    MODULES,
     FIREWALL(AppToggleFeature.FIREWALL),
     AUTOSTART(AppToggleFeature.AUTOSTART),
 
@@ -268,6 +276,19 @@ private val tabs = listOf(
     Tab(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
+/**
+ * The phone's tab bar, drawn with the prototype's own icons (the same glyph selected or not, as
+ * every prototype design draws it). Apple has Hiding where the others have Modules.
+ */
+private fun phoneTabsFor(design: Design): List<Tab> = listOf(
+    Tab(R.string.tab_home, ProtoIcons.home, ProtoIcons.home),
+    Tab(R.string.tab_apps, ProtoIcons.apps, ProtoIcons.apps),
+    if (design == Design.APPLE) Tab(R.string.tab_hiding, ProtoIcons.hiding, ProtoIcons.hiding)
+    else Tab(R.string.tab_modules, ProtoIcons.modules, ProtoIcons.modules),
+    Tab(R.string.tab_labs, ProtoIcons.labs, ProtoIcons.labs),
+    Tab(R.string.tab_settings, ProtoIcons.settings, ProtoIcons.settings),
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShizukuApp(onRunSetup: () -> Unit) {
@@ -297,6 +318,13 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 // neither was saveable, so a rotation dropped both and did the same thing.
                 var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
+                val debugRequest = DebugNav.request
+                LaunchedEffect(debugRequest) {
+                    val r = debugRequest ?: return@LaunchedEffect
+                    if (r.clearDetail) detail = null
+                    r.detail?.let { detail = it }
+                    r.tab?.let { pagerState.scrollToPage(it.coerceIn(0, tabs.size - 1)) }
+                }
                 // The pages leave the composition while a detail is open, and where a list is
                 // scrolled to is saveable state - which is discarded when the composable holding
                 // it goes away. So going back from Intents landed at the top of Settings rather
@@ -312,7 +340,21 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 // put the focus on the page it was opened from rather than on the rail.
                 var tvDetailWasOpen by remember { mutableStateOf(false) }
                 val tvReturn = remember { TelevisionReturn() }
+                // Kept up here so the Apps tab's count still shows on the bar under a detail.
+                var grantedCount by remember { mutableIntStateOf(0) }
                 val current = detail
+                // Where the One UI / Expressive header's Search and More go (HeaderJump.kt).
+                val jumpScope = rememberCoroutineScope()
+                val jump = remember(pagerState) {
+                    AppJump(
+                        openTab = { i ->
+                            detail = null
+                            jumpScope.launch { pagerState.scrollToPage(i.coerceIn(0, tabs.size - 1)) }
+                        },
+                        openDetail = { detail = it }
+                    )
+                }
+                CompositionLocalProvider(LocalAppJump provides jump) {
 
                 if (current != null) {
                     SideEffect { tvDetailWasOpen = true }
@@ -331,6 +373,19 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             detail = current.backParent
                         }
                     }
+                    val detailDesign = LocalDesign.current
+                    // Bento and Apple keep the tab bar under a detail page, the tab it was opened
+                    // from still selected (the prototype's `bn-dock` / `tabbar` outside `c.back`).
+                    // One UI and Expressive give the detail the whole screen.
+                    val detailBar = !LocalWatch.current && !LocalTelevision.current &&
+                        (detailDesign == Design.BENTO || detailDesign == Design.APPLE)
+                    val phoneTabs = phoneTabsFor(detailDesign)
+                    val tabLabels = phoneTabs.map { stringResource(it.label) }
+                    // Apple's back button names where it goes (`.bk` + the previous title).
+                    val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
+                        else tabLabels.getOrNull(pagerState.currentPage)
+                    Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalBackLabel provides backLabel) {
                     CenteredContent(
                         // A detail screen has no tab bar under it, so it is the one that has
                         // to keep clear of the navigation bar itself. The tab layout adds
@@ -345,7 +400,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             .windowInsetsPadding(
                                 WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                             )
-                            .padding(bottom = if (LocalWatch.current) 24.dp else 0.dp)
+                            .padding(bottom = if (LocalWatch.current) 24.dp else if (detailBar) navigationBarClearance(detailDesign) else 0.dp)
                     ) {
                         // A fresh large title for every detail opened.
                         key(current) { CollapsingTitleHost(modifier = Modifier.fillMaxSize()) {
@@ -359,6 +414,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
+                            Detail.MODULES -> ModulesScreen(bottomPadding = 0.dp, onBack = { detail = null })
                             // The six hiding modes are one tile in the grid, and this is what
                             // it opens: all of them, what each covers and whether it is on.
                             Detail.HIDING -> HidingScreen(
@@ -473,6 +529,29 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         }
                         } }
                     }
+                    }
+                    if (detailBar) {
+                        DesignNavigationBar(
+                            design = detailDesign,
+                            tabs = phoneTabs.mapIndexed { index, tab ->
+                                NavigationTab(
+                                    label = tabLabels[index],
+                                    selectedIcon = tab.selectedIcon,
+                                    unselectedIcon = tab.unselectedIcon,
+                                    badge = if (index == 1) grantedCount else 0
+                                )
+                            },
+                            selected = pagerState.currentPage,
+                            // A tab leaves the detail for that tab's page, as the prototype's A.tab does.
+                            onSelect = { index ->
+                                detail = null
+                                jumpScope.launch { pagerState.scrollToPage(index.coerceIn(0, tabs.size - 1)) }
+                            },
+                            hideState = null,
+                            modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
+                        )
+                    }
+                    }
                 } else if (LocalTelevision.current) {
                     TelevisionTabs(
                         selected = tvTab,
@@ -496,9 +575,12 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 alwaysShowNavigationBar = it
                             },
                             onOpenDetail = { detail = it },
-                            onRunSetup = onRunSetup
+                            onRunSetup = onRunSetup,
+                            grantedCount = grantedCount,
+                            onGrantedCount = { grantedCount = it }
                         )
                     }
+                }
                 }
             }
             }
@@ -555,7 +637,9 @@ private fun MainTabs(
     alwaysShowNavigationBar: Boolean,
     onAlwaysShowNavigationBarChange: (Boolean) -> Unit,
     onOpenDetail: (Detail) -> Unit,
-    onRunSetup: () -> Unit
+    onRunSetup: () -> Unit,
+    grantedCount: Int,
+    onGrantedCount: (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -617,8 +701,6 @@ private fun MainTabs(
     // The number of apps Shizuku's permission is granted to, as last reported by the Apps page.
     // That page owns the read - it is the one with the list - and this is where its answer is
     // kept so the tab bar can show it without a second pass over the same packages.
-    var grantedCount by remember { mutableIntStateOf(0) }
-
     val design = LocalDesign.current
     // The bar slides away while a page scrolls down, unless it has been told to stay.
     val hideState = if (alwaysShowNavigationBar) null else remember { NavigationHideState() }
@@ -679,18 +761,27 @@ private fun MainTabs(
                 // Each page's large title collapses as that page scrolls.
                 CollapsingTitleHost(modifier = Modifier.fillMaxSize()) {
                 when (page) {
-                    0 -> HomeScreen(bottomPadding = bottomPadding, onOpenDetail = onOpenDetail)
+                    0 -> HomeScreen(
+                        bottomPadding = bottomPadding,
+                        onOpenDetail = onOpenDetail,
+                        onOpenApps = { scope.launch { pagerState.animateScrollToPage(1) } }
+                    )
                     1 -> AppsScreen(
                         bottomPadding = bottomPadding,
                         active = active,
                         warmUp = warmUp,
-                        onGrantedCount = { grantedCount = it }
+                        onGrantedCount = onGrantedCount
                     )
-                    2 -> ModulesScreen(
-                        bottomPadding = bottomPadding,
-                        active = active,
-                        onFullscreenChange = { modulesFullscreen = it }
-                    )
+                    // The Apple prototype keeps Hiding in this slot; Modules opens from Labs there.
+                    2 -> if (design == Design.APPLE) {
+                        HidingScreen(bottomPadding = bottomPadding, onBack = null, onOpenDetail = onOpenDetail)
+                    } else {
+                        ModulesScreen(
+                            bottomPadding = bottomPadding,
+                            active = active,
+                            onFullscreenChange = { modulesFullscreen = it }
+                        )
+                    }
                     3 -> LabsScreen(bottomPadding = bottomPadding, onOpenDetail = onOpenDetail)
                     4 -> SettingsScreen(
                         bottomPadding = bottomPadding,
@@ -737,10 +828,11 @@ private fun MainTabs(
                         )
                 )
             }
-            val tabLabels = tabs.map { stringResource(it.label) }
+            val phoneTabs = phoneTabsFor(design)
+            val tabLabels = phoneTabs.map { stringResource(it.label) }
             DesignNavigationBar(
                 design = design,
-                tabs = tabs.mapIndexed { index, tab ->
+                tabs = phoneTabs.mapIndexed { index, tab ->
                     NavigationTab(
                         label = tabLabels[index],
                         selectedIcon = tab.selectedIcon,

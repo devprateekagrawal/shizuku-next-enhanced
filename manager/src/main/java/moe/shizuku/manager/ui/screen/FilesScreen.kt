@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -352,7 +353,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(ProtoIcons.back, contentDescription = null)
                     }
                 },
                 actions = {
@@ -542,7 +543,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             // screen is where you are, and its last part is the folder this row
                             // leaves for - saying it twice is what made this row read as a second
                             // heading rather than as a way out.
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = ProtoIcons.back,
                             name = "..",
                             detail = null,
                             selected = false,

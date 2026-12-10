@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.WRITE_SECURE_SETTINGS
 import android.widget.Toast
@@ -174,7 +175,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             }
         )

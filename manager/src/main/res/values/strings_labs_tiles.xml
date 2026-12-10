@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Labs tiles: the plain line under each tool's name (prototype `labs` screen). -->
+    <string name="labs_plain_hiding">Hide debugging from chosen apps</string>
+    <string name="labs_plain_firewall">Cut an app off the network</string>
+    <string name="labs_plain_autostart">Stop apps starting themselves</string>
+    <string name="labs_plain_log">Read and record logs</string>
+    <string name="labs_plain_modules">Shell-script add-ons</string>
+    <string name="labs_plain_appops">Every permission switch per app</string>
+    <string name="labs_plain_shell">Run commands as the shell user</string>
+    <string name="labs_plain_forcedark">Dark mode for apps that lack it</string>
+    <string name="labs_plain_soundlock">Keep ringer mode while locked</string>
+    <string name="labs_plain_activities">Open hidden screens of any app</string>
+    <string name="labs_plain_power">Reboot to recovery or bootloader</string>
+    <string name="labs_plain_display">Resolution, density, refresh</string>
+    <string name="labs_plain_rotation">Stop apps forcing landscape</string>
+    <string name="labs_plain_wifipw">Saved networks and their keys</string>
+    <string name="labs_plain_files">Android/data and other shell paths</string>
+    <string name="labs_plain_installer">Install with ADB-only flags</string>
+    <string name="labs_plain_a11y">Services, with a keep-alive pin</string>
+    <string name="labs_plain_qstiles">Shade tiles for these switches</string>
+    <string name="labs_plain_devinfo">Everything the shell can read</string>
+    <string name="labs_plain_catalog">Other apps that work with Shizuku</string>
+</resources>

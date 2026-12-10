@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.component
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -167,13 +169,15 @@ private fun BentoDock(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(bottom = 14.dp),
+            .padding(bottom = 18.dp),
         contentAlignment = Alignment.Center
     ) {
+        // bento.css .bn-dock: rgba(20,22,26,.92), rgba(40,43,50,.92) on a dark page.
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xEB14161A))
+                .background(if (dark) Color(0xEB282B32) else Color(0xEB14161A))
                 .padding(7.dp)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -185,25 +189,27 @@ private fun BentoDock(
                     if (isSelected) Color.White else Color.Transparent,
                     label = "dockTab"
                 )
-                val content = if (isSelected) Color(0xFF14161A) else Color.White.copy(alpha = 0.72f)
+                val content = if (isSelected) Color(0xFF14161A) else Color(0xFF9AA1AD)
                 Row(
                     modifier = Modifier
                         .height(48.dp)
+                        .widthIn(min = 48.dp)
                         .clip(RoundedCornerShape(17.dp))
                         .background(background)
                         .selectable(selected = isSelected, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = if (isSelected) 16.dp else 12.dp),
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // The dock names only the open tab on screen; the others are named for
                     // anyone listening.
                     TabIcon(tab, isSelected, content, 22.dp, if (isSelected) null else tab.label)
                     if (isSelected) {
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             tab.label,
                             color = content,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )

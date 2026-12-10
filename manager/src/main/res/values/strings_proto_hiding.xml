@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The prototype's Hiding, Recovery grace and hiding-signal pages (prototypes/engine/core.js). -->
+    <string name="proto_on">On</string>
+    <string name="proto_off">Off</string>
+    <string name="proto_now">now</string>
+    <string name="proto_hiding_channel">Shizuku · Hiding</string>
+    <string name="proto_hiding_on">Hiding is on</string>
+    <string name="proto_hiding_off">Hiding is off</string>
+    <string name="proto_hiding_paused">Hiding is paused</string>
+    <string name="proto_hiding_on_plain">Watching your listed apps. %1$d settings hidden across %2$d apps.</string>
+    <string name="proto_hiding_off_plain">Listed apps see your real settings.</string>
+    <string name="proto_hiding_paused_plain">Your settings are restored. Resume to hide them again for your listed apps.</string>
+    <string name="proto_hiding_restore_now">Restore now</string>
+    <string name="proto_hiding_what">What gets hidden</string>
+    <string name="proto_hiding_what_plain">Each switch is one setting apps check. Tap a row to choose its apps.</string>
+    <string name="proto_hiding_carries">Shizuku is using %1$s right now, so it stays on and Shizuku keeps running while the app is open.</string>
+    <string name="proto_hiding_when">When a listed app opens</string>
+    <string name="proto_hiding_restart_plain">The app restarts so it reads the hidden values. Unsaved work in it is lost.</string>
+    <string name="proto_hiding_grace_plain">Keep settings hidden for a while after an app leaves the screen. Shizuku comes back when the app closes or the timer ends.</string>
+    <string name="proto_grace_note">A grace each, per app. Off brings the settings back the moment the app leaves the screen. A higher value holds them for that long — unless the app closes first.</string>
+    <string name="proto_grace_note_max">If two apps are holding at once, the longest timer wins.</string>
+    <string name="proto_grace_group">Apps on a hiding list</string>
+</resources>

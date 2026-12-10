@@ -610,13 +610,13 @@
     <string name="permissions_notifications">알림</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">%1$d / %2$d단계</string>
     <string name="setup_action_skip">건너뛰기</string>
     <string name="setup_action_continue">계속</string>
     <string name="setup_action_done">완료</string>
-    <string name="setup_welcome_title">Shizuku-Next 사용을 환영합니다</string>
+    <string name="setup_welcome_title">Shizuku-Next-Enhanced 사용을 환영합니다</string>
     <string name="setup_root_title">루트</string>
     <string name="setup_wireless_title">무선 디버깅</string>
     <string name="setup_usb_title">USB 디버깅</string>

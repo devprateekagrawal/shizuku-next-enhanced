@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Prototype wording (prototypes/engine/core.js). English only for now. -->
+    <string name="proto_stopped_title">Shizuku is stopped</string>
+    <string name="proto_stopped_text">Start it to change anything here. Your lists and settings are kept.</string>
+    <string name="proto_filter_sort">Filter and sort</string>
+    <string name="proto_done">Done</string>
+    <string name="proto_show">Show</string>
+    <string name="proto_sort">Sort</string>
+    <string name="proto_keep_in_place">Keep apps in place</string>
+    <string name="proto_keep_in_place_plain">Rows don\'t jump when you flip a switch.</string>
+    <string name="proto_apps_note">Apps ask for Shizuku by permission. Allowing one lets it use shell-level access until you turn it off. Touch and hold an app to select several.</string>
+    <string name="proto_apps_filter_title">Filter apps</string>
+    <string name="proto_apps_filter_plain">Pick which apps the list shows and their order.</string>
+    <string name="proto_apps_toggle_all">Toggle all shown</string>
+    <string name="proto_seg_all">All</string>
+    <string name="proto_seg_allowed">Allowed</string>
+    <string name="proto_seg_denied">Denied</string>
+    <string name="proto_selected_badge">Selected</string>
+    <string name="proto_one_time_badge">one-time</string>
+    <string name="proto_select_all">Select all</string>
+    <string name="proto_grant">Grant</string>
+    <string name="proto_revoke">Revoke</string>
+    <string name="proto_cancel">Cancel</string>
+    <string name="proto_stop">Stop</string>
+    <plurals name="proto_processes_running">
+        <item quantity="one">%1$d process running</item>
+        <item quantity="other">%1$d processes running</item>
+    </plurals>
+    <plurals name="proto_n_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+</resources>

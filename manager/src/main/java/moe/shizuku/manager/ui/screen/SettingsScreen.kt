@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -535,7 +536,7 @@ fun SettingsScreen(
             navigationIcon = {
                 if (currentSection != null) {
                     IconButton(onClick = { section = null }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(ProtoIcons.back, contentDescription = null)
                     }
                 }
             },
