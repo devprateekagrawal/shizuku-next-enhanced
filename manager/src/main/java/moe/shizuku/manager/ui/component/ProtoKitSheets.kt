@@ -199,9 +199,9 @@ fun ProtoSelBar(count: String, modifier: Modifier = Modifier, buttons: @Composab
 
 /** A section of a menu sheet (`.msec`): optional uppercase heading, then its content. */
 @Composable
-fun ProtoMenuSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun ProtoMenuSection(title: String? = null, top: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = top)) {
         if (title != null) Text(
             // `.mh`: 12.5px at the body's 1.4 line height, 2px margin, then the chips' 6px.
             title.uppercase(), fontSize = 12.5.sp, lineHeight = 17.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
@@ -243,11 +243,16 @@ fun ProtoMenuSheet(
     onDismiss: () -> Unit,
     plain: String? = null,
     doneLabel: String,
+    // The bulk sheet's Cancel is the last button of one `.sheet-a` stack (gap 8), not a second one.
+    doneInStack: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
     val d = dark()
+    // One UI matched to the prototype on 2026-12-12 (h3 and `.sp` at the 1.4 body line height,
+    // `.sp` at the 16px body size); the other designs keep their values until their own pass.
+    val oneUi = design == Design.ONEUI
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val (shape, outer, bg) = when (design) {
         Design.BENTO -> Triple(RoundedCornerShape(28.dp) as Shape, PaddingValues(8.dp), cs.surfaceContainer)
@@ -283,10 +288,16 @@ fun ProtoMenuSheet(
                 Box(Modifier.width(36.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(cs.onSurfaceVariant.copy(alpha = .6f * .6f)))
             }
             Spacer(Modifier.height(8.dp))
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-            if (plain != null) Text(plain, fontSize = 14.sp, lineHeight = 19.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            Text(
+                title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
+                color = cs.onSurface, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+            )
+            if (plain != null) Text(
+                plain, fontSize = if (oneUi) 16.sp else 14.sp, lineHeight = if (oneUi) 22.4.sp else 19.sp,
+                color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp)
+            )
             content()
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = if (doneInStack && oneUi) 8.dp else 16.dp)) {
                 ProtoButton(doneLabel, onDismiss, Modifier.fillMaxWidth(), kind = ProtoBtnKind.TEXT, minHeight = protoSheetButtonHeight(), sheet = true)
             }
         }

@@ -1,5 +1,33 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoCountLine
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.protoWarn
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalTelevision
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.component.pageSearchTarget
 import android.content.Context
@@ -125,6 +153,45 @@ private enum class LogFilter { ALL, PROBLEMS, CRASHES }
 fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
 
+    // One UI (prototype core.js `log`): large-title header whose tools belong to the tab, the
+    // three tabs as a segmented control, and This app's lines as raw rows in one card.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current && !LocalTelevision.current) {
+        val chrome = OneUiLogChrome(
+            header = { actions ->
+                TopAppBar(
+                    title = { Text(stringResource(R.string.tab_log)) },
+                    windowInsets = watchTopAppBarInsets(),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                    },
+                    actions = actions
+                )
+            },
+            tabs = {
+                ProtoSeg(
+                    modifier = Modifier.padding(horizontal = ProtoSpace.side()),
+                    options = listOf(
+                        0 to stringResource(R.string.log_tab_app),
+                        1 to stringResource(R.string.log_tab_capture),
+                        2 to stringResource(R.string.log_tab_saved)
+                    ),
+                    selected = tab,
+                    onSelect = { tab = it }
+                )
+            }
+        )
+        when (tab) {
+            0 -> AppLogTab(bottomPadding, chrome)
+            // Record and Saved keep their own bodies under the One UI header and tabs for now.
+            else -> Column(Modifier.fillMaxSize()) {
+                chrome.header {}
+                Box(Modifier.padding(top = 4.dp, bottom = ProtoSpace.gap())) { chrome.tabs() }
+                if (tab == 1) CaptureTab(bottomPadding) else SavedTab(bottomPadding)
+            }
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             large = false,
@@ -185,7 +252,7 @@ fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppLogTab(bottomPadding: Dp) {
+private fun AppLogTab(bottomPadding: Dp, oneUi: OneUiLogChrome? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -203,7 +270,8 @@ private fun AppLogTab(bottomPadding: Dp) {
     val tags = remember(entries) { Diag.tags().take(6) }
     val shown = remember(entries, query, filter, tag) {
         val byKind = when (filter) {
-            LogFilter.ALL, LogFilter.CRASHES -> entries
+            LogFilter.ALL -> entries
+            LogFilter.CRASHES -> entries.filter { it.level == 'F' || Logcat.isCrash(it.message) }
             LogFilter.PROBLEMS -> entries.filter { it.level == 'W' || it.level == 'E' }
         }
         val byTag = tag?.let { chosen -> byKind.filter { it.tag == chosen } } ?: byKind
@@ -229,6 +297,53 @@ private fun AppLogTab(bottomPadding: Dp) {
                     .show()
             }
         }
+    }
+
+    fun save() {
+        val file = Diag.export()
+        Toast.makeText(
+            context,
+            if (file == null) context.getString(R.string.log_nothing_to_save)
+            else context.getString(R.string.log_saved, file.name),
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    fun share() {
+        scope.launch {
+            if (!shareAppLog(context)) {
+                Toast.makeText(context, context.getString(R.string.log_share_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun clear() {
+        Diag.clear()
+        setPulledUpTo(0L)
+        version++
+        Toast.makeText(context, context.getString(R.string.log_cleared), Toast.LENGTH_SHORT).show()
+    }
+
+    if (oneUi != null) {
+        OneUiAppLog(
+            chrome = oneUi,
+            bottomPadding = bottomPadding,
+            entries = entries,
+            shown = shown,
+            tags = tags,
+            query = query,
+            onQuery = { query = it },
+            filter = filter,
+            onFilter = { filter = it },
+            tag = tag,
+            onTag = { tag = it },
+            pulling = pulling,
+            onPull = { pull() },
+            onSave = { save() },
+            onShare = { share() },
+            onClear = { clear() }
+        )
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1055,3 +1170,167 @@ private fun sizeText(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+
+
+/** The One UI header and tab control, built once in [LogScreen] and drawn by the tab on screen. */
+private class OneUiLogChrome(
+    val header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit,
+    val tabs: @Composable () -> Unit,
+)
+
+/**
+ * This app's log as the One UI prototype draws it: search, All / Error / Crashes, the count line,
+ * then the lines as raw rows in one card. Tag filter and Share sit in the header; Pull newest,
+ * Save and Clear in the bar at the bottom.
+ */
+@Composable
+private fun OneUiAppLog(
+    chrome: OneUiLogChrome,
+    bottomPadding: Dp,
+    entries: List<Diag.Entry>,
+    shown: List<Diag.Entry>,
+    tags: List<String>,
+    query: String,
+    onQuery: (String) -> Unit,
+    filter: LogFilter,
+    onFilter: (LogFilter) -> Unit,
+    tag: String?,
+    onTag: (String?) -> Unit,
+    pulling: Boolean,
+    onPull: () -> Unit,
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit,
+) {
+    var tagSheet by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize()) {
+        chrome.header {
+            ProtoToolButton(ProtoIcons.filter, stringResource(R.string.proto_log_filter_title), { tagSheet = true }, active = tag != null)
+            ProtoToolButton(ProtoIcons.open, stringResource(R.string.log_session_share), onShare)
+        }
+        Box(Modifier.fillMaxSize()) {
+            val rows = remember(shown) { shown.mapIndexed { index, entry -> entry.toRow(index.toLong()) } }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(3))
+            ) {
+                item("tabs") { Box(Modifier.padding(top = 4.dp, bottom = ProtoSpace.gap())) { chrome.tabs() } }
+                item("search") {
+                    ProtoBlock { ProtoSearch(query, onQuery, stringResource(R.string.log_search_hint)) }
+                }
+                item("filter") {
+                    ProtoBlock(bottom = 11.dp) {
+                        ProtoSeg(
+                            options = listOf(
+                                LogFilter.ALL to stringResource(R.string.log_filter_all),
+                                LogFilter.PROBLEMS to stringResource(R.string.log_filter_problems),
+                                LogFilter.CRASHES to stringResource(R.string.log_filter_crashes)
+                            ),
+                            selected = filter,
+                            onSelect = onFilter
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ProtoCountLine(
+                            text = tag ?: stringResource(R.string.log_count, entries.size),
+                            action = null,
+                            onAction = {}
+                        )
+                    }
+                }
+                if (rows.isEmpty()) item("empty") {
+                    ProtoGroup(rows = listOf {
+                        ProtoEmpty(
+                            stringResource(
+                                if (query.isNotBlank() || tag != null) R.string.apps_no_match else R.string.log_empty
+                            )
+                        )
+                    })
+                }
+                itemsIndexed(rows, key = { _, line -> line.id }) { i, line ->
+                    val first = i == 0
+                    val last = i == rows.lastIndex
+                    val sep = cs.outlineVariant
+                    Box(
+                        Modifier
+                            .padding(horizontal = ProtoSpace.side())
+                            .fillMaxWidth()
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = if (first) 26.dp else 0.dp, topEnd = if (first) 26.dp else 0.dp,
+                                    bottomStart = if (last) 26.dp else 0.dp, bottomEnd = if (last) 26.dp else 0.dp
+                                )
+                            )
+                            .background(cs.surfaceContainer)
+                            .padding(start = 22.dp, end = 22.dp, top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)
+                            .drawBehind {
+                                if (!last) drawRect(sep, topLeft = Offset(0f, size.height - 1.dp.toPx()), size = size.copy(height = 1.dp.toPx()))
+                            }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        OneUiLogRow(line, query)
+                    }
+                }
+            }
+            ProtoFloatActions(
+                actions = listOf(
+                    ProtoAction(stringResource(R.string.proto_log_pull), ProtoIcons.download, enabled = !pulling, onClick = onPull),
+                    ProtoAction(stringResource(R.string.log_save), null, onClick = onSave),
+                    ProtoAction(stringResource(R.string.log_clear), null, ProtoBtnKind.DANGER, onClick = onClear),
+                ),
+                bottomPadding = bottomPadding + 8.dp
+            )
+            ScrollToTopButton(
+                listState = listState,
+                bottomPadding = bottomPadding + protoFloatActionsInset(3),
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+    }
+
+    if (tagSheet) {
+        ProtoMenuSheet(
+            title = stringResource(R.string.proto_log_filter_title),
+            plain = stringResource(R.string.proto_log_filter_plain),
+            doneLabel = stringResource(R.string.proto_done),
+            onDismiss = { tagSheet = false }
+        ) {
+            ProtoMenuSection {
+                ProtoChips {
+                    tags.forEach { name ->
+                        ProtoChip("$name · ${entries.count { it.tag == name }}", tag == name, { onTag(if (tag == name) null else name) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** `.ll` / `.lt`: time, level, tag and message on one wrapping monospace line. */
+@Composable
+private fun OneUiLogRow(line: Logcat.Line, query: String) {
+    val cs = MaterialTheme.colorScheme
+    val levelTone = when (line.level) {
+        'E', 'F' -> cs.error
+        'W' -> protoWarn()
+        else -> cs.onSurface
+    }
+    Text(
+        text = buildAnnotatedString {
+            append(Diag.stamp(line.at))
+            append(' ')
+            withStyle(SpanStyle(color = levelTone, fontWeight = FontWeight.Bold)) { append(line.level) }
+            append(' ')
+            append(line.tag)
+            append(' ')
+            if (query.isBlank()) append(line.message) else appendMarked(line.message, query)
+        },
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.5.sp,
+        // `.lt` is an inline <code>: its lines take the row's body line box (16px x 1.4).
+        lineHeight = 22.4.sp,
+        color = cs.onSurfaceVariant
+    )
+}

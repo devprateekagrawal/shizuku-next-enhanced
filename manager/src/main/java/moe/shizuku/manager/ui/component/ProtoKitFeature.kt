@@ -189,9 +189,11 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
             val page = cs.background
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 Spacer(Modifier.fillMaxWidth().height(16.dp).background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page))))
-                Row(
+                // `.ou-acts .btn{flex:1}`: equal shares, but no button narrower than its label
+                // (flex items keep min-width:auto), so "Pull newest" takes its width first.
+                FlexOneRow(
                     Modifier.fillMaxWidth().background(page).padding(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp), // phone had the bar 6dp above the prototype's
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    gap = 8.dp
                 ) {
                     actions.forEach { a ->
                         val tonal = a.kind == ProtoBtnKind.TONAL
@@ -202,7 +204,7 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                         }
                         val alpha = if (a.enabled) 1f else .38f
                         Row(
-                            Modifier.weight(1f).heightIn(min = 52.dp)
+                            Modifier.heightIn(min = 52.dp)
                                 .then(if (tonal && a.enabled) Modifier.shadow(1.5.dp, RoundedCornerShape(99.dp)) else Modifier)
                                 .clip(RoundedCornerShape(99.dp)).background(bg.copy(alpha = bg.alpha * alpha))
                                 .clickable(enabled = a.enabled, onClick = a.onClick).padding(horizontal = 16.dp),
@@ -249,5 +251,35 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
             }
         }
         else -> Unit
+    }
+}
+
+
+/** CSS `flex:1` children: equal widths, except one whose content needs more keeps that width. */
+@Composable
+private fun FlexOneRow(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { ms, c ->
+        val g = gap.roundToPx()
+        val total = c.maxWidth - g * (ms.size - 1).coerceAtLeast(0)
+        val need = ms.map { it.maxIntrinsicWidth(c.maxHeight) }
+        val widths = IntArray(ms.size)
+        val fixed = BooleanArray(ms.size)
+        var left = total
+        var free = ms.size
+        while (free > 0) {
+            val share = left / free
+            val grow = ms.indices.filter { !fixed[it] && need[it] > share }
+            if (grow.isEmpty()) {
+                ms.indices.filter { !fixed[it] }.forEach { widths[it] = share }
+                break
+            }
+            grow.forEach { fixed[it] = true; widths[it] = need[it]; left -= need[it]; free-- }
+        }
+        val ps = ms.mapIndexed { i, m -> m.measure(c.copy(minWidth = widths[i], maxWidth = widths[i].coerceAtLeast(0))) }
+        val h = ps.maxOfOrNull { it.height } ?: 0
+        layout(c.maxWidth, h) {
+            var x = 0
+            ps.forEach { p -> p.place(x, (h - p.height) / 2); x += p.width + g }
+        }
     }
 }

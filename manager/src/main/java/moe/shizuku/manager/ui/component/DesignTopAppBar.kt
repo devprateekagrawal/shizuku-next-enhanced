@@ -168,39 +168,51 @@ fun TopAppBar(
 
     val scheme = MaterialTheme.colorScheme
     if (design == Design.BENTO) {
-        // A pushed page with a one-line title: the phone had the first card ~6dp high against
-        // the prototype (two-line titles matched), so only the minimum height grows.
-        val bentoMin = if (LocalBackLabel.current != null) 58.dp else 52.dp
-        Row(
+        // Proto: status 44 + `.body{padding-top:112px}` → content starts 68dp under the status.
+        // One-line `.bn-bar` is only ~56dp (6+40bk+10), so 12dp of empty space sits under the
+        // absolute bar. Scaffold cannot overlay, so a pushed bar is at least 68dp and top-aligned
+        // (HDR: button→card was 56 vs 75 px@1080). Two-line titles grow past 68 on their own.
+        val pushed = LocalBackLabel.current != null
+        val minBar = if (pushed) 68.dp else 0.dp
+        Layout(
+            content = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BentoNavigationSlot(navigationIcon)
+                    Column(modifier = Modifier.weight(1f)) {
+                        ProvideTextStyle(
+                            MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = 28.sp,
+                                lineHeight = 31.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.6).sp
+                            )
+                        ) { title() }
+                        if (subtitle != null) {
+                            Text(
+                                subtitle,
+                                modifier = Modifier.padding(top = 1.dp),
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                }
+            },
             modifier = modifier
                 .fillMaxWidth()
                 .background(scheme.background)
                 .windowInsetsPadding(windowInsets)
-                .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 10.dp)
-                .heightIn(min = bentoMin),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BentoNavigationSlot(navigationIcon)
-            Column(modifier = Modifier.weight(1f)) {
-                ProvideTextStyle(
-                    MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp
-                    )
-                ) { title() }
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        modifier = Modifier.padding(top = 1.dp),
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+        ) { measurables, constraints ->
+            val bar = measurables.first().measure(constraints)
+            val h = maxOf(bar.height, minBar.roundToPx())
+            layout(bar.width, h) { bar.place(0, 0) }
         }
         return
     }
@@ -236,7 +248,7 @@ fun TopAppBar(
                 .fillMaxWidth()
                 .height(spec.row)
                 // `.ou-bar` padding-right 12 / `.mx-bar` 8: where the header buttons end.
-                .padding(start = 4.dp, end = when (design) { Design.ONEUI -> 12.dp; Design.EXPRESSIVE -> 8.dp; else -> 4.dp }),
+                .padding(start = if (design == Design.ONEUI) 8.dp else 4.dp, end = when (design) { Design.ONEUI -> 12.dp; Design.EXPRESSIVE -> 8.dp; else -> 4.dp }),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (design == Design.APPLE) {
@@ -247,8 +259,10 @@ fun TopAppBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    // Expressive's collapsed title sat 6dp left of `.mx-bar h2` (chevron gap 14).
-                    .padding(start = if (design == Design.EXPRESSIVE) 14.dp else 8.dp, end = 8.dp)
+                    // `.mx-bar h2` margin-left 12 + gap 2 = 14 from the back control's edge.
+                    // 20 dp overshot (collapsed title x221 vs proto 203); 14 matches the measured gap.
+                    // One UI: the row starts 8 (back chevron at `.ou-bar` 10 + 44/2), so 4 keeps the title at 60 / 12.
+                    .padding(start = when (design) { Design.EXPRESSIVE -> 14.dp; Design.ONEUI -> 4.dp; else -> 8.dp }, end = 8.dp)
                     // The small title arrives as the large one leaves.
                     .graphicsLayer { alpha = if (showLarge) ((fraction - 0.6f) / 0.4f).coerceIn(0f, 1f) else 1f },
                 contentAlignment = if (spec.centred) Alignment.Center else Alignment.CenterStart
@@ -293,7 +307,7 @@ fun TopAppBar(
             val mxPushed = design == Design.EXPRESSIVE && backLabel != null && subtitle == null
             val tabExtra = if (mxPushed) 7.dp else if (subtitle == null) when (design) { Design.APPLE -> 5.dp; Design.ONEUI -> 10.dp; else -> 0.dp } else when (design) {
                 Design.APPLE -> 24.dp + 8.dp
-                Design.ONEUI -> 6.dp
+                Design.ONEUI -> 10.dp
                 else -> 24.dp + 21.dp
             }
             val largeBottom = when (design) {

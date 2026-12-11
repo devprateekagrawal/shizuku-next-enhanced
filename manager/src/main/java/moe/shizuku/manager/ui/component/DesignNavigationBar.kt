@@ -317,12 +317,16 @@ private fun OneUiBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        TabIcon(tab, isSelected, scheme.onSurface)
+                        // `.ou-nav button`: 24px icon, gap 3, 12px label at the 1.4 body line height,
+                        // label2 / 500 when not selected, label / 700 when selected.
+                        TabIcon(tab, isSelected, if (isSelected) scheme.onSurface else scheme.onSurfaceVariant)
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             tab.label,
-                            color = scheme.onSurface,
+                            color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            lineHeight = 16.8.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
                     }

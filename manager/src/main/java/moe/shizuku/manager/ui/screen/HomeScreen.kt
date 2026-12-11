@@ -3,12 +3,24 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.ClipData
+import androidx.compose.ui.layout.layout
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import java.io.File
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.BuildConfig
 import android.widget.Toast
@@ -550,9 +562,10 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 16.dp,
-                    end = 16.dp,
+                    // One UI's `.body` side is 12px; the others keep 16.
+                    start = if (design == Design.ONEUI) 12.dp else 16.dp,
+                    top = if (design == Design.ONEUI) 4.dp else 16.dp,
+                    end = if (design == Design.ONEUI) 12.dp else 16.dp,
                     bottom = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (design == Design.BENTO) BentoGap else 13.dp)
@@ -768,7 +781,26 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
                 }
             }
 
-            if (!batteryIgnored) {
+            if (!batteryIgnored && design == Design.ONEUI) {
+                item {
+                    ProtoNote(
+                        text = stringResource(R.string.home_battery_warning),
+                        icon = ProtoIcons.battery,
+                        actions = {
+                            ProtoButton(
+                                stringResource(R.string.snackbar_action_fix),
+                                onClick = {
+                                    SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                                        batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
+                                    }
+                                },
+                                kind = ProtoBtnKind.PRIMARY,
+                                small = true
+                            )
+                        }
+                    )
+                }
+            } else if (!batteryIgnored) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1027,7 +1059,15 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
                     )
                 }
             } else {
-            item {
+            if (design == Design.ONEUI) {
+                item {
+                    OneUiHomeStatus(
+                        running = running,
+                        uid = uid,
+                        startMethodLabelRes = startMethodLabelRes(startMethod)
+                    )
+                }
+            } else item {
                 StatusCard(
                     running = running,
                     uid = uid,
@@ -1290,37 +1330,22 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
             }
 
             if (design == Design.ONEUI) {
-                // One UI's bottom-reachable actions: the same Start, Stop and Restart, held above
-                // the navigation bar over a fade, so they are never scrolled out of reach.
-                // A short fade over the list, then the page colour solid behind the buttons, so a
-                // disabled (see-through) button never shows the list under it.
-                val page = MaterialTheme.colorScheme.background
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                ) {
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(16.dp)
-                            .background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page)))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(page)
-                            .padding(start = 12.dp, end = 12.dp, bottom = bottomPadding + 8.dp)
-                    ) {
-                        ServerActionButtons(
-                            running = running,
-                            starting = startStatus is StartStatus.Starting,
-                            onStart = { startServer() },
-                            onStop = { stopShizuku(context) },
-                            onRestart = { restartServer() }
-                        )
-                    }
-                }
+                // One UI's bottom-reachable actions (`.ou-foot .ou-acts`): Restart and Stop while
+                // running, one Start while stopped, so the bar only offers what can happen now.
+                val starting = startStatus is StartStatus.Starting
+                ProtoFloatActions(
+                    actions = if (running) listOf(
+                        ProtoAction(stringResource(R.string.home_oneui_restart), ProtoIcons.restart, enabled = !starting) { restartServer() },
+                        ProtoAction(stringResource(R.string.home_oneui_stop), ProtoIcons.stop, ProtoBtnKind.DANGER) { stopShizuku(context) },
+                    ) else listOf(
+                        ProtoAction(
+                            stringResource(R.string.home_oneui_start_via, stringResource(startMethodLabelRes(startMethod))),
+                            ProtoIcons.play, ProtoBtnKind.PRIMARY, enabled = !starting
+                        ) { startServer() },
+                    ),
+                    // Tab pages' bottomPadding already clears the bar with a gap of its own.
+                    bottomPadding = bottomPadding - 10.dp
+                )
             }
 
             ScrollToTopButton(
@@ -1961,3 +1986,44 @@ private fun readPermissionOwnership(context: Context): PermissionOwnership {
 }
 
 
+
+
+/**
+ * One UI's Home status (`.hero` + "Service status" group): what is happening in one plain
+ * sentence, then the stock facts as list rows - the mode Shizuku is running in now, the
+ * default Start uses, the wire and the uid - so both modes are visible at a glance.
+ */
+@Composable
+private fun OneUiHomeStatus(
+    running: Boolean,
+    uid: Int,
+    @StringRes startMethodLabelRes: Int
+) {
+    val context = LocalContext.current
+    val none = stringResource(R.string.status_value_none)
+    Column(Modifier.fillMaxWidth()) {
+        ProtoHero(
+            icon = ProtoIcons.bolt,
+            tone = if (running) ProtoTone.OK else ProtoTone.OFF,
+            title = stringResource(if (running) R.string.home_oneui_running else R.string.home_oneui_stopped),
+            plain = stringResource(if (running) R.string.home_oneui_running_plain else R.string.home_oneui_stopped_plain),
+        )
+        Spacer(Modifier.height(14.dp))
+        val rows = buildList<Pair<String, String>> {
+            add(stringResource(R.string.home_status_started_with) to (if (running) startedWithLabel(context, uid) else none))
+            add(stringResource(R.string.home_status_started_default) to stringResource(startMethodLabelRes))
+            add(stringResource(R.string.home_status_transport_label) to (if (running) transportLabel(context, uid) else none))
+            add(stringResource(R.string.uid_label) to (if (uid < 0) none else listOfNotNull(uid.toString(), uidName(context, uid)).joinToString(" ")))
+        }
+        // ProtoGroup pads itself by the page side (12dp); the home list already does.
+        ProtoGroup(
+            modifier = Modifier.layout { m, c ->
+                val extra = 24.dp.roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(c.maxWidth, p.height) { p.place(-12.dp.roundToPx(), 0) }  // undo its 12dp side
+            },
+            title = stringResource(R.string.home_oneui_service_status),
+            rows = rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } },
+        )
+    }
+}

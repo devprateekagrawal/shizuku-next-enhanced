@@ -1571,9 +1571,11 @@ fun LabsToggleScreen(
                     title = stringResource(R.string.labs_bulk_actions),
                     plain = stringResource(R.string.proto_bulk_plain),
                     doneLabel = stringResource(R.string.proto_cancel),
+                    doneInStack = true,
                     onDismiss = { bulkSheet = false }
                 ) {
-                    ProtoMenuSection {
+                    // `.sheet-a` margin-top 16 (One UI; others keep the section's 12 until their pass).
+                    ProtoMenuSection(top = if (LocalDesign.current == Design.ONEUI) 16.dp else 12.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProtoButton(
                                 stringResource(if (signal != null) R.string.proto_bulk_hide_all else R.string.proto_bulk_block_all),

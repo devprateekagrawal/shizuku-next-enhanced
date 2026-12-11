@@ -501,6 +501,9 @@
     <string name="log_capture_stopped_time">Recording stopped: it reached the time limit.</string>
     <string name="log_capture_stopped_ended">Recording stopped: the log stream ended.</string>
     <string name="log_filter_crashes">Crashes</string>
+    <string name="proto_log_filter_title">Filter by tag</string>
+    <string name="proto_log_filter_plain">Show only lines from one part of the app. None picked shows all.</string>
+    <string name="proto_log_pull">Pull newest</string>
     <string name="log_saved_empty">Nothing has been recorded yet.</string>
     <string name="log_session_share">Share</string>
     <string name="log_session_delete">Delete</string>
@@ -564,6 +567,14 @@
     <string name="seccomp_strict">Strict</string>
     <string name="seccomp_filter">Filter</string>
     <string name="status_value_none">-</string>
+    <string name="home_oneui_running">Shizuku is running</string>
+    <string name="home_oneui_running_plain">Apps you allowed can use shell-level access right now — no root, no computer.</string>
+    <string name="home_oneui_stopped">Shizuku is not running</string>
+    <string name="home_oneui_stopped_plain">Start it below. Apps that need Shizuku will wait until it is back.</string>
+    <string name="home_oneui_service_status">Service status</string>
+    <string name="home_oneui_restart">Restart</string>
+    <string name="home_oneui_stop">Stop</string>
+    <string name="home_oneui_start_via">Start via %1$s</string>
     <string name="status_running_short">Running</string>
     <string name="status_stopped_short">Stopped</string>
     <string name="home_status_service_active">Shizuku service is active</string>
@@ -1621,6 +1632,7 @@
     <string name="design_oneui">One UI</string>
     <string name="design_oneui_summary">Tall header, round cards, easy reach</string>
     <string name="design_expressive">Material Expressive</string>
+    <string name="design_expressive_short">Expressive</string>
     <string name="design_expressive_summary">Material 3, follows your colours</string>
     <string name="settings_design_colours_note">Bento, Apple and One UI use their own colours. Pick Material Expressive to use your wallpaper or an accent colour.</string>
     <string name="home_bento_start_heading">Start Shizuku</string>
@@ -1681,6 +1693,9 @@
     <string name="header_home_title" translatable="false">Shizuku</string>
     <string name="header_home_sub">Home</string>
     <string name="header_apps_sub">Allowed to use Shizuku</string>
+    <string name="proto_modules_note">A module is a small package of shell commands. It runs as Shizuku\'s shell user, never as root.</string>
+    <string name="proto_modules_installed">Installed</string>
+    <string name="proto_modules_install_file">Install file</string>
     <string name="header_modules_sub">Shell scripts that run through Shizuku</string>
     <string name="header_labs_sub">Tools that use Shizuku\'s shell access</string>
 </resources>

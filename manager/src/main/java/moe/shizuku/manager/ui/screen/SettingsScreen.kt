@@ -1,6 +1,11 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -107,6 +112,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
 import com.materialkolor.PaletteStyle
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
@@ -123,6 +130,7 @@ import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.theme.DEFAULT_ACCENT_COLOR
 import moe.shizuku.manager.ui.theme.ThemeState
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.LocalTelevision
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.adb.AdbStarter
@@ -521,6 +529,9 @@ fun SettingsScreen(
     }
 
     val currentSection = section
+    // One UI follows the prototype's Settings page (core.js `settings`): one long page with every
+    // group inline (Appearance first), not a list of categories that open one at a time.
+    val flat = design == Design.ONEUI && !LocalWatch.current && !LocalTelevision.current
 
     // Back leaves the category before it leaves the tab.
     BackHandler(enabled = currentSection != null) { section = null }
@@ -551,10 +562,10 @@ fun SettingsScreen(
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = if (flat) 12.dp else 16.dp, top = if (flat) 5.dp else 16.dp, end = if (flat) 12.dp else 16.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-            if (currentSection == null) {
+            if (currentSection == null && !flat) {
                 item {
                     SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                         SettingsSection.entries.forEach { target ->
@@ -578,7 +589,309 @@ fun SettingsScreen(
                 }
             }
 
-            if (currentSection == SettingsSection.STARTUP) {
+            if (currentSection == SettingsSection.APPEARANCE || (flat && currentSection == null)) {
+            if (flat) item {
+                // The prototype's Appearance group: Design and Theme as segments, then switches.
+                // Accent and palette stay Expressive-only here too: the other designs fix colours.
+                val rowPad = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+                ProtoGroup(
+                    modifier = Modifier.oneUiBleed(),
+                    title = stringResource(SettingsSection.APPEARANCE.titleRes),
+                    rows = buildList<@Composable () -> Unit> {
+                        add {
+                            Column(Modifier.fillMaxWidth().padding(rowPad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(stringResource(R.string.settings_design), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                                ProtoSeg(
+                                    options = Design.entries.map { it to stringResource(if (it == Design.EXPRESSIVE) R.string.design_expressive_short else it.labelRes) },
+                                    selected = design,
+                                    onSelect = { Design.save(it) },
+                                    segWrap = false
+                                )
+                            }
+                        }
+                        add {
+                            Column(Modifier.fillMaxWidth().padding(rowPad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(stringResource(R.string.settings_theme), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                                ProtoSeg(
+                                    options = listOf(
+                                        AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM to stringResource(R.string.settings_theme_system),
+                                        AppCompatDelegate.MODE_NIGHT_NO to stringResource(R.string.settings_theme_light),
+                                        AppCompatDelegate.MODE_NIGHT_YES to stringResource(R.string.settings_theme_dark),
+                                    ),
+                                    // Read live: the mode can change while this screen stays composed.
+                                    selected = ShizukuSettings.getNightMode().let { if (it == AppCompatDelegate.MODE_NIGHT_NO || it == AppCompatDelegate.MODE_NIGHT_YES) it else AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM },
+                                    onSelect = { value ->
+                                        ShizukuSettings.getPreferences().edit()
+                                            .putInt(ShizukuSettings.Keys.KEY_NIGHT_MODE, value).apply()
+                                        AppCompatDelegate.setDefaultNightMode(value)
+                                        nightMode = value
+                                        ThemeState.refresh()
+                                    },
+                                    segWrap = false
+                                )
+                            }
+                        }
+                        add {
+                            ProtoRow(stringResource(R.string.settings_black_night_theme), plain = stringResource(R.string.settings_black_night_theme_summary), onClick = {
+                                val v = !blackNight
+                                ShizukuSettings.getPreferences().edit().putBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, v).apply()
+                                blackNight = v; ThemeState.refresh()
+                            }) { ExpressiveSwitch(checked = blackNight, onCheckedChange = null) }
+                        }
+                        if (blackNight) add {
+                            ProtoRow(stringResource(R.string.settings_amoled_background_only), plain = stringResource(R.string.settings_amoled_background_only_summary), onClick = {
+                                val v = !blackNightBackgroundOnly
+                                ShizukuSettings.getPreferences().edit().putBoolean(ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY, v).apply()
+                                blackNightBackgroundOnly = v; ThemeState.refresh()
+                            }) { ExpressiveSwitch(checked = blackNightBackgroundOnly, onCheckedChange = null) }
+                        }
+                        add {
+                            ProtoRow(stringResource(R.string.settings_high_contrast), plain = stringResource(R.string.settings_high_contrast_summary), onClick = {
+                                val v = !highContrast
+                                ShizukuSettings.getPreferences().edit().putBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, v).apply()
+                                highContrast = v; ThemeState.refresh()
+                            }) { ExpressiveSwitch(checked = highContrast, onCheckedChange = null) }
+                        }
+                        if (showNavigationBarSetting) add {
+                            ProtoRow(stringResource(R.string.settings_always_show_navigation_bar), plain = stringResource(R.string.settings_always_show_navigation_bar_summary), onClick = {
+                                onAlwaysShowNavigationBarChange(!alwaysShowNavigationBar)
+                            }) { ExpressiveSwitch(checked = alwaysShowNavigationBar, onCheckedChange = null) }
+                        }
+                        add {
+                            ProtoRow(stringResource(R.string.settings_show_scroll_to_top), plain = stringResource(R.string.settings_show_scroll_to_top_summary), onClick = {
+                                val v = !showScrollToTop
+                                ShizukuSettings.setShowScrollToTop(v); showScrollToTop = v
+                            }) { ExpressiveSwitch(checked = showScrollToTop, onCheckedChange = null) }
+                        }
+                        add {
+                            ProtoRow(stringResource(R.string.settings_language), onClick = { languageDialog = true }) {
+                                ProtoValue(if (language == AppLocale.SYSTEM) stringResource(R.string.settings_language_system) else AppLocale.label(language))
+                            }
+                        }
+                    }
+                )
+            } else {
+            // The design comes first: it changes the most, and the rows under it depend on it.
+            item { SettingsSectionHeader(titleRes = R.string.settings_design) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.settings_design_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    DesignPicker(modifier = Modifier.fillMaxWidth())
+                    if (design != Design.EXPRESSIVE) {
+                        Text(
+                            stringResource(R.string.settings_design_colours_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+            }
+            item {
+                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
+                            headlineContent = { Text(stringResource(R.string.settings_theme)) },
+                            supportingContent = {
+                                Text(
+                                    when (nightMode) {
+                                        AppCompatDelegate.MODE_NIGHT_NO -> stringResource(R.string.settings_theme_light)
+                                        AppCompatDelegate.MODE_NIGHT_YES -> stringResource(R.string.settings_theme_dark)
+                                        else -> stringResource(R.string.settings_theme_system)
+                                    }
+                                )
+                            },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            onClick = { themeDialog = true }
+                        )
+                    }
+                    if (design == Design.EXPRESSIVE) {
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                            headlineContent = { Text(stringResource(R.string.settings_use_system_color)) },
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_use_system_color_summary))
+                            },
+                            switchState = useSystemColor,
+                            onSwitchChange =
+                                {
+                                    ShizukuSettings.getPreferences().edit()
+                                        .putBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, it).apply()
+                                    useSystemColor = it
+                                    ThemeState.refresh()
+                                }
+                        )
+                    }
+                    if (!useSystemColor) {
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                                headlineContent = { Text(stringResource(R.string.settings_accent_color)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.settings_accent_color_summary))
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = { accentDialog = true }
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                                headlineContent = {
+                                    Text(stringResource(R.string.settings_palette_style))
+                                },
+                                supportingContent = {
+                                    Text(stringResource(paletteLabelRes(paletteStyle)))
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = { paletteDialog = true }
+                            )
+                        }
+                    }
+                    }
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(Icons.Outlined.Contrast) },
+                            headlineContent = { Text(stringResource(R.string.settings_black_night_theme)) },
+                            supportingContent = { Text(stringResource(R.string.settings_black_night_theme_summary)) },
+                            switchState = blackNight,
+                            onSwitchChange =
+                                {
+                                    ShizukuSettings.getPreferences().edit()
+                                        .putBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, it).apply()
+                                    blackNight = it
+                                    ThemeState.refresh()
+                                }
+                        )
+                    }
+                    if (blackNight) {
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
+                                headlineContent = {
+                                    Text(stringResource(R.string.settings_amoled_background_only))
+                                },
+                                supportingContent = {
+                                    Text(stringResource(R.string.settings_amoled_background_only_summary))
+                                },
+                                switchState = blackNightBackgroundOnly,
+                                onSwitchChange =
+                                    {
+                                        ShizukuSettings.getPreferences().edit()
+                                            .putBoolean(
+                                                ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
+                                                it
+                                            ).apply()
+                                        blackNightBackgroundOnly = it
+                                        ThemeState.refresh()
+                                    }
+                            )
+                        }
+                    }
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
+                            headlineContent = { Text(stringResource(R.string.settings_high_contrast)) },
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_high_contrast_summary))
+                            },
+                            switchState = highContrast,
+                            onSwitchChange =
+                                {
+                                    ShizukuSettings.getPreferences().edit()
+                                        .putBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, it).apply()
+                                    highContrast = it
+                                    ThemeState.refresh()
+                                }
+                        )
+                    }
+                    if (showNavigationBarSetting) {
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(Icons.Outlined.Visibility) },
+                                headlineContent = { Text(stringResource(R.string.settings_always_show_navigation_bar)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.settings_always_show_navigation_bar_summary))
+                                },
+                                switchState = alwaysShowNavigationBar,
+                                onSwitchChange = onAlwaysShowNavigationBarChange
+                            )
+                        }
+                    }
+                    // The button is already left off a watch, so the switch would do
+                    // nothing there.
+                    if (!LocalWatch.current) {
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(Icons.Outlined.KeyboardArrowUp) },
+                                headlineContent = {
+                                    Text(stringResource(R.string.settings_show_scroll_to_top))
+                                },
+                                supportingContent = {
+                                    Text(stringResource(R.string.settings_show_scroll_to_top_summary))
+                                },
+                                switchState = showScrollToTop,
+                                onSwitchChange = {
+                                    ShizukuSettings.setShowScrollToTop(it)
+                                    showScrollToTop = it
+                                }
+                            )
+                        }
+                    }
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(Icons.Outlined.Translate) },
+                            headlineContent = { Text(stringResource(R.string.settings_language)) },
+                            // The row says which language is in force, because the choice is now
+                            // made here and there is nowhere else to look it up.
+                            supportingContent = {
+                                Text(
+                                    if (language == AppLocale.SYSTEM) stringResource(R.string.settings_language_system)
+                                    else AppLocale.label(language)
+                                )
+                            },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            },
+                            onClick = { languageDialog = true }
+                        )
+                    }
+                }
+            }
+                        }
+            }
+
+            if (currentSection == SettingsSection.STARTUP || (flat && currentSection == null)) {
+            if (flat) item { OneUiSettingsHeader(stringResource(SettingsSection.STARTUP.titleRes), stringResource(R.string.settings_section_startup_summary)) }
             item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     item {
@@ -964,7 +1277,8 @@ fun SettingsScreen(
             }
             }
 
-            if (currentSection == SettingsSection.WIRELESS) {
+            if (currentSection == SettingsSection.WIRELESS || (flat && currentSection == null)) {
+            if (flat) item { OneUiSettingsHeader(stringResource(SettingsSection.WIRELESS.titleRes), stringResource(R.string.settings_section_wireless_summary)) }
             item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     item {
@@ -1075,7 +1389,8 @@ fun SettingsScreen(
             }
             }
 
-            if (currentSection == SettingsSection.TOOLS) {
+            if (currentSection == SettingsSection.TOOLS || (flat && currentSection == null)) {
+            if (flat) item { OneUiSettingsHeader(stringResource(SettingsSection.TOOLS.titleRes), stringResource(R.string.settings_section_tools_summary)) }
             item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     item {
@@ -1219,225 +1534,6 @@ fun SettingsScreen(
                                     )
                                 )
                             }
-                        )
-                    }
-                }
-            }
-            }
-
-            if (currentSection == SettingsSection.APPEARANCE) {
-            // The design comes first: it changes the most, and the rows under it depend on it.
-            item { SettingsSectionHeader(titleRes = R.string.settings_design) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.settings_design_summary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    DesignPicker(modifier = Modifier.fillMaxWidth())
-                    if (design != Design.EXPRESSIVE) {
-                        Text(
-                            stringResource(R.string.settings_design_colours_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                }
-            }
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
-                            headlineContent = { Text(stringResource(R.string.settings_theme)) },
-                            supportingContent = {
-                                Text(
-                                    when (nightMode) {
-                                        AppCompatDelegate.MODE_NIGHT_NO -> stringResource(R.string.settings_theme_light)
-                                        AppCompatDelegate.MODE_NIGHT_YES -> stringResource(R.string.settings_theme_dark)
-                                        else -> stringResource(R.string.settings_theme_system)
-                                    }
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { themeDialog = true }
-                        )
-                    }
-                    if (design == Design.EXPRESSIVE) {
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                            headlineContent = { Text(stringResource(R.string.settings_use_system_color)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_use_system_color_summary))
-                            },
-                            switchState = useSystemColor,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, it).apply()
-                                    useSystemColor = it
-                                    ThemeState.refresh()
-                                }
-                        )
-                    }
-                    if (!useSystemColor) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                                headlineContent = { Text(stringResource(R.string.settings_accent_color)) },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_accent_color_summary))
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { accentDialog = true }
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_palette_style))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(paletteLabelRes(paletteStyle)))
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { paletteDialog = true }
-                            )
-                        }
-                    }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Contrast) },
-                            headlineContent = { Text(stringResource(R.string.settings_black_night_theme)) },
-                            supportingContent = { Text(stringResource(R.string.settings_black_night_theme_summary)) },
-                            switchState = blackNight,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, it).apply()
-                                    blackNight = it
-                                    ThemeState.refresh()
-                                }
-                        )
-                    }
-                    if (blackNight) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_amoled_background_only))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_amoled_background_only_summary))
-                                },
-                                switchState = blackNightBackgroundOnly,
-                                onSwitchChange =
-                                    {
-                                        ShizukuSettings.getPreferences().edit()
-                                            .putBoolean(
-                                                ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
-                                                it
-                                            ).apply()
-                                        blackNightBackgroundOnly = it
-                                        ThemeState.refresh()
-                                    }
-                            )
-                        }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
-                            headlineContent = { Text(stringResource(R.string.settings_high_contrast)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_high_contrast_summary))
-                            },
-                            switchState = highContrast,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, it).apply()
-                                    highContrast = it
-                                    ThemeState.refresh()
-                                }
-                        )
-                    }
-                    if (showNavigationBarSetting) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Visibility) },
-                                headlineContent = { Text(stringResource(R.string.settings_always_show_navigation_bar)) },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_always_show_navigation_bar_summary))
-                                },
-                                switchState = alwaysShowNavigationBar,
-                                onSwitchChange = onAlwaysShowNavigationBarChange
-                            )
-                        }
-                    }
-                    // The button is already left off a watch, so the switch would do
-                    // nothing there.
-                    if (!LocalWatch.current) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.KeyboardArrowUp) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_show_scroll_to_top))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_show_scroll_to_top_summary))
-                                },
-                                switchState = showScrollToTop,
-                                onSwitchChange = {
-                                    ShizukuSettings.setShowScrollToTop(it)
-                                    showScrollToTop = it
-                                }
-                            )
-                        }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Translate) },
-                            headlineContent = { Text(stringResource(R.string.settings_language)) },
-                            // The row says which language is in force, because the choice is now
-                            // made here and there is nowhere else to look it up.
-                            supportingContent = {
-                                Text(
-                                    if (language == AppLocale.SYSTEM) stringResource(R.string.settings_language_system)
-                                    else AppLocale.label(language)
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { languageDialog = true }
                         )
                     }
                 }
@@ -2164,6 +2260,26 @@ private fun SettingsSectionHeader(
  * outline to run an eye down, which is what makes a long list of switches scannable. Tinted
  * as secondary content for the same reason, so the titles stay the first thing seen.
  */
+/** Cancels the list's 12dp side padding: Proto groups pad their own sides (`.body` 12px). */
+private fun Modifier.oneUiBleed(): Modifier = layout { m, c ->
+    val extra = 24.dp.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+    layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+}
+
+/** One UI flat page: the prototype's `.gh` group title and `.gp` line above each group. */
+@Composable
+private fun OneUiSettingsHeader(title: String, plain: String?) {
+    Column(Modifier.oneUiBleed().fillMaxWidth()) {
+        ProtoGroupHeader(title, withPlain = plain != null)
+        if (plain != null) Text(
+            plain, fontSize = 13.5.sp, lineHeight = (13.5f * 1.333f).sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
+        )
+    }
+}
+
 @Composable
 private fun SettingsIcon(icon: ImageVector) {
     Icon(
