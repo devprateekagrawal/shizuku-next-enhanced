@@ -38,6 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -221,6 +224,25 @@ fun ProtoMenuRows(content: @Composable ColumnScope.() -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)
     else Modifier.fillMaxWidth()
     Column(mod, content = content)
+}
+
+/**
+ * `.row+.row:before` inside a menu sheet: the line above a row that follows another row. Insets
+ * per design from each design's css; Expressive draws none.
+ */
+@Composable
+fun Modifier.protoMenuSep(show: Boolean): Modifier {
+    if (!show) return this
+    val sep = MaterialTheme.colorScheme.outlineVariant
+    val (start, end, thick) = when (LocalDesign.current) {
+        Design.BENTO -> Triple(62.dp, 16.dp, 1.dp)
+        Design.APPLE -> Triple(16.dp, 0.dp, 0.5.dp)
+        Design.ONEUI -> Triple(24.dp, 24.dp, 1.dp)
+        Design.EXPRESSIVE -> return this
+    }
+    return drawBehind {
+        drawRect(sep, topLeft = Offset(start.toPx(), 0f), size = Size(size.width - start.toPx() - end.toPx(), thick.toPx()))
+    }
 }
 
 /** `.sheet .btn` min-height per design: Apple menu 44, Expressive 52, the others the plain button. */

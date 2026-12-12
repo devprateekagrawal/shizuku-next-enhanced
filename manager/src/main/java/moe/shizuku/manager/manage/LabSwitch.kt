@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -101,6 +102,7 @@ enum class LabSwitch(
     HIDE_ACCESSIBILITY(R.string.hiding_signal_accessibility, Icons.Outlined.AccessibilityNew),
     HIDE_PRIVATE_DNS(R.string.hiding_signal_private_dns, Icons.Outlined.Dns),
     HIDE_VPN(R.string.hiding_signal_vpn, Icons.Outlined.VpnKey),
+    HIDE_CUSTOM_KEYBOARD(R.string.hiding_signal_custom_keyboard, Icons.Outlined.Keyboard),
 
     FORCE_DARK(R.string.tab_force_dark, Icons.Outlined.DarkMode),
 
@@ -125,6 +127,7 @@ enum class LabSwitch(
             HIDE_ACCESSIBILITY -> Signal.ACCESSIBILITY
             HIDE_PRIVATE_DNS -> Signal.PRIVATE_DNS
             HIDE_VPN -> Signal.VPN
+            HIDE_CUSTOM_KEYBOARD -> Signal.CUSTOM_KEYBOARD
             else -> null
         }
 

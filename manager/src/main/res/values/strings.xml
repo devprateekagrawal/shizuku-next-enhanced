@@ -231,6 +231,7 @@
     <string name="tab_hide_accessibility">Hide accessibility</string>
     <string name="tab_hide_private_dns">Hide Private DNS</string>
     <string name="tab_hide_vpn">Hide VPN</string>
+    <string name="tab_hide_custom_keyboard">Hide custom keyboard</string>
     <string name="hiding_hidden_count">%1$d hidden</string>
     <string name="hiding_gate">Enabled</string>
     <string name="hiding_gate_disabled">Disabled</string>
@@ -270,6 +271,7 @@
     <string name="hiding_signal_private_dns">Private DNS</string>
 
     <string name="hiding_signal_vpn">VPN</string>
+    <string name="hiding_signal_custom_keyboard">Custom keyboard</string>
     <string name="hiding_vpn_client">VPN client to Hide</string>
 
     <string name="tab_sound_lock">Sound lock</string>
@@ -541,6 +543,16 @@
     <string name="home_hiding_active_note">Shizuku may stop while a hidden app is opened because hiding might turn off the debugging connection. Shizuku starts again when the app is closed.</string>
 
     <string name="hiding_vpn_client_none">Not chosen: select the VPN app</string>
+    <string name="hiding_kbd_safe">Safe keyboard to use</string>
+    <string name="hiding_kbd_safe_none">Not chosen: pick a keyboard banking apps accept</string>
+    <string name="hiding_kbd_pick_plain">Shown while a listed app is open. Pick one that came with the phone.</string>
+    <string name="hiding_kbd_pick_empty">No keyboard is turned on. Turn one on in system settings first.</string>
+    <string name="hiding_kbd_chosen">Chosen</string>
+    <string name="hiding_kbd_mode">How to hide it</string>
+    <string name="hiding_kbd_mode_a">Switch keyboard</string>
+    <string name="hiding_kbd_mode_b">Switch and turn off</string>
+    <string name="hiding_kbd_mode_a_plain">Switches to the safe keyboard while a listed app is open, then back to yours.</string>
+    <string name="hiding_kbd_mode_b_plain">Stronger: also turns your keyboard off while a listed app is open, for apps that still notice it. Both come back when you leave.</string>
 
     <string name="hiding_notification_channel">Hiding</string>
     <string name="hiding_notification_title">Settings are hidden</string>

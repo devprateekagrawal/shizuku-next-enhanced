@@ -39,12 +39,14 @@
     <string name="proto_sig_a11y">Apps can\'t see your accessibility services</string>
     <string name="proto_sig_dns">Apps see Private DNS as off</string>
     <string name="proto_sig_vpn">Apps see no VPN running</string>
+    <string name="proto_sig_kbd">Apps see a safe keyboard, not your custom one</string>
     <string name="proto_sig_row_dev">It can\'t see that Developer options are on</string>
     <string name="proto_sig_row_usb">It can\'t see USB debugging</string>
     <string name="proto_sig_row_wifi">It can\'t see Wireless debugging</string>
     <string name="proto_sig_row_a11y">It can\'t see your accessibility services</string>
     <string name="proto_sig_row_dns">It sees Private DNS as off</string>
     <string name="proto_sig_row_vpn">It sees no VPN running</string>
+    <string name="proto_sig_row_kbd">Sees a safe keyboard, not your custom one</string>
     <string name="proto_sig_row_visible">Sees the real value</string>
     <string name="proto_sig_note">The open button starts the app with the settings already hidden. Pinned apps stay at the top and are skipped by bulk changes.</string>
     <string name="proto_vpn_none">Not chosen: select the VPN app</string>

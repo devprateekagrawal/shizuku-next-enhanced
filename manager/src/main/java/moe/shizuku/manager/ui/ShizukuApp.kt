@@ -177,6 +177,7 @@ enum class Detail(
     HIDE_ACCESSIBILITY(AppToggleFeature.HIDE_ACCESSIBILITY),
     HIDE_PRIVATE_DNS(AppToggleFeature.HIDE_PRIVATE_DNS),
     HIDE_VPN(AppToggleFeature.HIDE_VPN),
+    HIDE_CUSTOM_KEYBOARD(AppToggleFeature.HIDE_CUSTOM_KEYBOARD),
     LOG,
     DEVICE_INFO,
     FORCE_DARK,
@@ -237,7 +238,8 @@ enum class Detail(
             HIDE_WIRELESS_DEBUGGING,
             HIDE_ACCESSIBILITY,
             HIDE_PRIVATE_DNS,
-            HIDE_VPN -> HIDING
+            HIDE_VPN,
+            HIDE_CUSTOM_KEYBOARD -> HIDING
             else -> null
         }
 
@@ -444,7 +446,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.HIDE_WIRELESS_DEBUGGING,
                             Detail.HIDE_ACCESSIBILITY,
                             Detail.HIDE_PRIVATE_DNS,
-                            Detail.HIDE_VPN -> LabsToggleScreen(
+                            Detail.HIDE_VPN,
+                            Detail.HIDE_CUSTOM_KEYBOARD -> LabsToggleScreen(
                                 // Every one of these is a list with a switch per app, so the
                                 // feature comes with the screen rather than beside it.
                                 feature = requireNotNull(current.feature),

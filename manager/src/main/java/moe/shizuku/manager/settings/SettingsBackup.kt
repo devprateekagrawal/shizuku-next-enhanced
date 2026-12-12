@@ -66,6 +66,9 @@ object SettingsBackup {
         "hiding_paused",
         "hiding_since",
         "hiding_vpn_client",
+        // What the keyboard was before it was hidden: an observation, like the VPN client.
+        "hiding_kbd_orig_default",
+        "hiding_kbd_orig_enabled",
         "hotspot_displaces_wifi_build",
         "lastPromptedVersion",
         "last_notified_update",

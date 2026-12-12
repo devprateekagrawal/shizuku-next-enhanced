@@ -12,6 +12,10 @@
         <intent>
             <action android:name="android.net.VpnService" />
         </intent>
+        <!-- The keyboards turned on, which Hide custom keyboard offers as the safe one. -->
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

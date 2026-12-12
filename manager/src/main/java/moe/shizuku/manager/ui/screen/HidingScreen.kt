@@ -95,6 +95,7 @@ internal fun Signal.protoIcon() = when (this) {
     Signal.ACCESSIBILITY -> ProtoIcons.a11y to "a11y"
     Signal.PRIVATE_DNS -> ProtoIcons.dns to "dns"
     Signal.VPN -> ProtoIcons.vpn to "vpn"
+    Signal.CUSTOM_KEYBOARD -> ProtoIcons.kbd to "kbd"
 }
 
 private fun sendHidingAction(context: Context, action: String) {

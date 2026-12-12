@@ -21,6 +21,7 @@ import moe.shizuku.manager.ui.component.ProtoSwitchDivider
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.component.ProtoMasterBar
 import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.protoMenuSep
 import moe.shizuku.manager.ui.component.ProtoMenuSection
 import moe.shizuku.manager.ui.component.ProtoMenuSheet
 import moe.shizuku.manager.ui.component.ProtoNote
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.WifiOff
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -137,6 +139,7 @@ import moe.shizuku.manager.manage.FirewallMode
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.InstalledPackages
+import moe.shizuku.manager.manage.KeyboardIds
 import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
@@ -217,6 +220,12 @@ enum class AppToggleFeature(
         R.string.tab_hide_vpn,
         Icons.Outlined.VpnKey,
         Signal.VPN
+    ),
+
+    HIDE_CUSTOM_KEYBOARD(
+        R.string.tab_hide_custom_keyboard,
+        Icons.Outlined.Keyboard,
+        Signal.CUSTOM_KEYBOARD
     );
 
     /**
@@ -333,6 +342,29 @@ fun LabsToggleScreen(
         }
         ?: stringResource(R.string.hiding_vpn_client_none)
     var pickingVpn by remember { mutableStateOf(false) }
+    var kbdSafe by remember { mutableStateOf(Hiding.chosenSafeKeyboard()) }
+    var kbdMode by remember { mutableStateOf(Hiding.keyboardMode()) }
+    var pickingKbd by remember { mutableStateOf(false) }
+    var keyboards by remember { mutableStateOf<List<Hiding.Keyboard>>(emptyList()) }
+    LaunchedEffect(feature) {
+        if (feature.signal == Signal.CUSTOM_KEYBOARD) {
+            keyboards = withContext(Dispatchers.IO) { Hiding.enabledKeyboards() }
+        }
+    }
+    // The keyboard's name, as the picker shows it; the id only when the keyboard is gone.
+    val kbdSafeLabel = kbdSafe?.let { id ->
+        keyboards.firstOrNull { KeyboardIds.same(it.id, id) }?.label ?: id.substringBefore('/')
+    }
+    val kbdScope = rememberCoroutineScope()
+    fun chooseKbdMode(mode: Hiding.KeyboardMode) {
+        kbdMode = mode
+        kbdScope.launch {
+            withContext(Dispatchers.IO) {
+                Hiding.setKeyboardMode(mode)
+                HidingWatchService.refresh(context)
+            }
+        }
+    }
     var pinned by remember { mutableStateOf(PinnedApps.all()) }
     var bulkMenu by remember { mutableStateOf(false) }
     var bulkToggle by remember { mutableStateOf<BulkToggleState?>(null) }
@@ -562,6 +594,46 @@ fun LabsToggleScreen(
                 }
             }
         )
+    }
+
+    if (pickingKbd) {
+        ProtoMenuSheet(
+            title = stringResource(R.string.hiding_kbd_safe),
+            plain = stringResource(R.string.hiding_kbd_pick_plain),
+            doneLabel = stringResource(R.string.proto_done),
+            onDismiss = { pickingKbd = false }
+        ) {
+            ProtoMenuSection {
+                ProtoMenuRows {
+                    if (keyboards.isEmpty()) {
+                        ProtoRow(
+                            label = stringResource(R.string.hiding_kbd_pick_empty),
+                            padding = PaddingValues(vertical = 9.dp)
+                        )
+                    }
+                    keyboards.forEachIndexed { i, kb ->
+                        ProtoRow(
+                            label = kb.label,
+                            modifier = Modifier.protoMenuSep(i > 0),
+                            plain = kb.id.substringBefore('/'),
+                            padding = PaddingValues(vertical = 9.dp),
+                            onClick = {
+                                kbdSafe = kb.id
+                                pickingKbd = false
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        Hiding.chooseSafeKeyboard(kb.id)
+                                        HidingWatchService.refresh(context)
+                                    }
+                                }
+                            }
+                        ) {
+                            if (KeyboardIds.same(kb.id, kbdSafe)) ProtoValue(stringResource(R.string.hiding_kbd_chosen))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // One place for what turning the mode on or off does, because the switch that does it sits in
@@ -799,6 +871,40 @@ fun LabsToggleScreen(
 
         if (feature == AppToggleFeature.FIREWALL && FirewallChain.canReadRule()) {
             FirewallModePicker(mode = firewallMode, enabled = gateOn && running)
+        }
+
+        if (feature.signal == Signal.CUSTOM_KEYBOARD) {
+            SegmentedCard(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                ListItem(
+                    modifier = Modifier.clickable { pickingKbd = true },
+                    headlineContent = { Text(stringResource(R.string.hiding_kbd_safe)) },
+                    supportingContent = { Text(kbdSafeLabel ?: stringResource(R.string.hiding_kbd_safe_none)) },
+                    trailingContent = {
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hiding_kbd_mode)) },
+                    supportingContent = {
+                        Column {
+                            ProtoSeg(
+                                options = listOf(
+                                    Hiding.KeyboardMode.SWITCH to stringResource(R.string.hiding_kbd_mode_a),
+                                    Hiding.KeyboardMode.SWITCH_AND_DISABLE to stringResource(R.string.hiding_kbd_mode_b)
+                                ),
+                                selected = kbdMode,
+                                onSelect = { chooseKbdMode(it) },
+                                segWrap = false
+                            )
+                            Text(stringResource(kbdMode.plainRes()))
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                )
+            }
         }
 
         if (feature.signal == Signal.VPN) {
@@ -1443,6 +1549,48 @@ fun LabsToggleScreen(
                                 })
                             )
                         }
+                        if (signal == Signal.CUSTOM_KEYBOARD) item("kbd") {
+                            val design = LocalDesign.current
+                            val rpSize = when (design) {
+                                Design.BENTO, Design.APPLE -> 13f
+                                Design.ONEUI -> 13.5f
+                                Design.EXPRESSIVE -> 14f
+                            }
+                            ProtoGroup(
+                                rows = listOf<@Composable () -> Unit>({
+                                    ProtoRow(
+                                        label = stringResource(R.string.hiding_kbd_safe),
+                                        plain = kbdSafeLabel ?: stringResource(R.string.hiding_kbd_safe_none),
+                                        lead = { ProtoRowIcon(ProtoIcons.kbd, "kbd") },
+                                        onClick = { pickingKbd = true }
+                                    ) { ProtoValue(stringResource(R.string.proto_change)) }
+                                }, {
+                                    // `.row.col`: the label, the two ways, and what the chosen one does.
+                                    ProtoRow(
+                                        label = stringResource(R.string.hiding_kbd_mode),
+                                        below = {
+                                            ProtoSeg(
+                                                options = listOf(
+                                                    Hiding.KeyboardMode.SWITCH to stringResource(R.string.hiding_kbd_mode_a),
+                                                    Hiding.KeyboardMode.SWITCH_AND_DISABLE to stringResource(R.string.hiding_kbd_mode_b)
+                                                ),
+                                                selected = kbdMode,
+                                                onSelect = { chooseKbdMode(it) },
+                                                modifier = Modifier.padding(top = 8.dp),
+                                                segWrap = false
+                                            )
+                                            Text(
+                                                stringResource(kbdMode.plainRes()),
+                                                fontSize = rpSize.sp,
+                                                lineHeight = (rpSize * 1.4f).sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(top = 10.dp)
+                                            )
+                                        }
+                                    )
+                                })
+                            )
+                        }
                         if (carriesSession) item("carries") {
                             ProtoBlock {
                                 ProtoWarnLine(
@@ -1978,6 +2126,13 @@ private fun Signal.protoPlain(): Int = when (this) {
     Signal.ACCESSIBILITY -> R.string.proto_sig_a11y
     Signal.PRIVATE_DNS -> R.string.proto_sig_dns
     Signal.VPN -> R.string.proto_sig_vpn
+    Signal.CUSTOM_KEYBOARD -> R.string.proto_sig_kbd
+}
+
+/** What each way of hiding the keyboard does, in the prototype's words. */
+private fun Hiding.KeyboardMode.plainRes(): Int = when (this) {
+    Hiding.KeyboardMode.SWITCH -> R.string.hiding_kbd_mode_a_plain
+    Hiding.KeyboardMode.SWITCH_AND_DISABLE -> R.string.hiding_kbd_mode_b_plain
 }
 
 /** The same, said of one app on the list. */
@@ -1988,4 +2143,5 @@ private fun Signal.protoRowPlain(): Int = when (this) {
     Signal.ACCESSIBILITY -> R.string.proto_sig_row_a11y
     Signal.PRIVATE_DNS -> R.string.proto_sig_row_dns
     Signal.VPN -> R.string.proto_sig_row_vpn
+    Signal.CUSTOM_KEYBOARD -> R.string.proto_sig_row_kbd
 }
