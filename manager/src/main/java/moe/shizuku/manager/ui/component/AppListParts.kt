@@ -522,9 +522,16 @@ fun AppIcon(packageName: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
 
 @Composable
 private fun AppIcon(drawable: android.graphics.drawable.Drawable?, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, drawable) {
         value = withContext(Dispatchers.IO) {
-            runCatching { drawable?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull()
+            runCatching {
+                val bmp = drawable?.toBitmap(96, 96)
+                // Overlay and resource-only packages hand back a fully transparent icon: show
+                // Android's default app icon instead of an empty tile.
+                val blank = bmp == null || (0 until 96 step 8).none { x -> (0 until 96 step 8).any { y -> android.graphics.Color.alpha(bmp.getPixel(x, y)) > 0 } }
+                (if (blank) context.packageManager.defaultActivityIcon.toBitmap(96, 96) else bmp)?.asImageBitmap()
+            }.getOrNull()
         }
     }
     if (bitmap != null) {

@@ -32,6 +32,30 @@ import moe.shizuku.manager.module.ModuleCommandRequest
 import moe.shizuku.manager.module.ModuleJsBridge
 import moe.shizuku.manager.module.ModuleProp
 import moe.shizuku.manager.module.ModuleSettings
+import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 
 /**
  * A module's own page, running inside this app.
@@ -73,6 +97,7 @@ fun ModuleWebUiScreen(
     // itself goes back a step, and only when there is nowhere left in it does back leave for the
     // module list - which the module screen's own back handler does. Switched off with the tab.
     BackHandler(enabled = active && canGoBack) { webView?.goBack() }
+    val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -82,13 +107,58 @@ fun ModuleWebUiScreen(
                 IconButton(onClick = onBack) {
                     Icon(ProtoIcons.back, contentDescription = null)
                 }
+            },
+            actions = {
+                // Proto `modweb`: the bar's one tool reloads the module's page.
+                if (oneUi) ProtoToolButton(ProtoIcons.restart, stringResource(R.string.proto_modweb_reload), onClick = { webView?.reload() })
             }
         )
+
+        // One UI draws the page in the prototype's `.webframe`: a rounded box with a thin dashed
+        // edge inside the side margins, so the module's own page reads as a page of the module's.
+        val frame = if (oneUi) {
+            val edge = MaterialTheme.colorScheme.outlineVariant
+            Modifier
+                .padding(start = ProtoSpace.side(), end = ProtoSpace.side(), bottom = 16.dp)
+                .drawBehind {
+                    val w = 1.dp.toPx()
+                    drawRoundRect(
+                        color = edge,
+                        topLeft = Offset(w / 2, w / 2),
+                        size = Size(size.width - w, size.height - w),
+                        cornerRadius = CornerRadius(12.dp.toPx()),
+                        style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                    )
+                }
+                .padding(1.dp)
+                .clip(RoundedCornerShape(12.dp))
+        } else Modifier
+
+        if (oneUi) {
+            val context = LocalContext.current
+            var shizukuOn by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+            DisposableEffect(Unit) {
+                val listener: (ShizukuStateMachine.State) -> Unit = { shizukuOn = it == ShizukuStateMachine.State.RUNNING }
+                ShizukuStateMachine.addListener(listener)
+                onDispose { ShizukuStateMachine.removeListener(listener) }
+            }
+            if (!shizukuOn) {
+                ProtoBlock(bottom = protoStopNoteBottom()) {
+                    ProtoStopNote(
+                        title = stringResource(R.string.proto_stopped_title),
+                        text = stringResource(R.string.proto_stopped_text),
+                        startLabel = stringResource(R.string.action_start),
+                        onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "module webui") }
+                    )
+                }
+            }
+        }
 
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .then(frame),
             factory = { context ->
                 WebView(context).apply {
                     webView = this

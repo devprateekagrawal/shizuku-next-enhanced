@@ -1,6 +1,22 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,6 +123,7 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
         loading = false
     }
 
+    val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.tab_device_info)) },
@@ -117,14 +134,36 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             },
             actions = {
-                IconButton(onClick = { version++ }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.device_refresh))
+                // One UI keeps Refresh as the tonal button under the list, as the prototype does.
+                if (!oneUi) {
+                    IconButton(onClick = { version++ }) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.device_refresh))
+                    }
                 }
             }
         )
 
         if (loading) {
             CenteredMessage { LoadingIndicator() }
+            return@Column
+        }
+
+        if (oneUi) {
+            DeviceInfoOneUi(
+                bottomPadding = bottomPadding,
+                battery = battery,
+                samsung = samsung,
+                usage = usage,
+                drain = drain,
+                capacity = capacity,
+                history = history,
+                system = system,
+                thermal = thermal,
+                cpu = cpu,
+                shizuku = shizuku,
+                onRefresh = { version++ },
+                modifier = Modifier.weight(1f)
+            )
             return@Column
         }
 
@@ -545,6 +584,240 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
+    }
+}
+
+/** One group of the One UI layout: a title, label/value rows and an optional footnote. */
+private class DiGroup(val title: String, val rows: List<Pair<String, String>>, val foot: String? = null)
+
+/**
+ * The One UI layout of the same readings: every stock section becomes a proto group of
+ * label/value rows, its note the group's footnote; the level, memory and storage keep their bars and
+ * the history keeps its charts.
+ */
+@Composable
+private fun DeviceInfoOneUi(
+    bottomPadding: Dp,
+    battery: DeviceInfo.Battery?,
+    samsung: DeviceInfo.Samsung?,
+    usage: DeviceInfo.Usage?,
+    drain: List<Pair<String, Double>>,
+    capacity: DeviceInfo.Capacity?,
+    history: List<DeviceInfo.Sample>,
+    system: DeviceInfo.SystemFacts?,
+    thermal: DeviceInfo.Thermal?,
+    cpu: DeviceInfo.Cpu?,
+    shizuku: DeviceInfo.ShizukuState?,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dash = "—"
+    val groupsAfterBattery = buildList {
+        samsung?.takeIf { it.present }?.let { h ->
+            add(DiGroup(stringResource(R.string.device_health_section), listOf(
+                stringResource(R.string.device_bsoh) to (h.bsohPercent?.let { "$it%" } ?: dash),
+                stringResource(R.string.device_cycles) to (h.cycles?.let { String.format(java.util.Locale.US, "%.0f", it) } ?: dash),
+                stringResource(R.string.device_asoc) to (h.asocPercent?.let { "$it%" } ?: dash),
+                stringResource(R.string.device_first_use) to (h.firstUse ?: dash),
+                stringResource(R.string.device_max_temp) to DeviceInfo.celsius(h.maxTemperatureC),
+                stringResource(R.string.device_max_current) to (h.maxCurrentMa?.let { "$it mA" } ?: dash),
+            ), stringResource(R.string.device_health_source)))
+        }
+        usage?.takeIf { it.present }?.let { u ->
+            add(DiGroup(stringResource(R.string.device_usage), listOf(
+                stringResource(R.string.device_screen_on) to (u.screenOn ?: dash),
+                stringResource(R.string.device_time_on_battery) to (u.onBattery ?: dash),
+                stringResource(R.string.device_screen_off) to (u.screenOff ?: dash),
+                stringResource(R.string.device_doze) to (u.doze ?: dash),
+            ), stringResource(R.string.device_usage_note)))
+        }
+        if (drain.isNotEmpty()) {
+            add(DiGroup(stringResource(R.string.device_drain), drain.map { (name, mah) ->
+                DeviceInfo.drainLabel(name) to String.format(java.util.Locale.US, "%.1f mAh", mah)
+            }, stringResource(R.string.device_drain_note)))
+        }
+        capacity?.takeIf { it.estimated != null || it.last != null }?.let { c ->
+            add(DiGroup(stringResource(R.string.device_capacity), listOf(
+                stringResource(R.string.device_capacity_estimated) to (c.estimated?.let { "$it mAh" } ?: dash),
+                stringResource(R.string.device_capacity_learned) to (c.last?.let { "$it mAh" } ?: dash),
+                stringResource(R.string.device_capacity_rated) to (c.rated?.let { "$it mAh" } ?: dash),
+                stringResource(R.string.device_capacity_typical) to (c.typical?.let { "$it mAh" } ?: dash),
+                stringResource(R.string.device_capacity_range) to
+                    (if (c.min != null && c.max != null) "${c.min} – ${c.max} mAh" else dash),
+            ), stringResource(R.string.device_capacity_note)))
+        }
+    }
+    val groupsAfterSystem = buildList {
+        thermal?.takeIf { it.present }?.let { t ->
+            add(DiGroup(stringResource(R.string.device_thermal), t.zones.take(8).map {
+                DeviceInfo.thermalLabel(it.name) to DeviceInfo.celsius(it.temperatureC)
+            }, stringResource(R.string.device_thermal_note, t.total)))
+        }
+        cpu?.takeIf { it.present }?.let { b ->
+            add(DiGroup(stringResource(R.string.device_cpu),
+                listOf(stringResource(R.string.device_load_average) to DeviceInfo.loadAverage(b.load)) +
+                    b.processes.take(8).map { it.name to DeviceInfo.percentText(it.percent) },
+                stringResource(R.string.device_cpu_note)))
+        }
+        shizuku?.let { st ->
+            add(DiGroup(stringResource(R.string.device_shizuku), listOf(
+                stringResource(R.string.device_server) to
+                    (if (st.running) "Running" + (st.uid?.let { " as uid $it" } ?: "") else "Not running"),
+                stringResource(R.string.device_start_method) to st.startMethod,
+                stringResource(R.string.device_transport) to st.transport,
+                stringResource(R.string.device_watchdog) to (if (st.watchdog) "On" else "Off"),
+                stringResource(R.string.device_app_in_front) to (st.hiddenFor ?: dash),
+                stringResource(R.string.device_hiding_held) to
+                    (if (st.heldSignals.isEmpty()) "Nothing" else st.heldSignals.joinToString(", ")),
+            )))
+        }
+    }
+
+    @Composable
+    fun Bar(value: Int?, colour: Color = MaterialTheme.colorScheme.primary) {
+        if (value != null) {
+            LinearProgressIndicator(
+                progress = { value / 100f },
+                color = colour,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp)
+            )
+        }
+    }
+
+    @Composable
+    fun Group(g: DiGroup) {
+        ProtoGroup(
+            title = g.title,
+            foot = g.foot,
+            rows = g.rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } }
+        )
+    }
+
+    val levels = history.mapNotNull { it.level?.toFloat() }
+    val temps = history.mapNotNull { it.temperatureC?.toFloat() }
+    val listState = rememberLazyListState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shizukuUp = remember { ShizukuStateMachine.isRunning() }
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + protoFloatActionsInset(1) + 16.dp)
+        ) {
+            if (!shizukuUp) item(key = "stopped") {
+                ProtoBlock(bottom = protoStopNoteBottom()) {
+                    ProtoStopNote(
+                        title = stringResource(R.string.proto_stopped_title),
+                        text = stringResource(R.string.proto_stopped_text),
+                        startLabel = stringResource(R.string.action_start),
+                        onStart = { moe.shizuku.manager.receiver.ShizukuReceiverStarter.start(context, userInitiated = true, reason = "devinfo") }
+                    )
+                }
+            }
+            battery?.let { now ->
+                item(key = "battery") {
+                    val level = now.level
+                    val rows = buildList<@Composable () -> Unit> {
+                        add {
+                            ProtoRow(
+                                stringResource(R.string.device_level),
+                                plain = when {
+                                    now.charging && level == 100 -> stringResource(R.string.device_charged)
+                                    now.charging -> stringResource(R.string.device_charging)
+                                    else -> DeviceInfo.statusText(now.status)
+                                },
+                                below = {
+                                    Bar(level, if (now.charging) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
+                                }
+                            ) { ProtoValue(level?.let { "$it %" } ?: dash) }
+                        }
+                        listOfNotNull(
+                            // The prototype's order first: Health, Current, Temperature.
+                            stringResource(R.string.device_health) to DeviceInfo.healthText(now.health),
+                            stringResource(R.string.device_current) to DeviceInfo.amps(now.currentUa),
+                            stringResource(R.string.device_temperature) to DeviceInfo.celsius(now.temperatureC),
+                            stringResource(R.string.device_status) to
+                                (DeviceInfo.statusText(now.status) + " · " + DeviceInfo.plugText(now.plugged)),
+                            stringResource(R.string.device_current_average) to DeviceInfo.amps(now.currentAverageUa),
+                            stringResource(R.string.device_voltage) to DeviceInfo.volts(now.voltageMv),
+                            stringResource(R.string.device_charge_counter) to
+                                (now.chargeCounterUah?.let { "${it / 1000} mAh" } ?: dash),
+                            stringResource(R.string.device_technology) to (now.technology ?: dash),
+                            now.maxChargingCurrentMa?.takeIf { it > 0 }?.let {
+                                stringResource(R.string.device_max_charging_current) to "$it mA"
+                            },
+                            now.maxChargingVoltageMv?.takeIf { it > 0 }?.let {
+                                stringResource(R.string.device_max_charging_voltage) to "$it mV"
+                            },
+                        ).forEach { (label, value) -> add { ProtoRow(label) { ProtoValue(value) } } }
+                    }
+                    ProtoGroup(title = stringResource(R.string.device_battery), rows = rows)
+                }
+            }
+            groupsAfterBattery.forEach { g -> item(key = g.title) { Group(g) } }
+            if (levels.size > 1 || temps.size > 1) {
+                item(key = "history") {
+                    ProtoGroupHeader(stringResource(R.string.device_history), Modifier.padding(horizontal = ProtoSpace.side()))
+                    ProtoBlock {
+                        if (levels.size > 1) {
+                            Chart(
+                                values = levels,
+                                colour = MaterialTheme.colorScheme.primary,
+                                caption = stringResource(R.string.device_history_level),
+                                detail = "${levels.first().toInt()}% → ${levels.last().toInt()}%"
+                            )
+                        }
+                        if (temps.size > 1) {
+                            Spacer(Modifier.height(10.dp))
+                            Chart(
+                                values = temps,
+                                colour = MaterialTheme.colorScheme.tertiary,
+                                caption = stringResource(R.string.device_history_temperature),
+                                detail = String.format(java.util.Locale.US, "%.0f–%.0f °C", temps.min(), temps.max())
+                            )
+                        }
+                    }
+                }
+            }
+            system?.let { f ->
+                item(key = "system") {
+                    val memory = DeviceInfo.percent(f.memoryUsedMb, f.memoryTotalMb)
+                    val storage = f.storageTotalMb?.let { total -> f.storageFreeMb?.let { free -> DeviceInfo.percent(total - free, total) } }
+                    ProtoGroup(
+                        title = stringResource(R.string.device_system),
+                        rows = listOf(
+                            stringResource(R.string.device_model) to f.model,
+                            stringResource(R.string.device_android) to "${f.android} (SDK ${f.sdk})",
+                            stringResource(R.string.device_kernel) to f.kernel,
+                            stringResource(R.string.device_abi) to f.abi,
+                            stringResource(R.string.device_cores) to f.cpuCores.toString(),
+                            stringResource(R.string.device_uptime) to DeviceInfo.uptime(f.uptimeMillis),
+                        ).map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } } + listOf(
+                            @Composable {
+                                ProtoRow(
+                                    stringResource(R.string.device_memory),
+                                    plain = "${DeviceInfo.gigabytes(f.memoryUsedMb)} / ${DeviceInfo.gigabytes(f.memoryTotalMb)}",
+                                    below = { Bar(memory) }
+                                ) { ProtoValue(memory?.let { "$it %" } ?: dash) }
+                            },
+                            @Composable {
+                                ProtoRow(
+                                    stringResource(R.string.device_storage),
+                                    plain = "${DeviceInfo.gigabytes(f.storageFreeMb)} free of ${DeviceInfo.gigabytes(f.storageTotalMb)}",
+                                    below = { Bar(storage) }
+                                ) { ProtoValue(storage?.let { "$it %" } ?: dash) }
+                            },
+                        )
+                    )
+                }
+            }
+            groupsAfterSystem.forEach { g -> item(key = g.title) { Group(g) } }
+        }
+        ProtoFloatActions(
+            actions = listOf(ProtoAction(stringResource(R.string.device_refresh), ProtoIcons.restart, enabled = shizukuUp, onClick = onRefresh)),
+            bottomPadding = bottomPadding
+        )
+        ScrollToTopButton(listState = listState, bottomPadding = bottomPadding, modifier = Modifier.align(Alignment.BottomEnd))
     }
 }
 

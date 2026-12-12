@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +100,7 @@ fun ProtoBlock(modifier: Modifier = Modifier, bottom: Dp = ProtoSpace.gap(), con
 
 /* ---------- note: `.note` ---------- */
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ProtoNote(
     text: String,
@@ -157,7 +159,13 @@ fun ProtoNote(
             }
             Text(text, fontSize = textSize, lineHeight = textSize * 1.4f, color = textColor)
             if (actions != null) {
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
+                // Wraps like the CSS `.note-a` flex-wrap: a third button goes to the next line.
+                FlowRow(
+                    Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = actions
+                )
             }
         }
     }
@@ -448,7 +456,7 @@ private fun rowType(): RowType = when (LocalDesign.current) {
 }
 
 /** `.row`: leading icon or avatar, label (+ badge), one plain line, trailing control. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ProtoRow(
     label: String,
@@ -463,6 +471,8 @@ fun ProtoRow(
     selected: Boolean = false,
     /** Overrides the design's row padding (`.row.sub` and sheet rows are tighter). */
     padding: PaddingValues? = null,
+    /** Caps the plain line (long catalog descriptions); unlimited by default. */
+    plainMaxLines: Int = Int.MAX_VALUE,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -479,11 +489,16 @@ fun ProtoRow(
     ) {
         if (lead != null) Box(Modifier.align(Alignment.Top)) { lead() }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // FlowRow: a long label pushes the badge to its own line instead of squeezing it to one letter wide.
+            androidx.compose.foundation.layout.FlowRow(
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = cs.onSurface, lineHeight = t.label * 1.3f)
                 if (badge != null) ProtoBadge(badge)
             }
-            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             below?.invoke()
         }
         if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = trailing)

@@ -1,6 +1,14 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.ProtoAction
 import moe.shizuku.manager.ui.component.ProtoBlock
 import moe.shizuku.manager.ui.component.ProtoBtnKind
@@ -181,6 +189,18 @@ fun ModulesScreen(
     var webUiFor by remember { mutableStateOf<AdbModule?>(null) }
     var actionFor by remember { mutableStateOf<AdbModule?>(null) }
     var catalogOpen by remember { mutableStateOf(false) }
+    // Debug captures only: --es sub modrepo opens Find modules (DebugNav).
+    LaunchedEffect(moe.shizuku.manager.ui.DebugNav.request?.nonce) {
+        if (moe.shizuku.manager.ui.DebugNav.request != null) catalogOpen = moe.shizuku.manager.ui.DebugNav.sub == "modrepo"
+    }
+    // Debug captures only: --es sub modaction / modweb opens the first module that has one.
+    LaunchedEffect(moe.shizuku.manager.ui.DebugNav.request?.nonce, modules) {
+        if (moe.shizuku.manager.ui.DebugNav.request == null) return@LaunchedEffect
+        when (moe.shizuku.manager.ui.DebugNav.sub) {
+            "modaction" -> modules.firstOrNull { it.hasAction }?.let { actionFor = it }
+            "modweb" -> modules.firstOrNull { it.webRoot != null }?.let { webUiFor = it }
+        }
+    }
     var installDialog by remember { mutableStateOf(false) }
     var tuneDialog by remember { mutableStateOf(false) }
 
@@ -326,7 +346,7 @@ fun ModulesScreen(
                         ?: R.string.modules_error_install_failed
                 }
                 .onSuccess { installed ->
-                    Toast.makeText(
+                    AppToast.makeText(
                         context,
                         context.getString(R.string.modules_installed, installed.name),
                         Toast.LENGTH_SHORT
@@ -361,6 +381,40 @@ fun ModulesScreen(
         if (oneUi && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
     }
     val sortMenu: @Composable () -> Unit = {
+        if (oneUi) {
+            // The prototype's "Sort modules" sheet: the same seven stock choices as chips.
+            if (sortDialog) ProtoMenuSheet(
+                title = stringResource(R.string.proto_modules_sort_title),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { sortDialog = false }
+            ) {
+                ProtoMenuSection {
+                    ProtoChips {
+                        ProtoChip(stringResource(R.string.modules_sort_a_to_z), sort.aToZ, {
+                            sort = sort.copy(aToZ = true, zToA = false, sizeLowToHigh = false, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_z_to_a), sort.zToA, {
+                            sort = sort.copy(aToZ = false, zToA = true, sizeLowToHigh = false, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_size_low_to_high), sort.sizeLowToHigh, {
+                            sort = sort.copy(aToZ = false, zToA = false, sizeLowToHigh = true, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_size_high_to_low), sort.sizeHighToLow, {
+                            sort = sort.copy(aToZ = false, zToA = false, sizeLowToHigh = false, sizeHighToLow = true).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_enabled_first), sort.enabledFirst, {
+                            sort = sort.copy(enabledFirst = !sort.enabledFirst).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_action_first), sort.actionFirst, {
+                            sort = sort.copy(actionFirst = !sort.actionFirst).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_webui_first), sort.webUiFirst, {
+                            sort = sort.copy(webUiFirst = !sort.webUiFirst).saved()
+                        })
+                    }
+                }
+            }
+        } else
             DropdownMenu(
                 expanded = sortDialog,
                 onDismissRequest = { sortDialog = false }
@@ -756,7 +810,43 @@ fun ModulesScreen(
         )
     }
 
-    if (tuneDialog) {
+    if (tuneDialog && oneUi) {
+        // The prototype's "Module settings" sheet: the same two stock switches as rows.
+        val setFull: (Boolean) -> Unit = { checked ->
+            fullAccess = checked
+            ModuleSettings.setAccessMode(if (checked) ModuleAccessMode.FULL else ModuleAccessMode.SAFE)
+            if (!checked && backgroundAllowed) {
+                backgroundAllowed = false
+                ModuleSettings.setAllowsBackground(false)
+            }
+        }
+        val setBg: (Boolean) -> Unit = { checked ->
+            backgroundAllowed = checked
+            ModuleSettings.setAllowsBackground(checked)
+        }
+        ProtoMenuSheet(
+            title = stringResource(R.string.proto_modules_settings_title),
+            doneLabel = stringResource(R.string.proto_done),
+            onDismiss = { tuneDialog = false }
+        ) {
+            ProtoMenuSection {
+                ProtoMenuRows {
+                    ProtoRow(
+                        label = stringResource(R.string.modules_access_full),
+                        plain = stringResource(R.string.modules_access_full_summary_short),
+                        padding = PaddingValues(vertical = 9.dp),
+                        onClick = { setFull(!fullAccess) }
+                    ) { ExpressiveSwitch(checked = fullAccess, onCheckedChange = setFull) }
+                    ProtoRow(
+                        label = stringResource(R.string.modules_allow_background),
+                        plain = stringResource(R.string.modules_allow_background_summary_short),
+                        padding = PaddingValues(vertical = 9.dp),
+                        onClick = if (fullAccess) ({ setBg(!backgroundAllowed) }) else null
+                    ) { ExpressiveSwitch(checked = backgroundAllowed, onCheckedChange = setBg, enabled = fullAccess) }
+                }
+            }
+        }
+    } else if (tuneDialog) {
         AppAlertDialog(
             onDismissRequest = { tuneDialog = false },
             title = { Text(stringResource(R.string.modules_settings)) },

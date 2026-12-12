@@ -32,6 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.component.ProtoAlert
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -71,7 +77,7 @@ private data class GraceRow(
 )
 
 /** The app the custom dialog is open for, and what has been typed so far. */
-private data class CustomTarget(val packageName: String, val text: String)
+private data class CustomTarget(val packageName: String, val text: String, val label: String = packageName)
 
 /**
  * A grace each, per app, for how long the settings stay hidden after the app leaves the front
@@ -93,6 +99,7 @@ fun GraceScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
     var customFor by remember { mutableStateOf<CustomTarget?>(null) }
+    val oneUi = LocalDesign.current == Design.ONEUI
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
 
     DisposableEffect(Unit) {
@@ -211,7 +218,12 @@ fun GraceScreen(
                                         )
                                         ProtoChip(
                                             if (own) typed[row.packageName]!! else customLabel, own,
-                                            { customFor = CustomTarget(row.packageName, g.takeIf { it > 0 }?.toString().orEmpty()) },
+                                            {
+                                                // One UI opens with a value in place, as the prototype does: the
+                                                // app's own grace, else the last custom one.
+                                                val start = g.takeIf { it > 0 } ?: lastCustom.takeIf { oneUi && it > 0 }
+                                                customFor = CustomTarget(row.packageName, start?.toString().orEmpty(), row.label)
+                                            },
                                             enabled = running
                                         )
                                     }
@@ -255,6 +267,45 @@ private fun CustomGraceDialog(
 ) {
     val parsed = target.text.trim().toIntOrNull()
     val valid = parsed != null && parsed in 1..Hiding.GRACE_MINUTES_MAX
+
+    if (LocalDesign.current == Design.ONEUI) {
+        val cs = MaterialTheme.colorScheme
+        ProtoAlert(
+            title = stringResource(R.string.hiding_grace_custom_title),
+            text = stringResource(R.string.proto_grace_custom_message, target.label, Hiding.GRACE_MINUTES_MAX),
+            confirmLabel = stringResource(android.R.string.ok),
+            onConfirm = { if (valid && parsed != null) onConfirm(parsed) },
+            dismissLabel = stringResource(android.R.string.cancel),
+            onDismiss = onDismiss,
+            confirmEnabled = valid,
+        ) {
+            // `.numin`: margin 14 0 4, a 22 sp mono field (padding 10/12, radius 10, 1 dp line) and "min".
+            Row(
+                Modifier.padding(top = 14.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = target.text,
+                    onValueChange = { input -> onTextChange(input.filter { it.isDigit() }.take(2)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 22.sp, lineHeight = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        color = if (target.text.isNotEmpty() && !valid) cs.error else cs.onSurface
+                    ),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(cs.primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, cs.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+                Text(stringResource(R.string.hiding_grace_custom_suffix), fontSize = 14.sp, color = cs.onSurfaceVariant)
+            }
+        }
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

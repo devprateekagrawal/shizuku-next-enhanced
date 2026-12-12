@@ -54,7 +54,9 @@ object PrivilegedFiles {
         val name: String,
         val directory: Boolean,
         val size: Long,
-        val modified: Long
+        val modified: Long,
+        /** How many entries a directory holds; -1 for files, or when the service did not say. */
+        val items: Int = -1
     ) {
         val path: String get() = name
     }
@@ -305,15 +307,17 @@ object PrivilegedFiles {
     internal fun parse(listing: String): List<Entry> = listing
         .lineSequence()
         .mapNotNull { line ->
-            val fields = line.split('\t', limit = 4)
-            if (fields.size != 4) return@mapNotNull null
+            // Four fields from a service started by an older build; five (with the item count) now.
+            val fields = line.split('\t', limit = 5)
+            if (fields.size != 4 && fields.size != 5) return@mapNotNull null
             val size = fields[2].toLongOrNull() ?: return@mapNotNull null
             val modified = fields[3].toLongOrNull() ?: return@mapNotNull null
             Entry(
                 name = unescape(fields[0]),
                 directory = fields[1] == "d",
                 size = size,
-                modified = modified
+                modified = modified,
+                items = fields.getOrNull(4)?.toIntOrNull() ?: -1
             )
         }
         .toList()

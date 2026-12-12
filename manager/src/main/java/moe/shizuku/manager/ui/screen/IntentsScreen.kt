@@ -1,6 +1,19 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import androidx.compose.material3.TextButton
+import moe.shizuku.manager.ui.component.AppToast
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,8 +71,91 @@ fun IntentsScreen(onBack: () -> Unit) {
 
     fun copy(label: String, text: String) {
         if (ClipboardUtils.put(context, text)) {
-            Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+            AppToast.makeText(context, label, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var showToken by remember { mutableStateOf(false) }
+        var confirmNew by remember { mutableStateOf(false) }
+        val copied = stringResource(R.string.proto_copied)
+        val copyLabel = stringResource(R.string.intents_copy)
+        @Composable
+        fun copyRow(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+            ProtoRow(label = label, plain = value, lead = icon?.let { { ProtoRowIcon(it) } }) { ProtoIconButton(ProtoIcons.copy, copyLabel, { copy(copied, value) }) }
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.intents_title)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_intents_note)) } }
+                item("token") {
+                    ProtoGroup(rows = listOf(
+                        {
+                            ProtoRow(
+                                label = stringResource(R.string.intents_token),
+                                plain = if (showToken) token else token.map { if (it == '-') '-' else '•' }.joinToString(""),
+                                lead = { ProtoRowIcon(ProtoIcons.key, "key") },
+                                onClick = { showToken = !showToken }
+                            ) {
+                                ProtoIconButton(ProtoIcons.copy, copyLabel, { copy(copied, token) })
+                                ProtoIconButton(ProtoIcons.restart, stringResource(R.string.intents_regenerate), { confirmNew = true })
+                            }
+                        },
+                        {
+                            ProtoRow(
+                                label = stringResource(R.string.intents_require_token),
+                                plain = stringResource(R.string.intents_require_token_summary),
+                                onClick = { requireToken = !requireToken; ShizukuSettings.setRequireIntentToken(requireToken) }
+                            ) {
+                                ExpressiveSwitch(checked = requireToken, onCheckedChange = { requireToken = it; ShizukuSettings.setRequireIntentToken(it) })
+                            }
+                        },
+                        {
+                            ProtoRow(
+                                label = stringResource(R.string.intents_status_broadcast),
+                                plain = "$PACKAGE.SHIZUKU_CHANGED · " + stringResource(R.string.intents_status_broadcast_extra)
+                            ) { ProtoIconButton(ProtoIcons.copy, copyLabel, { copy(copied, "$PACKAGE.SHIZUKU_CHANGED") }) }
+                        },
+                    ))
+                }
+                item("actions") {
+                    ProtoGroup(
+                        title = stringResource(R.string.proto_intents_actions),
+                        rows = listOf<@Composable () -> Unit>({ copyRow(stringResource(R.string.intents_package), PACKAGE, ProtoIcons.apps) }) +
+                            actions.map { (label, action) -> { copyRow(stringResource(label), "$PACKAGE.$action", ProtoIcons.intent) } }
+                    )
+                }
+                item("commands") {
+                    ProtoGroup(
+                        title = stringResource(R.string.proto_intents_commands),
+                        rows = listOf<@Composable () -> Unit>({ copyRow(stringResource(R.string.intents_adb_command), Starter.adbCommand) }) +
+                            actions.mapIndexed { i, (label, action) ->
+                                { copyRow(stringResource(label), broadcast("$PACKAGE.$action", token.takeIf { requireToken && i < 2 })) }
+                            }
+                    )
+                }
+            }
+        }
+        if (confirmNew) {
+            AppAlertDialog(
+                onDismissRequest = { confirmNew = false },
+                title = { Text(stringResource(R.string.proto_intents_new_title)) },
+                text = { Text(stringResource(R.string.proto_intents_new_text)) },
+                confirmButton = {
+                    TextButton(onClick = { token = ShizukuSettings.generateAuthToken(); confirmNew = false }) {
+                        Text(stringResource(R.string.proto_intents_new_ok))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { confirmNew = false }) { Text(stringResource(android.R.string.cancel)) } }
+            )
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

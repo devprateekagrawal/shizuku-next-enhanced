@@ -385,6 +385,16 @@ object PackageTools {
      * read and shown whole. The curated ones keep their sentences; the rest are named after the
      * platform's own name for them.
      */
+    /**
+     * How many app ops this app has, and how many of them are switched off (Ignore or Deny),
+     * for the One UI list row. Null while Shizuku is stopped: the shell cannot be asked.
+     */
+    fun opCounts(context: Context, packageName: String): Pair<Int, Int>? {
+        if (!ShizukuStateMachine.isRunning()) return null
+        val ops = runCatching { readOps(context, packageName) }.getOrNull() ?: return null
+        return ops.size to ops.count { it.mode == OpMode.IGNORE || it.mode == OpMode.DENY }
+    }
+
     private fun readOps(context: Context, packageName: String): List<AppOp> {
         // `cmd appops` is the modern entry point; the old `appops` binary still answers on
         // a few releases where the cmd is unavailable.

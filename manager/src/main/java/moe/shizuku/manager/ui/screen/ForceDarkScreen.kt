@@ -68,6 +68,31 @@ import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoMasterBar
+import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
 
 /**
  * One switch per app, over the force-dark rule.
@@ -93,7 +118,9 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    var showOnlyForced by remember { mutableStateOf(false) }
+    // One UI opens on Forced, as the prototype does: the apps this mode is doing something to.
+    val oneUiStart = LocalDesign.current == Design.ONEUI && !LocalWatch.current
+    var showOnlyForced by remember { mutableStateOf(oneUiStart) }
     var version by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
     var gateOn by remember { mutableStateOf(ForceDark.isEnabled()) }
@@ -188,6 +215,185 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
             version++
         }
+    }
+
+    fun setSystemTheme(checked: Boolean) {
+        systemTheme = checked
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                ForceDark.setUsesSystemTheme(checked)
+                // Off means the theme goes back now, not on the next app change that may never come.
+                if (!checked) ForceDark.restoreAlways()
+                HidingWatchService.refresh(context)
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+
+    // One UI (prototype `forcedark`): large title, the stopped note, the master On/Off bar and
+    // the mode's card, the system-theme switch, search, Forced | Not forced and one grouped
+    // list. The order lives in the header's Filter sheet.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var filterSheet by remember { mutableStateOf(false) }
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_force_dark)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_filter_sort),
+                        onClick = { filterSheet = true },
+                        active = sort.order != SortOrder.ALPHABETICAL || sort.keepInPlace
+                    )
+                }
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                LaunchedEffect(running) { if (!running) listState.scrollToItem(0) }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "force-dark") }
+                            )
+                        }
+                    }
+                    item("master") {
+                        ProtoMasterBar(
+                            on = gateOn,
+                            label = stringResource(if (gateOn) R.string.proto_on else R.string.proto_off),
+                            onToggle = { setGate(it) }
+                        )
+                    }
+                    item("hero") {
+                        ProtoBlock {
+                            ProtoHero(
+                                icon = ProtoIcons.moon,
+                                title = stringResource(
+                                    if (gateOn) R.string.force_dark_notification_title else R.string.force_dark_gate_disabled
+                                ),
+                                plain = stringResource(R.string.force_dark_count, forced.size) + " · " +
+                                    stringResource(R.string.proto_forcedark_plain),
+                                tone = if (gateOn) ProtoTone.OK else ProtoTone.OFF,
+                                control = { ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }) }
+                            )
+                        }
+                    }
+                    item("system") {
+                        ProtoGroup(rows = listOf({
+                                ProtoRow(
+                                    label = stringResource(R.string.force_dark_system_theme),
+                                    plain = stringResource(R.string.proto_forcedark_system_plain),
+                                    lead = { ProtoRowIcon(ProtoIcons.moon, "forcedark") },
+                                    onClick = { setSystemTheme(!systemTheme) }
+                                ) {
+                                    ExpressiveSwitch(checked = systemTheme, onCheckedChange = { setSystemTheme(it) })
+                                }
+                        }))
+                    }
+                    item("search") {
+                        ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
+                            ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
+                        }
+                    }
+                    item("seg") {
+                        ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
+                            ProtoSeg(
+                                options = listOf(
+                                    true to stringResource(R.string.force_dark_filter_forced),
+                                    false to stringResource(R.string.force_dark_filter_not)
+                                ),
+                                selected = showOnlyForced,
+                                onSelect = { showOnlyForced = it },
+                                enabled = gateOn
+                            )
+                        }
+                    }
+                    if (shown.isEmpty()) item("empty") {
+                        if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        else ProtoEmpty(
+                            stringResource(
+                                when {
+                                    !running -> R.string.apps_needs_shizuku
+                                    query.isNotBlank() -> R.string.apps_no_match
+                                    showOnlyForced -> R.string.force_dark_empty
+                                    else -> R.string.apps_empty
+                                }
+                            )
+                        )
+                    } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
+                        val isForced = pi.packageName in forced
+                        val label = appLabel(pm, pi)
+                        ProtoRow(
+                            label = label,
+                            plain = if (justToggled == pi.packageName) stringResource(R.string.force_dark_toggled) else pi.packageName,
+                            lead = {
+                                ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                    AppIcon(pi.packageName, size = protoAvatarSize())
+                                }
+                            },
+                            onClick = if (running && gateOn) ({ toggle(pi.packageName, !isForced) }) else null
+                        ) {
+                            ExpressiveSwitch(
+                                checked = isForced,
+                                enabled = running && gateOn,
+                                onCheckedChange = { checked -> toggle(pi.packageName, checked) }
+                            )
+                        }
+                    }
+                }
+                ScrollToTopButton(listState = listState, bottomPadding = bottomPadding, modifier = Modifier.align(Alignment.BottomEnd))
+            }
+        }
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_filter_sort),
+                plain = stringResource(R.string.proto_list_filter_plain),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.proto_sort)) {
+                    ProtoChips {
+                        listOf(
+                            SortOrder.ALPHABETICAL to R.string.app_management_sort_alphabetical,
+                            SortOrder.RECENTLY_INSTALLED to R.string.app_management_sort_last_added,
+                            SortOrder.RECENTLY_UPDATED to R.string.app_management_sort_updated
+                        ).forEach { (o, res) ->
+                            ProtoChip(stringResource(res), sort.order == o, { sort.order = o })
+                        }
+                    }
+                }
+                ProtoMenuSection {
+                    ProtoMenuRows {
+                        ProtoRow(
+                            label = stringResource(R.string.proto_keep_in_place),
+                            plain = stringResource(R.string.proto_keep_in_place_plain),
+                            padding = PaddingValues(vertical = 9.dp),
+                            onClick = { sort.keepInPlace = !sort.keepInPlace }
+                        ) {
+                            ExpressiveSwitch(checked = sort.keepInPlace, onCheckedChange = { sort.keepInPlace = it })
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

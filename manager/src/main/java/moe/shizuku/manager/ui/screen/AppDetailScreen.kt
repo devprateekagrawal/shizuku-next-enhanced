@@ -2,6 +2,22 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.foundation.layout.size
 import moe.shizuku.manager.ui.component.ProtoIcons
 import android.content.Context
 import android.content.Intent
@@ -292,7 +308,21 @@ fun AppDetailScreen(
                 // does not carry notification settings, storage, the uninstall button,
                 // granted-at-install permissions. Away from a removed app it is the
                 // fastest way to anything the app itself owns.
-                if (loaded?.uninstalled != true) {
+                if (loaded?.uninstalled != true && LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+                    // One UI: the prototype keeps this behind the ⋯ overflow, same action.
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(ProtoIcons.more, contentDescription = null)
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.app_open_info)) },
+                                onClick = { menu = false; openAppInfo(context, packageName) }
+                            )
+                        }
+                    }
+                } else if (loaded?.uninstalled != true) {
                     IconButton(onClick = { openAppInfo(context, packageName) }) {
                         Icon(
                             Icons.AutoMirrored.Filled.OpenInNew,
@@ -320,6 +350,328 @@ fun AppDetailScreen(
 
         // Non-null from here on: everything below reads it directly.
         val app = loaded
+
+        if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+            // One UI: the prototype's order. The app card with Open, then Actions, Permissions,
+            // App ops, and More (rotation, battery, network, data, facts). Same controls as
+            // the stock list, each once; the stock notes become each group's plain line.
+            Box(modifier = Modifier.fillMaxSize()) {
+                val listState = rememberLazyListState()
+                val launch = remember(app.packageName, app.hasLauncher) {
+                    if (app.hasLauncher) context.packageManager.getLaunchIntentForPackage(app.packageName) else null
+                }
+                val chev: @Composable () -> Unit = {
+                    Icon(ProtoIcons.chev, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(if (launch != null) 1 else 0))
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "appdetail") }
+                            )
+                        }
+                    }
+                    item("hero") {
+                        val status = when {
+                            app.uninstalled -> stringResource(R.string.manage_status_removed)
+                            app.suspended -> stringResource(R.string.manage_status_suspended)
+                            !app.enabled -> stringResource(R.string.manage_status_disabled)
+                            app.systemApp -> stringResource(R.string.proto_app_system)
+                            else -> stringResource(R.string.proto_app_user)
+                        }
+                        ProtoBlock {
+                            ProtoHero(
+                                icon = ProtoIcons.apps,
+                                title = app.label,
+                                plain = listOfNotNull(app.packageName, app.versionName?.let { "v$it" }, status).joinToString(" · "),
+                                tone = ProtoTone.OFF
+                            )
+                        }
+                    }
+                    item("actions") {
+                        val rows = ArrayList<@Composable () -> Unit>()
+                        val can = running && !busy
+                        if (app.uninstalled) {
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_action_restore),
+                                    plain = stringResource(R.string.app_action_restore_note),
+                                    lead = { ProtoRowIcon(ProtoIcons.restart) },
+                                    onClick = if (can) ({ runAction(R.string.app_action_restore) { PackageTools.restoreSystemApp(context, packageName) } }) else null
+                                )
+                            }
+                        } else {
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_action_force_stop),
+                                    plain = stringResource(R.string.app_action_force_stop_note),
+                                    lead = { ProtoRowIcon(ProtoIcons.stop) },
+                                    onClick = if (can) ({ runAction(R.string.app_action_force_stop) { PackageTools.forceStop(context, packageName) } }) else null
+                                )
+                            }
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_action_suspend),
+                                    plain = stringResource(R.string.app_action_suspend_note),
+                                    lead = { ProtoRowIcon(ProtoIcons.moon) }
+                                ) {
+                                    ExpressiveSwitch(
+                                        checked = app.suspended,
+                                        enabled = can,
+                                        onCheckedChange = { on ->
+                                            runAction(if (on) R.string.app_action_suspend else R.string.app_action_unsuspend) {
+                                                PackageTools.setSuspended(context, packageName, on)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            if (!app.systemApp || !app.enabled) rows += {
+                                ProtoRow(
+                                    label = stringResource(if (app.enabled) R.string.app_action_disable else R.string.app_action_enable),
+                                    plain = stringResource(R.string.app_action_disable_note),
+                                    lead = { ProtoRowIcon(if (app.enabled) ProtoIcons.stop else ProtoIcons.play) },
+                                    onClick = if (can) ({
+                                        if (app.enabled) {
+                                            confirm = PendingConfirm(
+                                                title = R.string.app_confirm_title,
+                                                message = R.string.app_confirm_disable,
+                                                name = app.label,
+                                                done = R.string.app_action_disable
+                                            ) { PackageTools.setDisabled(context, packageName, true) }
+                                        } else {
+                                            runAction(R.string.app_action_enable) { PackageTools.setDisabled(context, packageName, false) }
+                                        }
+                                    }) else null
+                                )
+                            }
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_action_clear_data),
+                                    plain = stringResource(R.string.app_action_clear_data_note),
+                                    lead = { ProtoRowIcon(ProtoIcons.trash) },
+                                    onClick = if (can) ({
+                                        confirm = PendingConfirm(
+                                            title = R.string.app_confirm_title,
+                                            message = R.string.app_confirm_clear_data,
+                                            name = app.label,
+                                            done = R.string.app_action_clear_data
+                                        ) { PackageTools.clearData(context, packageName) }
+                                    }) else null
+                                )
+                            }
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_action_uninstall),
+                                    plain = stringResource(R.string.app_action_uninstall_note),
+                                    lead = { ProtoRowIcon(ProtoIcons.trash) },
+                                    onClick = if (can) ({
+                                        confirm = PendingConfirm(
+                                            title = R.string.app_confirm_title,
+                                            message = R.string.app_confirm_uninstall,
+                                            name = app.label,
+                                            done = R.string.app_action_uninstall
+                                        ) { PackageTools.uninstallForUser(context, packageName) }
+                                    }) else null
+                                )
+                            }
+                        }
+                        ProtoGroup(title = stringResource(R.string.app_section_actions), rows = rows)
+                    }
+                    item("permissions") {
+                        val privileged = app.permissions.filter { it.kind == PermissionKind.PRIVILEGED }
+                        val runtime = app.permissions.filter { it.kind == PermissionKind.RUNTIME }
+                        val permRow: (AppPermission, Boolean) -> @Composable () -> Unit = { permission, ask ->
+                            {
+                                ProtoRow(
+                                    label = permission.short,
+                                    plain = permission.name + "\n" + if (permission.changeable) permission.protection
+                                        else stringResource(R.string.app_permission_locked, permission.protection)
+                                ) {
+                                    ExpressiveSwitch(
+                                        checked = permission.granted,
+                                        enabled = running && !busy && permission.changeable,
+                                        onCheckedChange = { checked ->
+                                            if (ask && checked && permission.dangerous) confirmGrant = permission
+                                            else changePermission(permission, checked)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Column {
+                            if (app.permissions.isEmpty()) {
+                                ProtoGroup(
+                                    title = stringResource(R.string.app_section_permissions),
+                                    plain = stringResource(R.string.app_permissions_note),
+                                    foot = stringResource(R.string.app_permissions_none),
+                                    rows = emptyList()
+                                )
+                            } else {
+                                if (privileged.isNotEmpty()) ProtoGroup(
+                                    title = stringResource(R.string.app_section_permissions),
+                                    plain = stringResource(R.string.app_permissions_note),
+                                    rows = privileged.map { permRow(it, true) },
+                                    leadInset = false
+                                )
+                                if (runtime.isNotEmpty()) ProtoGroup(
+                                    title = stringResource(R.string.app_section_runtime),
+                                    plain = if (privileged.isEmpty()) stringResource(R.string.app_permissions_note) else null,
+                                    rows = runtime.map { permRow(it, false) },
+                                    leadInset = false
+                                )
+                            }
+                        }
+                    }
+                    item("ops") {
+                        ProtoGroup(
+                            title = stringResource(R.string.app_section_ops),
+                            plain = stringResource(R.string.app_ops_note),
+                            foot = if (!running || app.ops.isEmpty()) stringResource(R.string.app_ops_needs_shizuku) else null,
+                            rows = if (!running) emptyList() else app.ops.map { op ->
+                                {
+                                    ProtoRow(
+                                        label = op.label,
+                                        plain = op.note,
+                                        onClick = if (!busy) ({ opPicker = op }) else null
+                                    ) {
+                                        ProtoValue(modeLabel(op.mode))
+                                        chev()
+                                    }
+                                }
+                            },
+                            leadInset = false
+                        )
+                    }
+                    item("more") {
+                        val rows = ArrayList<@Composable () -> Unit>()
+                        val notes = ArrayList<String>()
+                        val rotationMode = app.rotationMode
+                        if (rotationMode != null) rows += {
+                            ProtoRow(
+                                label = stringResource(R.string.app_section_rotation),
+                                plain = stringResource(if (rotationOn) rotationMode.noteRes else R.string.rotation_gate_disabled),
+                                onClick = if (running && !busy && rotationOn) ({ rotationPicker = true }) else null
+                            ) {
+                                ProtoValue(stringResource(rotationMode.labelRes))
+                                chev()
+                            }
+                        }
+                        if (!running) {
+                            notes += stringResource(R.string.app_battery_needs_shizuku)
+                            notes += stringResource(R.string.app_network_needs_shizuku)
+                            if (!app.uninstalled) notes += stringResource(R.string.app_data_needs_shizuku)
+                        } else {
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_battery_bucket),
+                                    onClick = if (!busy) ({ bucketPicker = true }) else null
+                                ) {
+                                    ProtoValue(app.bucket?.let { stringResource(it.label) } ?: stringResource(R.string.status_value_none))
+                                    chev()
+                                }
+                            }
+                            rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_battery_unrestricted),
+                                    plain = stringResource(R.string.app_battery_unrestricted_note)
+                                ) {
+                                    ExpressiveSwitch(
+                                        checked = app.batteryUnrestricted,
+                                        enabled = !busy,
+                                        onCheckedChange = { checked ->
+                                            runAction(R.string.app_battery_unrestricted) {
+                                                PackageTools.setBatteryUnrestricted(context, packageName, checked)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            if (app.networkBlocked == null) {
+                                notes += stringResource(R.string.app_network_unsupported)
+                            } else rows += {
+                                ProtoRow(
+                                    label = stringResource(R.string.app_network_block),
+                                    plain = stringResource(R.string.app_network_block_note)
+                                ) {
+                                    ExpressiveSwitch(
+                                        checked = app.networkBlocked == true,
+                                        enabled = !busy,
+                                        onCheckedChange = { checked ->
+                                            runAction(R.string.app_network_block) {
+                                                PackageTools.setNetworkBlocked(context, packageName, checked)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            if (!app.uninstalled) {
+                                rows += {
+                                    ProtoRow(
+                                        label = stringResource(R.string.app_data_export),
+                                        plain = stringResource(R.string.app_data_export_note),
+                                        lead = { ProtoRowIcon(ProtoIcons.download) },
+                                        onClick = if (!busy) ({ beginExport() }) else null
+                                    )
+                                }
+                                rows += {
+                                    ProtoRow(
+                                        label = stringResource(R.string.app_data_import),
+                                        plain = stringResource(R.string.app_data_import_note),
+                                        lead = { ProtoRowIcon(ProtoIcons.restart) },
+                                        onClick = if (!busy) ({
+                                            importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+                                        }) else null
+                                    )
+                                }
+                            }
+                        }
+                        val yes = stringResource(R.string.app_info_yes)
+                        val no = stringResource(R.string.app_info_no)
+                        facts(app, yes, no).forEach { (label, value) ->
+                            rows += {
+                                if (value.length <= 20) {
+                                    ProtoRow(label = stringResource(label)) { ProtoValue(value) }
+                                } else {
+                                    ProtoRow(label = stringResource(label), plain = value)
+                                }
+                            }
+                        }
+                        ProtoGroup(
+                            title = stringResource(R.string.proto_app_more),
+                            plain = (if (running && !app.uninstalled) listOf(stringResource(R.string.app_data_note)) else emptyList<String>())
+                                .plus(notes).joinToString("\n").ifEmpty { null },
+                            rows = rows,
+                            leadInset = false
+                        )
+                    }
+                }
+                if (launch != null) {
+                    ProtoFloatActions(
+                        actions = listOf(
+                            ProtoAction(stringResource(R.string.proto_open), ProtoIcons.open, enabled = running) {
+                                runCatching { context.startActivity(launch) }
+                            }
+                        ),
+                        bottomPadding = bottomPadding
+                    )
+                }
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 16.dp, end = 16.dp, bottom = bottomPadding + protoFloatActionsInset(1) + 8.dp)
+                )
+            }
+            return@Column
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()

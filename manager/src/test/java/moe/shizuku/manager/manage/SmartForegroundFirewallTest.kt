@@ -23,6 +23,17 @@ class SmartForegroundFirewallTest {
     }
 
     @Test
+    fun `a dumpsys time line before the header is skipped`() {
+        val output = "---- TIME 13/12/26 12:58:51\u202Fam ----\r\n$header\r\n" +
+            "packageName=com.example.reader processName=com.example.reader\r\n" +
+            "launchedFromUid=2000 launchedFromPackage=com.android.shell launchedFromFeature=null userId=0\r\n"
+        assertEquals(
+            SmartForegroundFirewall.ForegroundApp(0, "com.example.reader"),
+            SmartForegroundFirewall.foregroundApp(output)
+        )
+    }
+
+    @Test
     fun `missing or malformed task state never falls back to the owner`() {
         assertNull(SmartForegroundFirewall.foregroundApp(null))
         assertNull(SmartForegroundFirewall.foregroundApp(header))

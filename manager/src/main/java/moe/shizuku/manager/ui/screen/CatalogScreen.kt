@@ -1,6 +1,24 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -306,6 +324,126 @@ fun CatalogScreen(
         }
     }
 
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var filterSheet by remember { mutableStateOf(false) }
+        Column(modifier = Modifier.fillMaxSize()) {
+            // One UI: the header Search focuses the page's search box, and the Filter tool opens
+            // the site's three controls (sort, category, updated) in a sheet.
+            TopAppBar(
+                title = { Text(stringResource(R.string.proto_catalog_title)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_catalog_filter),
+                        onClick = { filterSheet = true },
+                        active = sort != CatalogSort.UPDATED || category != null || updatedWithin != UpdatedWithin.ANY
+                    )
+                }
+            )
+            if (repos == null && error == null) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)
+                ) {
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_catalog_note)) } }
+                    item("search") {
+                        ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.proto_catalog_search)) }
+                    }
+                    error?.let { message -> item("error") { ProtoEmpty(message) } }
+                    protoGroupItems(shown, key = { it.fullName }) { repo ->
+                        val open = openRepo == repo.fullName
+                        val release = repo.release
+                        val apkUrl = release?.apkUrl?.takeIf { it.isNotBlank() }
+                        ProtoRow(
+                            label = repo.name,
+                            plain = listOf(repo.description, "★ ${compactCount(repo.stars)}")
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            lead = { ProtoAvatar(repo.name, MaterialTheme.colorScheme.primary) { Avatar(repo.avatarUrl, 38.dp) } },
+                            // Two lines like the prototype; a tap opens the full description.
+                            plainMaxLines = if (open) Int.MAX_VALUE else 2,
+                            onClick = { openRepo = if (open) null else repo.fullName },
+                            below = if (open) ({
+                                // What the stock card shows when opened: who wrote it, its language,
+                                // when it changed, and the release it would install from.
+                                Text(
+                                    listOfNotNull(
+                                        repo.owner?.login,
+                                        repo.language,
+                                        repo.updatedAt.take(10).ifEmpty { null }
+                                    ).joinToString(" · ") + "\n" + stringResource(
+                                        R.string.catalog_latest_release,
+                                        release?.let { it.tag.ifEmpty { it.name } }
+                                            ?.ifEmpty { stringResource(R.string.catalog_no_release) }
+                                            ?: stringResource(R.string.catalog_no_release)
+                                    ) + "\n" + (apkUrl?.substringAfterLast('/') ?: stringResource(R.string.catalog_no_apk)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }) else null
+                        ) {
+                            ProtoButton(
+                                stringResource(
+                                    if (installing == repo.fullName) R.string.modules_catalog_installing
+                                    else R.string.proto_catalog_get
+                                ),
+                                onClick = { apkUrl?.let { installApk(repo, it) } },
+                                kind = ProtoBtnKind.TONAL,
+                                small = true,
+                                enabled = apkUrl != null && installing != repo.fullName
+                            )
+                            ProtoIconButton(ProtoIcons.web, stringResource(R.string.catalog_view_github), onClick = {
+                                CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl)
+                            })
+                        }
+                    }
+                }
+                ScrollToTopButton(listState = listState, bottomPadding = 16.dp, modifier = Modifier.align(Alignment.BottomEnd))
+            }
+        }
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_catalog_filter),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.catalog_filter_sort)) {
+                    ProtoChips { CatalogSort.entries.forEach { o -> ProtoChip(stringResource(o.label), sort == o, { sort = o }) } }
+                }
+                ProtoMenuSection(stringResource(R.string.catalog_filter_category)) {
+                    ProtoChips {
+                        (listOf<String?>(null) + categories).forEach { c ->
+                            ProtoChip(c ?: stringResource(R.string.catalog_filter_all_categories), category == c, { category = c })
+                        }
+                    }
+                }
+                ProtoMenuSection(stringResource(R.string.catalog_filter_updated)) {
+                    ProtoChips { UpdatedWithin.entries.forEach { o -> ProtoChip(stringResource(o.label), updatedWithin == o, { updatedWithin = o }) } }
+                }
+            }
+        }
+        installOutcome?.let { message ->
+            AppAlertDialog(
+                onDismissRequest = { installOutcome = null },
+                title = { Text(stringResource(R.string.catalog_apps_title)) },
+                text = { Text(message) },
+                confirmButton = {
+                    PillButton(onClick = { installOutcome = null }) { Text(stringResource(android.R.string.ok)) }
+                }
+            )
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             ownSearch = true,
@@ -587,9 +725,13 @@ fun CatalogScreen(
     }
 }
 
+/** 1234 -> "1.2k", as the prototype writes star counts. */
+private fun compactCount(n: Int): String =
+    if (n < 1000) n.toString() else String.format(java.util.Locale.US, "%.1fk", n / 1000.0).replace(".0k", "k")
+
 /** A repository's avatar, fetched once and kept for as long as the row is. */
 @Composable
-private fun Avatar(url: String?) {
+private fun Avatar(url: String?, side: androidx.compose.ui.unit.Dp = 44.dp) {
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(url) {
@@ -608,7 +750,7 @@ private fun Avatar(url: String?) {
             bitmap = image,
             contentDescription = null,
             modifier = Modifier
-                .size(44.dp)
+                .size(side)
                 .clip(RoundedCornerShape(12.dp)),
             contentScale = ContentScale.Crop
         )
@@ -616,7 +758,7 @@ private fun Avatar(url: String?) {
         // A placeholder of the same size, so the row does not move when the image lands.
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(side)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )

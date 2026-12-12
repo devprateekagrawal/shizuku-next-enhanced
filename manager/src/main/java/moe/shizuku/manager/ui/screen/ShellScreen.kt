@@ -2,6 +2,31 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import moe.shizuku.manager.ui.component.ProtoIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -516,21 +541,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         field = TextFieldValue(recalled, TextRange(recalled.length))
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // The keyboard covers the input otherwise, and a shell without its input line is
-            // just a log.
-            .imePadding()
-            // The input line is the last thing on this screen and the navigation bar floats
-            // over the bottom of every page, so the page has to end above it: without this the
-            // field and the Run button sit under the bar, which is the one control a shell
-            // cannot do without.
-            .padding(bottom = bottomPadding)
-    ) {
-        if (searching) {
-            // The search takes the bar rather than a row of its own: the title says nothing
-            // while you are looking for a line, and the space is worth more to the query.
+    val searchBar: @Composable () -> Unit = {
             TopAppBar(
                 ownSearch = true,
                 large = false,
@@ -587,68 +598,18 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     }
                 }
             )
-        } else {
-            TopAppBar(
-                ownSearch = true,
-                large = false,
-                title = {
-                    Column {
-                        Text(
-                            stringResource(R.string.shell_title),
-                            style = if (LocalWatch.current) {
-                                MaterialTheme.typography.titleSmall
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
-                            maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                            overflow = if (LocalWatch.current) {
-                                TextOverflow.Ellipsis
-                            } else {
-                                TextOverflow.Clip
-                            }
-                        )
-                        Text(
-                            text = when {
-                                backend == ShellBackend.ROOT ->
-                                    stringResource(R.string.shell_backend_root_status)
-                                uid >= 0 -> stringResource(
-                                    if (LocalWatch.current) R.string.shell_backend_shizuku_status_short
-                                    else R.string.shell_backend_shizuku_status,
-                                    uid
-                                )
-                                else -> stringResource(
-                                    if (LocalWatch.current) R.string.shell_backend_offline_short
-                                    else R.string.shell_backend_offline
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                windowInsets = watchTopAppBarInsets(),
-                // An arrow only when this was opened from the Labs list: it used to be a tab,
-                // where the bar underneath was how you left, and it is a screen over the tabs
-                // now, so the arrow is the way back.
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                ProtoIcons.back,
-                                contentDescription = null
-                            )
-                        }
-                    }
-                },
-                actions = {
+    }
+    val barActions: @Composable androidx.compose.foundation.layout.RowScope.(Boolean) -> Unit = { withPaste ->
                     // Always offered, because the most common thing to do with a shell is run
                     // something copied from somewhere else, and that is the first thing you
                     // want on an empty screen as much as on a full one.
-                    IconButton(onClick = { pasteFromClipboard() }) {
-                        Icon(
-                            Icons.Filled.ContentPaste,
-                            contentDescription = stringResource(R.string.shell_paste)
-                        )
+                    if (withPaste) {
+                        IconButton(onClick = { pasteFromClipboard() }) {
+                            Icon(
+                                Icons.Filled.ContentPaste,
+                                contentDescription = stringResource(R.string.shell_paste)
+                            )
+                        }
                     }
                     if (!LocalWatch.current && field.text.isNotBlank()) {
                         IconButton(onClick = { naming = NameRequest(command = field.text.trim()) }) {
@@ -749,7 +710,318 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             )
                         }
                     }
+    }
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        // One UI: one scrolling page like the prototype. Note, command box with Run, quick
+        // commands and Paste, the output in a card, the saved commands as a group, and
+        // Library / History floating at the bottom. Every stock control is still here once.
+        val cs = MaterialTheme.colorScheme
+        Column(modifier = Modifier.fillMaxSize().imePadding()) {
+            if (searching) {
+                searchBar()
+            } else {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.shell_title)) },
+                    windowInsets = watchTopAppBarInsets(),
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                        }
+                    },
+                    actions = { barActions(false) },
+                    ownSearch = lines.isNotEmpty()
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(2))
+                ) {
+                    if (!shizukuRunning && rootAvailable != true) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.shell_needs_a_backend),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "shell") }
+                            )
+                        }
+                    }
+                    if (!expanded) item("note") {
+                        ProtoBlock {
+                            ProtoNote(
+                                when {
+                                    backend == ShellBackend.ROOT -> stringResource(R.string.proto_shell_note_root)
+                                    else -> stringResource(R.string.proto_shell_note, if (uid >= 0) uid else 2000)
+                                }
+                            )
+                        }
+                    }
+                    item("backend") {
+                        ProtoBlock {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProtoChip(
+                                    stringResource(R.string.shell_backend_shizuku),
+                                    on = backend == ShellBackend.SHIZUKU,
+                                    onClick = { backend = ShellBackend.SHIZUKU },
+                                    enabled = shizukuRunning
+                                )
+                                ProtoChip(
+                                    stringResource(R.string.shell_backend_root),
+                                    on = backend == ShellBackend.ROOT,
+                                    onClick = {
+                                        backend = ShellBackend.ROOT
+                                        if (rootAvailable != true) {
+                                            scope.launch {
+                                                val granted = withContext(Dispatchers.IO) {
+                                                    runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
+                                                }
+                                                rootAvailable = granted
+                                                if (granted) {
+                                                    feed(ShellLine(context.getString(R.string.shell_root_granted), ShellLine.Kind.INFO))
+                                                } else {
+                                                    feed(ShellLine(context.getString(R.string.shell_root_refused), ShellLine.Kind.ERROR))
+                                                    backend = ShellBackend.SHIZUKU
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = if (cwd.length > 24) "…" + cwd.takeLast(23) else cwd,
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+                    item("input") {
+                        ProtoBlock {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicTextField(
+                                    value = field,
+                                    onValueChange = { field = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = cs.onSurface),
+                                    cursorBrush = SolidColor(cs.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { submit(field.text) }),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .focusRequester(focus)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cs.surfaceContainer)
+                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(14.dp)),
+                                    decorationBox = { inner ->
+                                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                            if (field.text.isEmpty()) {
+                                                Text(stringResource(R.string.shell_input_hint), fontSize = 15.sp, color = cs.onSurfaceVariant)
+                                            }
+                                            inner()
+                                        }
+                                    }
+                                )
+                                if (history.isNotEmpty()) {
+                                    ProtoIconButton(Icons.Filled.KeyboardArrowUp, stringResource(R.string.shell_history_previous), { recall(-1) })
+                                    ProtoIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.shell_history_next), { recall(1) })
+                                }
+                                if (running) {
+                                    ProtoButton(
+                                        stringResource(R.string.shell_stop),
+                                        { session.stop() },
+                                        kind = ProtoBtnKind.PRIMARY,
+                                        enabled = backend == ShellBackend.SHIZUKU,
+                                        minHeight = 46.dp
+                                    )
+                                } else {
+                                    ProtoButton(
+                                        stringResource(R.string.shell_run),
+                                        { submit(field.text) },
+                                        kind = ProtoBtnKind.PRIMARY,
+                                        icon = ProtoIcons.play,
+                                        enabled = field.text.isNotBlank(),
+                                        minHeight = 46.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (!expanded) item("chips") {
+                        val offered = remember(field.text, suggestions) {
+                            if (field.text.isBlank()) emptyList()
+                            else ShellSuggestions.forInput(field.text, suggestions)
+                        }
+                        ProtoBlock {
+                            ProtoChips {
+                                if (field.text.isBlank()) {
+                                    QUICK.forEach { quick ->
+                                        ProtoChip(
+                                            stringResource(quick.label),
+                                            on = false,
+                                            onClick = { if (quick.insertOnly) pickFor = quick else submit(quick.command) },
+                                            enabled = !running && (shizukuRunning || rootAvailable == true)
+                                        )
+                                    }
+                                } else {
+                                    offered.forEach { suggestion ->
+                                        SuggestionCard(
+                                            suggestion = suggestion,
+                                            onClick = {
+                                                val filled = ShellSuggestions.insertInto(field.text, suggestion.insert)
+                                                field = TextFieldValue(filled, TextRange(filled.length))
+                                                focus.requestFocus()
+                                            }
+                                        )
+                                    }
+                                }
+                                ProtoButton(stringResource(R.string.proto_files_paste), { pasteFromClipboard() }, kind = ProtoBtnKind.TEXT, small = true)
+                            }
+                        }
+                    }
+                    if (lines.isNotEmpty()) item("output") {
+                        ProtoBlock {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (expanded) 560.dp else 320.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cs.surfaceContainer)
+                            ) {
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
+                                        SelectionContainer {
+                                            OutputLineText(
+                                                line = line,
+                                                query = if (searching) searchQuery else "",
+                                                current = matches.getOrNull(matchAt) == index
+                                            )
+                                        }
+                                    }
+                                }
+                                if (listState.canScrollForward) {
+                                    SmallFloatingActionButton(
+                                        onClick = { scope.launch { if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex) } },
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.KeyboardDoubleArrowDown, contentDescription = stringResource(R.string.shell_jump_to_newest))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!expanded && bookmarks.isNotEmpty()) {
+                        item("bm-head") { ProtoBlock(bottom = 0.dp) { ProtoGroupHeader(stringResource(R.string.proto_shell_bookmarks)) } }
+                        protoGroupItems(bookmarks.sortedByDescending { it.addedAt }, key = { "bm-" + it.id }) { bookmark ->
+                            ProtoRow(
+                                label = bookmark.name,
+                                plain = bookmark.command,
+                                lead = { ProtoRowIcon(ProtoIcons.pin, "shell") },
+                                onClick = { fill(bookmark.command) },
+                                onLongClick = { sheetOpen = true }
+                            ) {
+                                ProtoButton(stringResource(R.string.shell_run), { submit(bookmark.command) }, kind = ProtoBtnKind.TONAL, small = true, enabled = !running)
+                            }
+                        }
+                    }
                 }
+                ProtoFloatActions(
+                    actions = listOf(
+                        ProtoAction(stringResource(R.string.shell_library), ProtoIcons.folder, enabled = !running && (shizukuRunning || rootAvailable == true)) { libraryOpen = true },
+                        ProtoAction(stringResource(R.string.shell_history), ProtoIcons.restart, enabled = !running && (shizukuRunning || rootAvailable == true)) { historyOpen = true }
+                    ),
+                    bottomPadding = bottomPadding
+                )
+                SnackbarHost(
+                    hostState = feedback,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding + protoFloatActionsInset(2))
+                )
+            }
+        }
+    } else
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // The keyboard covers the input otherwise, and a shell without its input line is
+            // just a log.
+            .imePadding()
+            // The input line is the last thing on this screen and the navigation bar floats
+            // over the bottom of every page, so the page has to end above it: without this the
+            // field and the Run button sit under the bar, which is the one control a shell
+            // cannot do without.
+            .padding(bottom = bottomPadding)
+    ) {
+        if (searching) {
+            // The search takes the bar rather than a row of its own: the title says nothing
+            // while you are looking for a line, and the space is worth more to the query.
+            searchBar()
+        } else {
+            TopAppBar(
+                ownSearch = true,
+                large = false,
+                title = {
+                    Column {
+                        Text(
+                            stringResource(R.string.shell_title),
+                            style = if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
+                            overflow = if (LocalWatch.current) {
+                                TextOverflow.Ellipsis
+                            } else {
+                                TextOverflow.Clip
+                            }
+                        )
+                        Text(
+                            text = when {
+                                backend == ShellBackend.ROOT ->
+                                    stringResource(R.string.shell_backend_root_status)
+                                uid >= 0 -> stringResource(
+                                    if (LocalWatch.current) R.string.shell_backend_shizuku_status_short
+                                    else R.string.shell_backend_shizuku_status,
+                                    uid
+                                )
+                                else -> stringResource(
+                                    if (LocalWatch.current) R.string.shell_backend_offline_short
+                                    else R.string.shell_backend_offline
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                windowInsets = watchTopAppBarInsets(),
+                // An arrow only when this was opened from the Labs list: it used to be a tab,
+                // where the bar underneath was how you left, and it is a screen over the tabs
+                // now, so the arrow is the way back.
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                ProtoIcons.back,
+                                contentDescription = null
+                            )
+                        }
+                    }
+                },
+                actions = { barActions(true) }
             )
         }
 

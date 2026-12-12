@@ -21,7 +21,9 @@ import moe.shizuku.manager.ShizukuSettings
  * design changes is the paint and the furniture: colours, corner radii, type, the switch, how a
  * list is grouped, the top bar and the tab bar. Bento also lays Home out as a board of tiles.
  *
- * Bento is the default. The stored value is the enum's [key], so renaming an entry here does not
+ * One UI is the default, and for now the only design people get: the picker in Settings is hidden
+ * ([PICKER_VISIBLE]) while the other designs are finished one at a time. The other designs' code
+ * stays; flip the flag to bring the picker back. The stored value is the enum's [key], so renaming an entry here does not
  * lose anybody's choice.
  */
 enum class Design(
@@ -35,11 +37,16 @@ enum class Design(
     EXPRESSIVE("expressive", R.string.design_expressive, R.string.design_expressive_summary);
 
     companion object {
-        val Default = BENTO
+        val Default = ONEUI
+
+        /** Shows the design picker in Settings. Off until the other designs are finished. */
+        const val PICKER_VISIBLE = false
 
         fun fromKey(key: String?): Design = entries.firstOrNull { it.key == key } ?: Default
 
-        fun current(): Design = fromKey(
+        // While the picker is hidden a stored choice is ignored (kept, not erased), so nobody is
+        // stuck on a design they can no longer change. Flip PICKER_VISIBLE to capture other designs.
+        fun current(): Design = if (!PICKER_VISIBLE) Default else fromKey(
             ShizukuSettings.getPreferences().getString(ShizukuSettings.Keys.KEY_DESIGN, null)
         )
 

@@ -23,6 +23,7 @@
     <string name="proto_revoke">Revoke</string>
     <string name="proto_cancel">Cancel</string>
     <string name="proto_stop">Stop</string>
+    <string name="proto_stop_process_message">%1$s (PID %2$d) is killed. The app may lose unsaved work.</string>
     <plurals name="proto_processes_running">
         <item quantity="one">%1$d process running</item>
         <item quantity="other">%1$d processes running</item>

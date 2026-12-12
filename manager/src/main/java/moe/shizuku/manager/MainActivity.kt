@@ -82,17 +82,22 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             var setup by rememberSaveable { mutableStateOf(showSetup) }
-            if (setup) {
+            val dbgSetup = moe.shizuku.manager.ui.DebugNav.setupPage
+            if (setup || dbgSetup != null) {
                 ShizukuTheme {
+                    androidx.compose.runtime.key(dbgSetup) {
                     SetupScreen(
+                        initialPage = dbgSetup ?: 0,
                         onFinish = {
                             // Skipping writes the same thing as finishing: the setup is not
                             // asked again, and whatever was left undone is still on the home
                             // screen, where it was before.
                             ShizukuSettings.setSetupDone()
                             setup = false
+                            moe.shizuku.manager.ui.DebugNav.setupPage = null
                         }
                     )
+                    }
                 }
             } else {
                 ShizukuApp(onRunSetup = { setup = true })

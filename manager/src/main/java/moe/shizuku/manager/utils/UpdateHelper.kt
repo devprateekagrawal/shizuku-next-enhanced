@@ -177,6 +177,10 @@ object UpdateHelper {
             CheckResult.Failed(appContext.getString(R.string.update_check_failed))
         }
 
+    /** The newest release's version, once a check has fetched it. */
+    fun latestVersionName(): String? =
+        if (::latestRelease.isInitialized) latestRelease.version.toString() else null
+
     fun updateLastPromptedVersion() = ShizukuSettings.setLastPromptedVersion(latestRelease.version.toString())
 
     /**

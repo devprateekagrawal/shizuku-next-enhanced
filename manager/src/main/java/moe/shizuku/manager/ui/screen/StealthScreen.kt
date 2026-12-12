@@ -2,7 +2,28 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalWatch
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.width
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -171,6 +192,122 @@ fun StealthScreen(onBack: () -> Unit) {
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
+        if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+            val cs = MaterialTheme.colorScheme
+            val copySnippet = {
+                if (ClipboardUtils.put(context, codeSnippet)) {
+                    AppToast.makeText(context, context.getString(R.string.toast_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                }
+            }
+            @Composable
+            fun Field(value: String, onValue: (String) -> Unit, hint: String) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValue,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.primary, textAlign = TextAlign.End),
+                    cursorBrush = SolidColor(cs.primary),
+                    modifier = Modifier.width(150.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterEnd) {
+                            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = cs.primary, textAlign = TextAlign.End)
+                            inner()
+                        }
+                    }
+                )
+            }
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val shizukuUp = remember { moe.shizuku.manager.utils.ShizukuStateMachine.isRunning() }
+            Box(Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = navBottom + protoFloatActionsInset(1) + 16.dp)) {
+                if (!shizukuUp) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { moe.shizuku.manager.receiver.ShizukuReceiverStarter.start(context, userInitiated = true, reason = "stealth") }
+                        )
+                    }
+                }
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_stealth_note)) } }
+                if (action == Action.HIDE) {
+                    item("names") {
+                        // The prototype's short labels; the stock helper texts sit under the group.
+                        ProtoGroup(
+                            foot = stringResource(R.string.stealth_package_name_helper_text) + "\n" +
+                                stringResource(R.string.stealth_display_name_helper_text),
+                            rows = listOf(
+                                {
+                                    ProtoRow(
+                                        label = stringResource(R.string.proto_stealth_pkg),
+                                        plain = packageNameError?.let { stringResource(it) }
+                                    ) { Field(packageName, { packageName = it }, "com.notes.helper") }
+                                },
+                                {
+                                    ProtoRow(
+                                        label = stringResource(R.string.proto_stealth_app),
+                                        plain = displayNameError?.let { stringResource(it, MAX_DISPLAY_NAME_LENGTH) }
+                                    ) { Field(displayName, { displayName = it }, "Notes Helper") }
+                                },
+                            )
+                        )
+                    }
+                } else {
+                    item("stub") { ProtoBlock { ProtoNote(stringResource(R.string.stealth_stub_note)) } }
+                }
+                item("compat") {
+                    ProtoBlock {
+                        ProtoNote(
+                            text = stringResource(R.string.stealth_warning_compatibility) + "\n\n" +
+                                stringResource(R.string.stealth_warning_compatibility_2) + "\n\n" +
+                                stringResource(R.string.stealth_warning_compatibility_3),
+                            modifier = Modifier.clickable { copySnippet() },
+                            actions = { ProtoButton(stringResource(R.string.proto_stealth_copy), onClick = copySnippet, kind = ProtoBtnKind.TEXT, icon = ProtoIcons.copy, small = true) }
+                        )
+                    }
+                }
+                item("detect") { ProtoBlock { ProtoNote(stringResource(R.string.stealth_warning_detection), icon = ProtoIcons.warn) } }
+                item("info") {
+                    ProtoGroup(
+                        title = stringResource(R.string.proto_stealth_after),
+                        rows = listOf(R.string.stealth_info_reconfigure, R.string.stealth_info_rish, R.string.stealth_info_intents, R.string.stealth_info_update).map { res ->
+                            @Composable { ProtoRow(label = stringResource(res)) {} }
+                        }
+                    )
+                }
+            }
+            ProtoFloatActions(
+                actions = listOf(
+                    ProtoAction(
+                        stringResource(
+                            when (action) {
+                                Action.HIDE -> R.string.proto_stealth_make
+                                Action.UNHIDE -> R.string.stealth_unhide
+                                else -> R.string.stealth_hide
+                            }
+                        ),
+                        ProtoIcons.ghost,
+                        ProtoBtnKind.PRIMARY,
+                        enabled = shizukuUp && !busy && (action != Action.HIDE || (packageNameError == null && displayNameError == null))
+                    ) {
+                        when (action) {
+                            Action.HIDE -> {
+                                vm.setPackageName(packageName.ifEmpty { null })
+                                vm.setDisplayName(displayName.ifEmpty { null })
+                                picker.launch(null)
+                            }
+                            Action.UNHIDE -> vm.createApk(ApkType.STUB)
+                            Action.REHIDE -> context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ -> vm.refresh() }
+                        }
+                    }
+                ),
+                bottomPadding = navBottom
+            )
+            }
+            return@Column
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -192,7 +329,7 @@ fun StealthScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .clickable {
                             if (ClipboardUtils.put(context, codeSnippet)) {
-                                Toast.makeText(
+                                AppToast.makeText(
                                     context,
                                     context.getString(R.string.toast_copied_to_clipboard),
                                     Toast.LENGTH_SHORT

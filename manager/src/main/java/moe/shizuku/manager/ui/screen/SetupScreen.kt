@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -63,6 +69,23 @@ import moe.shizuku.manager.start.hasPermission
 import moe.shizuku.manager.start.isPermissionPermanentlyDenied
 import moe.shizuku.manager.start.localNetworkPermission
 import moe.shizuku.manager.start.openAppSettings
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.TopAppBar
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.ui.component.ExpressiveCard
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -88,11 +111,11 @@ import moe.shizuku.manager.utils.SettingsPage
  * drawn, and the first thing the app then showed was a battery warning in error colours.
  */
 @Composable
-fun SetupScreen(onFinish: () -> Unit) {
+fun SetupScreen(onFinish: () -> Unit, initialPage: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val pager = rememberPagerState(pageCount = { PAGES })
+    val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, PAGES - 1), pageCount = { PAGES })
 
     // The chosen method, so the rest of the pages can tell whether wireless is even on the table.
     // Read from the setting rather than probed: asking for root here would put a superuser
@@ -161,6 +184,28 @@ fun SetupScreen(onFinish: () -> Unit) {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+            SetupOneUi(
+                page = pager.currentPage,
+                onPage = { scope.launch { pager.animateScrollToPage(it) } },
+                method = method,
+                wirelessSupported = wirelessSupported,
+                onMethod = { method = it },
+                wireless = wireless,
+                notifications = notifications,
+                battery = battery,
+                nearby = nearby,
+                onNotifications = { ask(POST_NOTIFICATIONS) },
+                onBattery = {
+                    SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                        battery = SettingsHelper.isIgnoringBatteryOptimizations(context)
+                    }
+                },
+                onNearby = { localNetworkPermission()?.let { ask(it) } },
+                onFinish = onFinish
+            )
+            return@Surface
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -537,3 +582,185 @@ private fun SetupBody(text: String) {
     )
 }
 
+
+/**
+ * One UI's wizard, as the prototype draws it (`wizard` in prototypes/engine/core.js): the large
+ * "Setup" title, "Step N of 3" over a thin bar, one group or hero per step, and Skip with
+ * Continue (Done on the last step) floating at the bottom. Same state and the same actions as the
+ * pager above; the swipe between pages becomes the buttons and the back arrow.
+ */
+@Composable
+private fun SetupOneUi(
+    page: Int,
+    onPage: (Int) -> Unit,
+    method: Int,
+    wirelessSupported: Boolean,
+    onMethod: (Int) -> Unit,
+    wireless: Boolean,
+    notifications: Boolean,
+    battery: Boolean,
+    nearby: Boolean,
+    onNotifications: () -> Unit,
+    onBattery: () -> Unit,
+    onNearby: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    var accessibilityOn by remember { mutableStateOf(context.isAccessibilityEnabled()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        accessibilityOn = context.isAccessibilityEnabled()
+    }
+    var visitedAccessibility by rememberSaveable { mutableStateOf(false) }
+    val offerRestricted = wireless &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        remember { context.isSideloaded() }
+    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+
+    moe.shizuku.manager.ui.component.CollapsingTitleHost(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.proto_setup_title)) },
+                windowInsets = WindowInsets.safeDrawing,
+                navigationIcon = {
+                    IconButton(onClick = { if (page > 0) onPage(page - 1) else onFinish() }) {
+                        Icon(ProtoIcons.back, contentDescription = null)
+                    }
+                }
+            )
+            LazyColumn(
+                // The prototype's step line sits right under the large title (a raw html block,
+                // no top gap): the list starts 12dp up, inside the title's empty bottom space.
+                modifier = Modifier.weight(1f).layout { m, c ->
+                    val up = 12.dp.roundToPx()
+                    val p = m.measure(c.copy(minHeight = c.minHeight + up, maxHeight = c.maxHeight + up))
+                    layout(p.width, p.height - up) { p.place(0, -up) }
+                },
+                contentPadding = PaddingValues(bottom = bottom + protoFloatActionsInset(1))
+            ) {
+                item("step") {
+                    Column(
+                        Modifier
+                            .padding(start = ProtoSpace.side(), end = ProtoSpace.side(), bottom = ProtoSpace.gap())
+                    ) {
+                        Text(
+                            stringResource(R.string.setup_step, page + 1, PAGES),
+                            fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            color = cs.onSurfaceVariant
+                        )
+                        Box(
+                            Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                                .background(moe.shizuku.manager.ui.theme.LocalDesignColors.current.techBackground)
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth((page + 1f) / PAGES).height(3.dp).background(cs.primary)
+                            )
+                        }
+                    }
+                }
+                when (page) {
+                    0 -> item("welcome") {
+                        Box(Modifier.padding(start = ProtoSpace.side(), end = ProtoSpace.side(), bottom = ProtoSpace.gap())) {
+                            ProtoHero(
+                                icon = ProtoIcons.bolt,
+                                title = stringResource(R.string.proto_setup_welcome_title),
+                                plain = stringResource(R.string.proto_setup_welcome_body)
+                            )
+                        }
+                    }
+
+                    1 -> item("method") {
+                        val choices = buildList {
+                            add(Triple(ShizukuSettings.StartMethod.ROOT, R.string.setup_root_title, R.string.proto_setup_root) to ProtoIcons.key)
+                            if (wirelessSupported) {
+                                add(Triple(ShizukuSettings.StartMethod.WIRELESS, R.string.setup_wireless_title, R.string.proto_setup_wireless) to ProtoIcons.wifi)
+                            }
+                            add(Triple(ShizukuSettings.StartMethod.USB, R.string.setup_usb_title, R.string.proto_setup_usb) to ProtoIcons.usb)
+                        }
+                        ProtoGroup(
+                            title = stringResource(R.string.setup_start_title),
+                            rows = choices.map { (c, icon) ->
+                                @Composable {
+                                    ProtoRow(
+                                        label = stringResource(c.second),
+                                        plain = stringResource(c.third),
+                                        lead = { ProtoRowIcon(icon) },
+                                        onClick = { onMethod(c.first) }
+                                    ) {
+                                        ExpressiveSwitch(checked = method == c.first, onCheckedChange = { onMethod(c.first) })
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    else -> item("perms") {
+                        val rows = buildList<@Composable () -> Unit> {
+                            add { SetupPermRow(stringResource(R.string.permissions_notifications), notifications, onNotifications) { context.openAppSettings() } }
+                            add { SetupPermRow(stringResource(R.string.tools_battery), battery, onBattery) { context.openAppSettings() } }
+                            if (wireless && localNetworkPermission() != null) {
+                                add { SetupPermRow(stringResource(R.string.permissions_nearby), nearby, onNearby) { context.openAppSettings() } }
+                            }
+                            if (offerRestricted) {
+                                add {
+                                    SetupPermRow(
+                                        stringResource(R.string.permissions_pairing_service),
+                                        accessibilityOn,
+                                        onAllow = {
+                                            visitedAccessibility = true
+                                            SettingsPage.Accessibility.launch(context)
+                                        },
+                                        onSettings = { SettingsPage.ApplicationDetails.launch(context) }
+                                    )
+                                }
+                            }
+                        }
+                        ProtoGroup(
+                            title = stringResource(R.string.setup_permissions_title),
+                            plain = stringResource(R.string.proto_setup_perms_body),
+                            rows = rows
+                        )
+                    }
+                }
+            }
+        }
+        val last = page >= PAGES - 1
+        ProtoFloatActions(
+            actions = listOf(
+                ProtoAction(stringResource(R.string.setup_action_skip), null, kind = ProtoBtnKind.TEXT, onClick = onFinish),
+                ProtoAction(
+                    stringResource(if (last) R.string.setup_action_done else R.string.setup_action_continue),
+                    if (last) ProtoIcons.check else null,
+                    kind = ProtoBtnKind.PRIMARY,
+                    onClick = {
+                        when (page) {
+                            1 -> {
+                                ShizukuSettings.setStartMethod(method)
+                                onPage(2)
+                            }
+                            PAGES - 1 -> onFinish()
+                            else -> onPage(page + 1)
+                        }
+                    }
+                )
+            ),
+            bottomPadding = bottom
+        )
+    }
+    }
+}
+
+/** A permission row of the last step: "Allowed", or Allow and Settings side by side. */
+@Composable
+private fun SetupPermRow(label: String, granted: Boolean, onAllow: () -> Unit, onSettings: () -> Unit) {
+    ProtoRow(label = label) {
+        if (granted) {
+            ProtoValue(stringResource(R.string.permissions_allowed))
+        } else {
+            ProtoButton(stringResource(R.string.permissions_action_allow), onAllow, kind = ProtoBtnKind.TONAL, small = true)
+            ProtoButton(stringResource(R.string.permissions_action_settings), onSettings, kind = ProtoBtnKind.TEXT, small = true)
+        }
+    }
+}

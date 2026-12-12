@@ -1,6 +1,24 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoCodeBox
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoStep
+import moe.shizuku.manager.ui.component.ProtoSteps
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -49,6 +67,52 @@ fun TerminalScreen(onBack: () -> Unit) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) writeRish(context, tree)
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        val command = "sh $SH_NAME -c \"id\""
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tools_terminal)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_terminal_note)) } }
+                item("steps") {
+                    ProtoSteps(listOf(
+                        ProtoStep(stringResource(R.string.proto_terminal_step1), stringResource(R.string.proto_terminal_step1_plain)) {
+                            ProtoButton(stringResource(R.string.proto_terminal_export), { picker.launch(null) }, kind = ProtoBtnKind.PRIMARY, icon = ProtoIcons.download)
+                        },
+                        ProtoStep(stringResource(R.string.proto_terminal_step2), stringResource(R.string.proto_terminal_step2_plain)),
+                        ProtoStep(stringResource(R.string.proto_terminal_step3), stringResource(R.string.proto_terminal_step3_plain)),
+                    ))
+                }
+                item("code") {
+                    ProtoCodeBox(stringResource(R.string.proto_terminal_code), command, stringResource(R.string.proto_copy), onCopy = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("rish", command))
+                        AppToast.makeText(context, R.string.proto_copied, Toast.LENGTH_SHORT).show()
+                    })
+                }
+                // Stock parts kept once: the MIUI export warning (only on MIUI) and the Help link.
+                if (runCatching { DeviceCompatibility.isMiui() }.getOrDefault(false)) item("miui") {
+                    ProtoBlock { ProtoNote(stringResource(R.string.terminal_tutorial_miui) + " " + stringResource(R.string.terminal_tutorial_miui_2), icon = ProtoIcons.warn) }
+                }
+                item("help") {
+                    ProtoGroup(rows = listOf({
+                        ProtoRow(
+                            label = stringResource(R.string.settings_help),
+                            lead = { ProtoRowIcon(ProtoIcons.info, "help") },
+                            onClick = { CustomTabsHelper.launchUrlOrCopy(context, Helps.RISH.get()) }
+                        ) { ProtoChevron() }
+                    }))
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

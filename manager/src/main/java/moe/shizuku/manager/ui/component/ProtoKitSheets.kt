@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -318,4 +321,65 @@ fun ProtoLink(text: String, onClick: () -> Unit) {
         color = cs.onSurfaceVariant,
         modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick)
     )
+}
+
+/**
+ * One UI's confirm dialog (`.dialog` + `.dlg-a` in oneui.css): a card held 14 dp above the bottom
+ * and 10 dp from the sides, radius 26, h3 at 20 sp, body at 14 sp, and two equal text buttons
+ * split by a 1 dp line. The confirm button is red when [danger].
+ */
+@Composable
+fun ProtoAlert(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    dismissLabel: String,
+    onDismiss: () -> Unit,
+    danger: Boolean = false,
+    /** Off greys the confirm button, e.g. while a typed value is out of range. */
+    confirmEnabled: Boolean = true,
+    /** Anything between the body and the buttons, e.g. the Custom grace number field. */
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight().clickable(
+                interactionSource = null, indication = null, onClick = onDismiss
+            ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                Modifier
+                    .padding(start = 10.dp, end = 10.dp, bottom = 14.dp + navBottom)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(cs.surfaceContainer)
+                    .clickable(interactionSource = null, indication = null) {}
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 10.dp)
+            ) {
+                Text(title, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, modifier = Modifier.padding(bottom = 6.dp))
+                Text(text, fontSize = 14.sp, lineHeight = 19.6.sp, color = cs.onSurfaceVariant)
+                content?.invoke(this)
+                Row(
+                    Modifier.padding(top = 16.dp).layout { m, c ->
+                        // `.dlg-a` margin 0 -12px: the buttons reach 12 dp into the card's side padding.
+                        val p = 12.dp.roundToPx()
+                        val pl = m.measure(c.copy(minWidth = c.maxWidth + 2 * p, maxWidth = c.maxWidth + 2 * p))
+                        layout(c.maxWidth, pl.height) { pl.place(-p, 0) }
+                    }.height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ProtoButton(dismissLabel, onDismiss, Modifier.weight(1f), kind = ProtoBtnKind.TEXT)
+                    Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant))
+                    ProtoButton(confirmLabel, onConfirm, Modifier.weight(1f), kind = ProtoBtnKind.TEXT, danger = danger, enabled = confirmEnabled)
+                }
+            }
+        }
+    }
 }

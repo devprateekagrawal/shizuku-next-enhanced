@@ -1,6 +1,15 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +84,43 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         scope.launch {
             withContext(Dispatchers.IO) { QuickTiles.setEnabled(context, tile, enabled) }
         }
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.labs_quick_tiles)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            val list = tiles
+            if (list == null) {
+                CenteredMessage { LoadingIndicator() }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_qstiles_note)) } }
+                    item("tiles") {
+                        ProtoGroup(rows = list.map { tile ->
+                            {
+                                ProtoRow(
+                                    label = tile.label,
+                                    lead = { ProtoRowIcon(ProtoIcons.tile, "tile") },
+                                    onClick = { setEnabled(tile, !tile.enabled) }
+                                ) {
+                                    ExpressiveSwitch(checked = tile.enabled, onCheckedChange = { setEnabled(tile, it) })
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

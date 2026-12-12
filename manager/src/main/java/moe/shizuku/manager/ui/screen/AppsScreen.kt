@@ -24,6 +24,7 @@ import moe.shizuku.manager.ui.component.ProtoStopNote
 import moe.shizuku.manager.ui.component.ProtoSpace
 import moe.shizuku.manager.ui.theme.Design
 import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.component.ProtoAlert
 import moe.shizuku.manager.ui.component.ProtoToolButton
 import moe.shizuku.manager.ui.component.protoAvatarSize
 import android.content.pm.ApplicationInfo
@@ -100,6 +101,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -862,6 +864,7 @@ fun AppsScreen(
                     }
                 }
                 if (shown.isNotEmpty()) item("rows") {
+                    val oneUiRows = LocalDesign.current == Design.ONEUI
                     val rows = shown.flatMap { pi ->
                         val uid = pi.applicationInfo!!.uid
                         val oneTime = pi.packageName in oneTimeNames
@@ -888,8 +891,10 @@ fun AppsScreen(
                                     }
                                 },
                                 badge = badge,
-                                selected = isSelected,
-                                below = if (processes.isNotEmpty() && !selectionMode) {
+                                // One UI's `.row.sel` has no fill: the Selected badge marks it, and the
+                                // process link and switch stay as they are (oneui.css, core.js apps rows).
+                                selected = isSelected && !oneUiRows,
+                                below = if (processes.isNotEmpty() && (!selectionMode || oneUiRows)) {
                                     {
                                         ProtoLink(
                                             pluralStringResource(R.plurals.proto_processes_running, processes.size, processes.size) +
@@ -902,13 +907,13 @@ fun AppsScreen(
                                 // The whole row is the switch (as in the prototype, where `.row`
                                 // is the tap target): one control for TalkBack, and no 48 dp
                                 // touch box around the switch making the row taller than 58 dp.
-                                modifier = if (selectionMode) Modifier else Modifier.semantics(mergeDescendants = true) {
+                                modifier = if (selectionMode) Modifier.semantics { this.selected = isSelected } else Modifier.semantics(mergeDescendants = true) {
                                     role = Role.Switch
                                     toggleableState = ToggleableState(granted)
                                     if (!running) disabled()
                                 },
                             ) {
-                                if (selectionMode) {
+                                if (selectionMode && !oneUiRows) {
                                     Checkbox(checked = isSelected, onCheckedChange = null)
                                 } else {
                                     ExpressiveSwitch(
@@ -1170,7 +1175,15 @@ fun AppsScreen(
         val label = all.firstOrNull { it.applicationInfo?.uid == process.uid }
             ?.let { runCatching { it.applicationInfo?.loadLabel(pm)?.toString() }.getOrNull() }
             ?: process.packageName.ifBlank { "uid ${process.uid}" }
-        AppAlertDialog(
+        if (LocalDesign.current == Design.ONEUI) ProtoAlert(
+            title = stringResource(R.string.apps_process_stop_title),
+            text = stringResource(R.string.proto_stop_process_message, process.packageName.ifBlank { label }, process.pid),
+            confirmLabel = stringResource(R.string.proto_stop),
+            onConfirm = { stopProcess(process) },
+            dismissLabel = stringResource(R.string.proto_cancel),
+            onDismiss = { pendingStopProcess = null },
+            danger = true,
+        ) else AppAlertDialog(
             onDismissRequest = { pendingStopProcess = null },
             title = { Text(stringResource(R.string.apps_process_stop_title)) },
             text = { Text(stringResource(R.string.apps_process_stop_message, process.pid, label)) },

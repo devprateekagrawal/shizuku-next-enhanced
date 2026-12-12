@@ -351,7 +351,7 @@ fun HidingScreen(
  * Read once a second from the watch in this process, as the notification itself is.
  */
 @Composable
-internal fun HidingNotifBlock(running: Boolean, idle: Boolean) {
+internal fun HidingNotifBlock(running: Boolean, idle: Boolean, inBlock: Boolean = true) {
     val context = LocalContext.current
     var graceApp by remember { mutableStateOf<String?>(null) }
     var graceLeft by remember { mutableLongStateOf(0L) }
@@ -376,7 +376,10 @@ internal fun HidingNotifBlock(running: Boolean, idle: Boolean) {
     }
     val app = graceApp
     if (app == null && !idle) return
-    ProtoBlock {
+    // Home's list already gives its rows their side inset and gap, so there the card stands alone.
+    val wrap: @Composable (@Composable () -> Unit) -> Unit =
+        if (inBlock) { body -> ProtoBlock { body() } } else { body -> body() }
+    wrap {
         if (app != null) ProtoNotifCard(
             channel = stringResource(R.string.proto_hiding_channel),
             title = stringResource(R.string.hiding_grace_notification_title, app),
@@ -387,7 +390,8 @@ internal fun HidingNotifBlock(running: Boolean, idle: Boolean) {
                 stringResource(R.string.hiding_grace_start_now) to { sendHidingAction(context, Hiding.ACTION_GRACE_START_NOW) },
                 stringResource(R.string.hiding_grace_extend) to { sendHidingAction(context, Hiding.ACTION_GRACE_EXTEND) },
             ),
-            actionsEnabled = running
+            // One UI keeps them live when stopped, as the prototype does: both work without the server.
+            actionsEnabled = running || LocalDesign.current == Design.ONEUI
         ) else ProtoNotifCard(
             channel = stringResource(R.string.proto_hiding_channel),
             title = stringResource(R.string.hiding_notification_idle_title),

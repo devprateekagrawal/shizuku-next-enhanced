@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.component
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.style.TextAlign
 
 import androidx.compose.ui.semantics.Role
@@ -243,6 +244,7 @@ fun TopAppBar(
             .background(backgroundColor)
             .windowInsetsPadding(windowInsets)
     ) {
+        var navWidth by remember { mutableIntStateOf(-1) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -254,11 +256,14 @@ fun TopAppBar(
             if (design == Design.APPLE) {
                 CompositionLocalProvider(LocalContentColor provides scheme.primary) { navigationIcon() }
             } else {
-                navigationIcon()
+                Box(Modifier.onSizeChanged { navWidth = it.width }) { navigationIcon() }
             }
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    // One UI with no back control: `.ou-bar` puts a 14 px spacer + 6 gap there, so the
+                    // collapsed title sits at 10 + 14 + 6 = 30, i.e. 18 more than the 12 it gets here.
+                    .padding(start = if (design == Design.ONEUI && navWidth == 0) 18.dp else 0.dp)
                     // `.mx-bar h2` margin-left 12 + gap 2 = 14 from the back control's edge.
                     // 20 dp overshot (collapsed title x221 vs proto 203); 14 matches the measured gap.
                     // One UI: the row starts 8 (back chevron at `.ou-bar` 10 + 44/2), so 4 keeps the title at 60 / 12.
@@ -270,7 +275,7 @@ fun TopAppBar(
                 ProvideTextStyle(
                     MaterialTheme.typography.titleLarge.copy(
                         fontSize = when (design) { Design.APPLE -> 17.sp; Design.EXPRESSIVE -> 22.sp; else -> 20.sp },  // `.mx-bar h2` 22px
-                        fontWeight = if (design == Design.EXPRESSIVE) FontWeight.Normal else FontWeight.SemiBold
+                        fontWeight = when (design) { Design.EXPRESSIVE -> FontWeight.Normal; Design.ONEUI -> FontWeight.Bold; else -> FontWeight.SemiBold }  // `.ou-bar h2` 700
                     )
                 ) { title() }
             }

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.shizuku.manager.ui.theme.Design
 import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalDesignColors
 
 /*
  * The feature screens' extra blocks (Hiding, Firewall, Autostart, a hiding signal): One UI's On
@@ -164,6 +165,8 @@ data class ProtoAction(
     val icon: ImageVector?,
     val kind: ProtoBtnKind = ProtoBtnKind.TONAL,
     val enabled: Boolean = true,
+    /** `.btn` with no `tonal`: the quiet grey pill fill instead of the card colour (Log's Stop). */
+    val filled: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -187,6 +190,7 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
     when (LocalDesign.current) {
         Design.ONEUI -> {
             val page = cs.background
+            val pill = LocalDesignColors.current.pill
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 Spacer(Modifier.fillMaxWidth().height(16.dp).background(Brush.verticalGradient(listOf(page.copy(alpha = 0f), page))))
                 // `.ou-acts .btn{flex:1}`: equal shares, but no button narrower than its label
@@ -198,14 +202,16 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                     actions.forEach { a ->
                         val (bg, fg) = when (a.kind) {
                             ProtoBtnKind.PRIMARY -> cs.primary to cs.onPrimary
-                            ProtoBtnKind.DANGER -> cs.surfaceContainer to cs.error
-                            else -> cs.surfaceContainer to cs.onSurface
+                            // `.btn.text`: no fill, accent label (the wizard's Skip).
+                            ProtoBtnKind.TEXT -> Color.Transparent to cs.primary
+                            ProtoBtnKind.DANGER -> (if (a.filled) pill else cs.surfaceContainer) to cs.error
+                            else -> (if (a.filled) pill else cs.surfaceContainer) to cs.onSurface
                         }
                         val alpha = if (a.enabled) 1f else .38f
                         Row(
                             Modifier.heightIn(min = 52.dp)
                                 // .ou-acts .btn.tonal: 0 1px 3px rgba(0,0,0,.06) -> a soft shadow on every card-coloured button (Stop, Clear too).
-                                .then(if (a.kind != ProtoBtnKind.PRIMARY && a.enabled) Modifier.shadow(1.5.dp, RoundedCornerShape(99.dp), ambientColor = Color.Black.copy(alpha = .35f), spotColor = Color.Black.copy(alpha = .35f)) else Modifier)
+                                .then(if (a.kind != ProtoBtnKind.PRIMARY && a.kind != ProtoBtnKind.TEXT && !a.filled && a.enabled) Modifier.shadow(1.5.dp, RoundedCornerShape(99.dp), ambientColor = Color.Black.copy(alpha = .35f), spotColor = Color.Black.copy(alpha = .35f)) else Modifier)
                                 .clip(RoundedCornerShape(99.dp)).background(bg.copy(alpha = bg.alpha * alpha))
                                 .clickable(enabled = a.enabled, onClick = a.onClick).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

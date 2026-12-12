@@ -2,7 +2,25 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.protoAvatarSize
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.content.pm.PackageInfo
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +171,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
             if (!changed) {
                 Diag.warn(AppConstants.TAG, "rotation: $packageName would not change")
-                Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
             }
             // Starting or stopping the watch is what makes a forced mode live. A mode saved
             // without this would look applied and do nothing until the next service pass.
@@ -178,7 +196,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
             if (!ok) {
                 Diag.warn(AppConstants.TAG, "rotation: could not switch the feature $checked")
-                Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -249,6 +267,105 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             )
         }
+    }
+
+    // One UI (prototype `rotation`): stopped note, the feature switch with the stock note,
+    // search, All / Configured, then one "Per app" group whose value is the app's mode.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_rotation)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    AppSortMenu(
+                        sortOrder = sort.order,
+                        onSortOrderChange = { sort.order = it },
+                        keepInPlace = sort.keepInPlace,
+                        onKeepInPlaceChange = { sort.keepInPlace = it }
+                    )
+                }
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+                if (!running) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "rotation") }
+                        )
+                    }
+                }
+                item("gate") {
+                    ProtoGroup(title = stringResource(R.string.rotation_mode_title), rows = listOf({
+                        ProtoRow(
+                            label = stringResource(R.string.tab_rotation),
+                            plain = stringResource(R.string.rotation_note) + " " + if (!gateOn) {
+                                stringResource(R.string.rotation_gate_off, modes.size)
+                            } else {
+                                stringResource(R.string.rotation_count, modes.size)
+                            }
+                        ) {
+                            ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }, enabled = running)
+                        }
+                    }))
+                }
+                item("search") {
+                    ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
+                        ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
+                    }
+                }
+                item("seg") {
+                    ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
+                        ProtoSeg(
+                            options = listOf(
+                                false to stringResource(R.string.apps_filter_all) + " · " + apps.size,
+                                true to stringResource(R.string.rotation_filter_configured) + " · " + apps.count { it.packageName in modes }
+                            ),
+                            selected = showOnlyConfigured,
+                            onSelect = { showOnlyConfigured = it },
+                            enabled = gateOn
+                        )
+                    }
+                }
+                item("per-app-head") { ProtoBlock(bottom = 0.dp) { ProtoGroupHeader(stringResource(R.string.proto_rotation_per_app)) } }
+                if (shown.isEmpty()) item("empty") {
+                    if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                    else ProtoEmpty(
+                        stringResource(
+                            when {
+                                !running -> R.string.rotation_needs_shizuku
+                                query.isNotBlank() -> R.string.apps_no_match
+                                showOnlyConfigured -> R.string.rotation_empty
+                                else -> R.string.apps_empty
+                            }
+                        )
+                    )
+                } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
+                    val mode = modes[pi.packageName] ?: RotationMode.OFF
+                    val label = appLabel(pm, pi)
+                    val can = running && gateOn
+                    ProtoRow(
+                        label = label,
+                        plain = pi.packageName,
+                        modifier = if (gateOn) Modifier else Modifier.alpha(GateOffAlpha),
+                        lead = {
+                            ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                AppIcon(pi.packageName, size = protoAvatarSize())
+                            }
+                        },
+                        onClick = if (can) ({ picking = pi }) else null
+                    ) {
+                        ProtoValue(stringResource(mode.labelRes))
+                        ProtoChevron()
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

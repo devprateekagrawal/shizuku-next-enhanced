@@ -1,6 +1,20 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoMasterBar
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +58,71 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(RingerLock.isEnabled()) }
+
+    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+
+    // One UI (prototype `soundlock`): the stopped note, the On/Off bar and the hero that says
+    // what the lock does. The switch is greyed while Shizuku is stopped: the lock works through it.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        val canAct = running && RingerLock.isSupported()
+        val set: (Boolean) -> Unit = { checked ->
+            RingerLock.setEnabled(context, checked)
+            enabled = RingerLock.isEnabled()
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_sound_lock)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomPadding)
+            ) {
+                if (!running) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "sound-lock") }
+                        )
+                    }
+                }
+                item("master") {
+                    ProtoMasterBar(
+                        on = enabled,
+                        label = stringResource(if (enabled) R.string.proto_on else R.string.proto_off),
+                        onToggle = set,
+                        enabled = canAct
+                    )
+                }
+                item("hero") {
+                    ProtoBlock {
+                        ProtoHero(
+                            icon = ProtoIcons.sound,
+                            title = stringResource(if (enabled) R.string.proto_sound_on else R.string.proto_sound_off),
+                            plain = stringResource(R.string.proto_sound_plain),
+                            tone = if (enabled) ProtoTone.OK else ProtoTone.OFF,
+                            control = { ExpressiveSwitch(checked = enabled, onCheckedChange = set, enabled = canAct) }
+                        )
+                    }
+                }
+                // Only where it matters: the lock cannot work below Android 15.
+                if (!RingerLock.isSupported()) item("unsupported") {
+                    ProtoBlock { ProtoNote(stringResource(R.string.proto_sound_unsupported)) }
+                }
+            }
+        }
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(

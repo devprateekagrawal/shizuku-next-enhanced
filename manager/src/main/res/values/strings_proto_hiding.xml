@@ -21,4 +21,5 @@
     <string name="proto_grace_note">A grace each, per app. Off brings the settings back the moment the app leaves the screen. A higher value holds them for that long — unless the app closes first.</string>
     <string name="proto_grace_note_max">If two apps are holding at once, the longest timer wins.</string>
     <string name="proto_grace_group">Apps on a hiding list</string>
+    <string name="proto_grace_custom_message">Minutes to keep the settings hidden after %1$s leaves, up to %2$d.</string>
 </resources>

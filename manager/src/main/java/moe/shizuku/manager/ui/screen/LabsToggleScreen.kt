@@ -1,6 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
 import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.ui.component.AppToast
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.ui.component.ProtoAvatar
 import moe.shizuku.manager.ui.component.ProtoBlock
@@ -110,6 +111,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -432,7 +434,7 @@ fun LabsToggleScreen(
             }
             if (!applied) {
                 Diag.warn(AppConstants.TAG, "${feature.name}: $packageName would not change")
-                Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
             }
             if (feature.signal != null) {
                 withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
@@ -593,7 +595,7 @@ fun LabsToggleScreen(
             }
             blocked = now
             if (refused) {
-                Toast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
             }
             version++
         }
@@ -1009,7 +1011,7 @@ fun LabsToggleScreen(
                                                 if (changed) {
                                                     changedAppModes = changedAppModes + (slot to selected)
                                                 } else {
-                                                    Toast.makeText(
+                                                    AppToast.makeText(
                                                         context, R.string.firewall_smart_change_failed,
                                                         Toast.LENGTH_SHORT
                                                     ).show()
@@ -1080,7 +1082,7 @@ fun LabsToggleScreen(
                                                         )
                                                     }
                                                     if (!changed) {
-                                                        Toast.makeText(
+                                                        AppToast.makeText(
                                                             context,
                                                             R.string.firewall_mobile_only_failed,
                                                             Toast.LENGTH_SHORT
@@ -1265,7 +1267,7 @@ fun LabsToggleScreen(
                                             if (changed) {
                                                 changedAppModes = changedAppModes + (slot to choice)
                                             } else {
-                                                Toast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
+                                                AppToast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
@@ -1301,7 +1303,7 @@ fun LabsToggleScreen(
                                     PackageTools.setFirewallMobileOnly(context, slot, !isMobileOnly)
                                 }
                                 if (!changed) {
-                                    Toast.makeText(context, R.string.firewall_mobile_only_failed, Toast.LENGTH_SHORT).show()
+                                    AppToast.makeText(context, R.string.firewall_mobile_only_failed, Toast.LENGTH_SHORT).show()
                                 }
                                 mobileOnly = withContext(Dispatchers.IO) { PackageTools.readFirewallMobileOnly(context) }
                                 blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
@@ -1398,7 +1400,8 @@ fun LabsToggleScreen(
                                 }
                                 feature == AppToggleFeature.FIREWALL -> {
                                     title = stringResource(if (gateOn) R.string.proto_fw_on else R.string.proto_fw_off)
-                                    plain = stringResource(if (gateOn) R.string.proto_fw_on_plain else R.string.proto_fw_off_plain, count)
+                                    plain = if (gateOn) pluralStringResource(R.plurals.proto_fw_on_plain, count, count)
+                                        else stringResource(R.string.proto_fw_off_plain, count)
                                 }
                                 else -> {
                                     title = stringResource(if (gateOn) R.string.proto_auto_on else R.string.proto_auto_off)
@@ -1818,7 +1821,7 @@ private fun FirewallModePicker(mode: FirewallMode, enabled: Boolean) {
                                 onClick = {
                                     expanded = false
                                     if (!SmartForegroundFirewallService.selectMode(context, choice)) {
-                                        Toast.makeText(
+                                        AppToast.makeText(
                                             context, R.string.firewall_smart_change_failed,
                                             Toast.LENGTH_SHORT
                                         ).show()
@@ -1912,7 +1915,7 @@ private fun FirewallModeGroup(mode: FirewallMode, enabled: Boolean) {
                     onSelect = { choice ->
                         if (choice != mode && (enabled || choice == FirewallMode.DEFAULT)) {
                             if (!SmartForegroundFirewallService.selectMode(context, choice)) {
-                                Toast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
+                                AppToast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -1941,7 +1944,22 @@ private fun FirewallModeGroup(mode: FirewallMode, enabled: Boolean) {
                         else -> R.string.firewall_smart_unavailable
                     }
                 ),
-                lead = { ProtoRowIcon(ProtoIcons.bolt, "bolt") }
+                lead = { ProtoRowIcon(ProtoIcons.bolt, "bolt") },
+                // `btn(smartRunning ? 'Stop' : 'Start', …, 'tonal sm')`. Stop is the notification's
+                // own stop (back to Default); Start asks for the chosen mode again.
+                trailing = {
+                    ProtoButton(
+                        stringResource(if (watching) R.string.action_stop else R.string.action_start),
+                        {
+                            val target = if (watching) FirewallMode.DEFAULT else mode
+                            if (!SmartForegroundFirewallService.selectMode(context, target)) {
+                                AppToast.makeText(context, R.string.firewall_smart_change_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        small = true,
+                        enabled = watching || (enabled && status != SmartForegroundFirewallService.Status.STARTING)
+                    )
+                }
             )
         }
     }

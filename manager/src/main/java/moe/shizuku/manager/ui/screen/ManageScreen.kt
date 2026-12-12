@@ -1,6 +1,34 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSelBar
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
@@ -208,6 +236,9 @@ fun ManageScreen(
     // The open app is remembered across rotation, like the tab itself: coming back should
     // not drop you out of the app you were reading.
     var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Debug builds: a capture script can open one app's page straight from adb.
+    val debugRequest = moe.shizuku.manager.ui.DebugNav.request
+    LaunchedEffect(debugRequest?.nonce) { debugRequest?.pkg?.let { openPackage = it } }
     // Bumped whenever something changed, to re-read the list (a removed app belongs under
     // a different filter afterwards).
     var version by remember { mutableIntStateOf(0) }
@@ -219,6 +250,17 @@ fun ManageScreen(
     var bulkPicker by remember { mutableStateOf(false) }
     var bulkState by remember { mutableStateOf<BulkState?>(null) }
     val scope = rememberCoroutineScope()
+    var filterSheet by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+    // One UI rows: "N app ops · M changed", read per app while Shizuku runs.
+    val opCounts = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+    val opGate = remember { Semaphore(2) }
+    LaunchedEffect(version, running) { opCounts.clear() }
 
     // Which version the list has been read for, so that opening this screen twice cannot read
     // it twice: the second read would put the cost back on a screen that already has an
@@ -364,6 +406,166 @@ fun ManageScreen(
         }
     }
 
+    // One UI (prototype `appops`): large title, the stopped note, a note, the page's search and
+    // one grouped list; filter and sort live in the header's sheet, touch and hold selects.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    if (selecting) stringResource(R.string.manage_selected_count, selected.size)
+                    else stringResource(R.string.tab_manage)
+                )
+            },
+            windowInsets = watchTopAppBarInsets(),
+            navigationIcon = {
+                if (selecting) {
+                    IconButton(onClick = { selecting = false; selected = emptySet() }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.manage_selection_close))
+                    }
+                } else if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            },
+            actions = {
+                ProtoToolButton(
+                    icon = ProtoIcons.filter,
+                    label = stringResource(R.string.proto_filter_sort),
+                    onClick = { filterSheet = true },
+                    active = filter != ManageFilter.ALL
+                )
+            }
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            val listState = rememberLazyListState()
+            LaunchedEffect(running) { if (!running) listState.scrollToItem(0) }
+            RefreshBox(isRefreshing = refreshing, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "app-ops") }
+                            )
+                        }
+                    }
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_appops_note)) } }
+                    if (selecting) item("selbar") {
+                        ProtoBlock {
+                            ProtoSelBar(stringResource(R.string.manage_selected_count, selected.size)) {
+                                ProtoButton(
+                                    stringResource(R.string.manage_bulk_action), { bulkPicker = true },
+                                    small = true, enabled = selected.isNotEmpty() && running
+                                )
+                                ProtoButton(
+                                    stringResource(R.string.proto_cancel), { selecting = false; selected = emptySet() },
+                                    kind = ProtoBtnKind.TEXT, small = true
+                                )
+                            }
+                        }
+                    }
+                    item("search") {
+                        ProtoBlock {
+                            ProtoSearch(query, { query = it }, stringResource(R.string.manage_search_hint))
+                        }
+                    }
+                    if (shown.isEmpty()) item("empty") {
+                        if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        else ProtoEmpty(
+                            stringResource(
+                                when {
+                                    query.isNotBlank() -> R.string.apps_no_match
+                                    filter != ManageFilter.ALL -> R.string.manage_filter_empty
+                                    else -> R.string.manage_empty
+                                }
+                            )
+                        )
+                    } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
+                        val removed = pi.packageName in removedPackages
+                        val isPinned = pi.packageName in pinned
+                        val label = appLabel(pm, pi)
+                        // Read per row as it comes on screen, two at a time, and kept for the list.
+                        val counts = opCounts[pi.packageName]
+                        if (running && counts == null && !removed) LaunchedEffect(pi.packageName, version) {
+                            val c = opGate.withPermit {
+                                withContext(Dispatchers.IO) { PackageTools.opCounts(context, pi.packageName) }
+                            }
+                            if (c != null) opCounts[pi.packageName] = c
+                        }
+                        fun pick() {
+                            selected = if (pi.packageName in selected) selected - pi.packageName else selected + pi.packageName
+                        }
+                        ProtoRow(
+                            label = label,
+                            plain = counts?.let { stringResource(R.string.proto_appops_counts, it.first, it.second) }
+                                ?: pi.packageName,
+                            lead = {
+                                ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                    if (!removed) AppIcon(pi.packageName, size = protoAvatarSize())
+                                }
+                            },
+                            selected = selecting && pi.packageName in selected,
+                            onClick = { if (selecting) pick() else openPackage = pi.packageName },
+                            onLongClick = {
+                                if (!isPinned) {
+                                    selecting = true
+                                    pick()
+                                }
+                            }
+                        ) {
+                            ProtoIconButton(
+                                ProtoIcons.pin,
+                                stringResource(if (isPinned) R.string.manage_unpin_app else R.string.manage_pin_app),
+                                {
+                                    val nowPinned = PinnedApps.toggle(pi.packageName)
+                                    pinned = if (nowPinned) pinned + pi.packageName else pinned - pi.packageName
+                                    if (nowPinned) selected = selected - pi.packageName
+                                },
+                                dim = !isPinned
+                            )
+                            if (selecting) Checkbox(checked = pi.packageName in selected, onCheckedChange = null)
+                            else ProtoChevron()
+                        }
+                    }
+                }
+            }
+            ScrollToTopButton(listState = listState, bottomPadding = bottomPadding, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+
+        // The header's filter button (prototype MENUS.list): which apps, the order, and pins on top.
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_filter_sort),
+                plain = stringResource(R.string.proto_list_filter_plain),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.proto_show)) {
+                    ProtoChips {
+                        ManageFilter.entries.forEach { option ->
+                            ProtoChip(stringResource(option.labelRes()), filter == option, { filter = option })
+                        }
+                    }
+                }
+                ProtoMenuSection(stringResource(R.string.proto_sort)) {
+                    ProtoChips {
+                        listOf(
+                            SortOrder.ALPHABETICAL to R.string.app_management_sort_alphabetical,
+                            SortOrder.RECENTLY_INSTALLED to R.string.app_management_sort_last_added,
+                            SortOrder.RECENTLY_UPDATED to R.string.app_management_sort_updated
+                        ).forEach { (o, res) ->
+                            ProtoChip(stringResource(res), sort.order == o, { sort.order = o })
+                        }
+                    }
+                }
+            }
+        }
+    } else
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             ownSearch = true,

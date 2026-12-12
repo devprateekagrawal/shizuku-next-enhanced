@@ -1,6 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.ProtoSeg
 import moe.shizuku.manager.ui.component.ProtoRow
@@ -423,7 +424,7 @@ fun SettingsScreen(
         ShizukuSettings.setAdbWithoutDeveloperOptions(context, if (applied) enable else !enable)
         adbWithoutDeveloperOptions = ShizukuSettings.getAdbWithoutDeveloperOptions()
         if (!applied) {
-            Toast.makeText(
+            AppToast.makeText(
                 context,
                 context.getString(R.string.settings_adb_without_developer_options_failed),
                 Toast.LENGTH_LONG
@@ -444,7 +445,7 @@ fun SettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val count = withContext(Dispatchers.IO) { SettingsBackup.export(context, uri) }
-            Toast.makeText(
+            AppToast.makeText(
                 context,
                 if (count != null) {
                     context.getString(R.string.settings_backup_exported, count)
@@ -463,7 +464,7 @@ fun SettingsScreen(
         scope.launch {
             val backup = withContext(Dispatchers.IO) { SettingsBackup.read(context, uri) }
             if (backup == null) {
-                Toast.makeText(
+                AppToast.makeText(
                     context,
                     R.string.settings_backup_unreadable,
                     Toast.LENGTH_LONG
@@ -598,7 +599,8 @@ fun SettingsScreen(
                     modifier = Modifier.oneUiBleed(),
                     title = stringResource(SettingsSection.APPEARANCE.titleRes),
                     rows = buildList<@Composable () -> Unit> {
-                        add {
+                        // Hidden for now, not removed: see Design.PICKER_VISIBLE.
+                        if (Design.PICKER_VISIBLE) add {
                             Column(Modifier.fillMaxWidth().padding(rowPad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(stringResource(R.string.settings_design), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
                                 ProtoSeg(
@@ -672,8 +674,8 @@ fun SettingsScreen(
                 )
             } else {
             // The design comes first: it changes the most, and the rows under it depend on it.
-            item { SettingsSectionHeader(titleRes = R.string.settings_design) }
-            item {
+            if (Design.PICKER_VISIBLE) item { SettingsSectionHeader(titleRes = R.string.settings_design) }
+            if (Design.PICKER_VISIBLE) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(R.string.settings_design_summary),
@@ -1352,7 +1354,7 @@ fun SettingsScreen(
                                                 R.string.settings_persist_adb_port_unavailable
                                         }
                                         message?.let {
-                                            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                                            AppToast.makeText(context, it, Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }
@@ -1651,11 +1653,25 @@ fun SettingsScreen(
                             }
                         )
                     }
+                    if (flat && contributors.isNotEmpty()) {
+                        item {
+                            SegmentedListItem(
+                                centerSlots = true,
+                                leadingContent = { SettingsIcon(ProtoIcons.people) },
+                                headlineContent = { Text(stringResource(R.string.settings_contributors)) },
+                                trailingContent = {
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                },
+                                onClick = { onOpenDetail(Detail.CONTRIBUTORS) }
+                            )
+                        }
+                    }
                 }
             }
             // Nothing to credit is better than an empty card: a build with no snapshot at all - an
-            // asset that failed to make it in - simply has no credits section.
-            if (contributors.isNotEmpty()) {
+            // asset that failed to make it in - simply has no credits section. One UI opens the
+            // wall on a page of its own from a row in the About group instead (ContributorsScreen).
+            if (contributors.isNotEmpty() && !flat) {
                 // The heading and the card are separate items so the list's own spacing sits
                 // between them; inside one item the badge came to rest on the card's edge.
                 //
@@ -1763,7 +1779,7 @@ fun SettingsScreen(
                         // Said rather than assumed: the port is not always closed, and a switch
                         // that goes off while the port stays open has to say so.
                         outcome?.takeIf { it != AdbStarter.CloseOutcome.CLOSED }?.let { result ->
-                            Toast.makeText(
+                            AppToast.makeText(
                                 context,
                                 closePortMessage(context, result),
                                 Toast.LENGTH_LONG
@@ -1838,7 +1854,7 @@ fun SettingsScreen(
                             SettingsBackup.apply(context, backup)
                         }
                         if (count == null) {
-                            Toast.makeText(
+                            AppToast.makeText(
                                 context,
                                 R.string.settings_backup_restore_failed,
                                 Toast.LENGTH_LONG
@@ -1846,7 +1862,7 @@ fun SettingsScreen(
                             return@launch
                         }
 
-                        Toast.makeText(
+                        AppToast.makeText(
                             context,
                             context.getString(R.string.settings_backup_restored, count),
                             Toast.LENGTH_LONG
@@ -2163,7 +2179,7 @@ private fun needsRestart(setting: String, newValue: Any? = null): Boolean {
  * Every answer names something the person can act on rather than the mechanism: the mode that is
  * in the way, or the toggle the platform wants on first.
  */
-private fun closePortMessage(context: Context, outcome: AdbStarter.CloseOutcome): String =
+internal fun closePortMessage(context: Context, outcome: AdbStarter.CloseOutcome): String =
     when (outcome) {
         AdbStarter.CloseOutcome.WIRELESS_IN_USE ->
             context.getString(R.string.settings_tcp_mode_close_wireless)
@@ -2299,7 +2315,7 @@ private fun SettingsIcon(icon: ImageVector) {
  * an error: a credits screen is not worth interrupting anyone over.
  */
 @Composable
-private fun rememberContributors(): List<Contributor> {
+internal fun rememberContributors(): List<Contributor> {
     val context = LocalContext.current
     var contributors by remember(context) {
         mutableStateOf(ContributorCredits.initial(context))

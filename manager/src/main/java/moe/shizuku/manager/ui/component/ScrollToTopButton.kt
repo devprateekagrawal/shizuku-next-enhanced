@@ -8,6 +8,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -31,6 +36,8 @@ import androidx.compose.ui.platform.LocalDensity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
 
 /**
  * Watches the display setting, so turning the button off removes one that is already on screen.
@@ -106,6 +113,10 @@ fun ScrollToTopButton(
         exit = fadeOut() + scaleOut(),
         modifier = modifier
     ) {
+        if (LocalDesign.current == Design.ONEUI) {
+            OneUiToTop({ scope.launch { listState.animateScrollToItem(0) } }, Modifier.padding(end = 18.dp, bottom = bottomPadding + 16.dp + extraBottom))
+            return@AnimatedVisibility
+        }
         SmallFloatingActionButton(
             onClick = { scope.launch { listState.animateScrollToItem(0) } },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -143,6 +154,10 @@ fun ScrollToTopButton(
         exit = fadeOut() + scaleOut(),
         modifier = modifier
     ) {
+        if (LocalDesign.current == Design.ONEUI) {
+            OneUiToTop({ scope.launch { scrollState.animateScrollTo(0) } }, Modifier.padding(end = 18.dp, bottom = bottomPadding + 16.dp + extraBottom))
+            return@AnimatedVisibility
+        }
         SmallFloatingActionButton(
             onClick = { scope.launch { scrollState.animateScrollTo(0) } },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -154,5 +169,23 @@ fun ScrollToTopButton(
                 contentDescription = stringResource(R.string.scroll_to_top)
             )
         }
+    }
+}
+
+/** One UI `.totop`: a 44 dp card-coloured circle with the accent arrow and a soft shadow. */
+@Composable
+private fun OneUiToTop(onClick: () -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shape = androidx.compose.foundation.shape.CircleShape
+    androidx.compose.foundation.layout.Box(
+        modifier
+            .size(44.dp)
+            .shadow(9.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .18f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = .18f))
+            .clip(shape)
+            .background(cs.surfaceContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Icon(ProtoIcons.up, contentDescription = stringResource(R.string.scroll_to_top), Modifier.size(22.dp), tint = cs.primary)
     }
 }

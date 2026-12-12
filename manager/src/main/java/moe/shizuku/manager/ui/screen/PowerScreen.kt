@@ -1,6 +1,19 @@
 package moe.shizuku.manager.ui.screen
 
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.ui.draw.alpha
+import moe.shizuku.manager.ui.component.AppToast
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -179,11 +192,11 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
     fun send(action: PowerAction) {
         if (action.rootOnly) {
             if (!rooted) {
-                Toast.makeText(context, R.string.power_needs_root, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.power_needs_root, Toast.LENGTH_SHORT).show()
                 return
             }
         } else if (!ShizukuStateMachine.isRunning()) {
-            Toast.makeText(context, R.string.power_needs_shizuku, Toast.LENGTH_SHORT).show()
+            AppToast.makeText(context, R.string.power_needs_shizuku, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -209,7 +222,7 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
             // A successful soft reboot takes the app down before this is drawn, so this only
             // ever appears when the command did not run at all.
             if (!sent && action.rootOnly) {
-                Toast.makeText(
+                AppToast.makeText(
                     context,
                     context.getString(R.string.power_failed, context.getString(action.titleRes)),
                     Toast.LENGTH_SHORT
@@ -240,6 +253,72 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             }
         )
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_power)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+                if (!running) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "power") }
+                        )
+                    }
+                }
+                item("note") {
+                    ProtoBlock {
+                        ProtoNote(
+                            stringResource(if (!running && rooted) R.string.power_needs_shizuku_rooted else R.string.proto_power_note),
+                            icon = ProtoIcons.warn
+                        )
+                    }
+                }
+                item("actions") {
+                    ProtoGroup(rows = PowerAction.entries.filter { !it.rootOnly || rooted }.map { action ->
+                        {
+                            val can = if (action.rootOnly) rooted else running
+                            // The prototype's shorter names where it has the same action.
+                            val (title, summary) = when (action) {
+                                PowerAction.RECOVERY -> R.string.proto_power_recovery to R.string.proto_power_recovery_plain
+                                PowerAction.BOOTLOADER -> R.string.proto_power_bootloader to R.string.proto_power_bootloader_plain
+                                PowerAction.POWER_OFF -> R.string.power_off to R.string.proto_power_off_plain
+                                else -> action.titleRes to action.summaryRes
+                            }
+                            ProtoRow(
+                                label = stringResource(title),
+                                plain = stringResource(summary),
+                                lead = {
+                                    ProtoRowIcon(
+                                        when (action) {
+                                            PowerAction.POWER_OFF -> ProtoIcons.power
+                                            PowerAction.SCREEN_OFF -> ProtoIcons.moon
+                                            else -> ProtoIcons.restart
+                                        },
+                                        action.name.lowercase()
+                                    )
+                                },
+                                // Not dimmed while stopped (the prototype keeps the rows as they are);
+                                // a tap then says what is missing instead of asking to confirm.
+                                onClick = {
+                                    if (!can || action.confirmRes == null) send(action) else confirming = action
+                                }
+                            )
+                        }
+                    })
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

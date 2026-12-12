@@ -539,6 +539,25 @@ object Hiding {
     private fun primaryGraceApp(): String? =
         graceDeadlines.maxByOrNull { it.value }?.key
 
+    /** Set only by [debugHold]: a debug capture's hold that the watch's passes leave alone. */
+    @Volatile
+    private var debugPinned = false
+
+    /**
+     * Debug captures only (DebugNav): hold [packageName] with [leftMillis] of grace to run, kept
+     * through the watch's passes; null ends a hold an earlier capture left.
+     */
+    fun debugHold(packageName: String?, leftMillis: Long) {
+        if (packageName == null) {
+            if (debugPinned) { debugPinned = false; endGraceNow() }
+            return
+        }
+        debugPinned = true
+        graceDeadlines[packageName] = SystemClock.elapsedRealtime() + leftMillis
+        sessionStart[packageName] = System.currentTimeMillis()
+        graceActiveInFront = false
+    }
+
     /** Whether a grace is holding the settings off for an app that is not in front right now. */
     fun graceHolding(): Boolean =
         primaryGraceApp() != null && !graceActiveInFront && graceRemainingMillis() > 0L
@@ -569,6 +588,7 @@ object Hiding {
      * for the server back.
      */
     fun endGraceNow() {
+        if (debugPinned) return
         graceDeadlines.clear()
         sessionStart.clear()
         graceActiveInFront = false
@@ -616,7 +636,7 @@ object Hiding {
         // app's own last use: that is the moment the app is really gone and the server can come
         // straight back for it. The boundary is kept past the prune, so a stale report that names the
         // closed app again cannot re-arm it while another app's grace still holds.
-        graceDeadlines.entries.removeAll { (pkg, until) ->
+        if (!debugPinned) graceDeadlines.entries.removeAll { (pkg, until) ->
             until <= now || closedByUserSince(pkg, sessionStartFor(pkg))
         }
         // The held apps, plus the genuine foreground when it is one we hide for even at grace 0.

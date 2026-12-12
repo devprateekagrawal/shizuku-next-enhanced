@@ -43,6 +43,29 @@ import moe.shizuku.manager.module.AdbModuleManager
 import moe.shizuku.manager.module.ModuleCommandRequest
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 
 /**
  * A module's action, on its own screen.
@@ -108,10 +131,89 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
     // open: the newest line is the one being watched for. It scrolls whenever the content has
     // actually grown - maxValue is written once the new text has been measured - rather than a
     // frame ahead of it, which is a guess that is wrong exactly when a script is chatty.
+    val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current
     LaunchedEffect(consoleScroll) {
-        snapshotFlow { consoleScroll.maxValue }.collect { consoleScroll.scrollTo(it) }
+        // One UI scrolls the whole page (note, output, large title), so it follows the output only
+        // while the script is still printing; a finished run stays where the person left it.
+        snapshotFlow { consoleScroll.maxValue }.collect { if (!oneUi || running) consoleScroll.scrollTo(it) }
     }
 
+    if (oneUi) {
+        // Proto `modaction`: large title, the note, `.termline` output ("$ sh action.sh", what the
+        // script printed, "exit code N"), and Run action + Stop at the bottom in `.ou-acts`.
+        val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+        val cs = MaterialTheme.colorScheme
+        val context = LocalContext.current
+        var shizukuOn by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+        DisposableEffect(Unit) {
+            val listener: (ShizukuStateMachine.State) -> Unit = { shizukuOn = it == ShizukuStateMachine.State.RUNNING }
+            ShizukuStateMachine.addListener(listener)
+            onDispose { ShizukuStateMachine.removeListener(listener) }
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text(module.name) },
+                    windowInsets = watchTopAppBarInsets(),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(ProtoIcons.back, contentDescription = null)
+                        }
+                    }
+                )
+                if (running) {
+                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(consoleScroll)
+                ) {
+                    if (!shizukuOn) {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "module action") }
+                            )
+                        }
+                    }
+                    ProtoBlock { ProtoNote(stringResource(R.string.proto_modaction_note)) }
+                    ProtoBlock {
+                        val script = module.actionScript?.name ?: "action.sh"
+                        val exit = exitCode?.let { "\n" + stringResource(R.string.proto_modaction_exit, it) } ?: ""
+                        Text(
+                            text = "$ sh $script\n" + output.trimEnd('\n') + exit,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = cs.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.surfaceContainer)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(protoFloatActionsInset(2) + bottom))
+                }
+            }
+            ScrollToTopButton(
+                scrollState = consoleScroll,
+                bottomPadding = protoFloatActionsInset(2) + bottom,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+            ProtoFloatActions(
+                actions = listOf(
+                    ProtoAction(stringResource(R.string.modules_action_run), ProtoIcons.play, kind = ProtoBtnKind.PRIMARY, enabled = !running && shizukuOn) { run() },
+                    ProtoAction(stringResource(R.string.modules_action_stop), ProtoIcons.stop, kind = ProtoBtnKind.DANGER, enabled = running) { AdbModuleManager.stopAction(module) },
+                ),
+                bottomPadding = bottom
+            )
+        }
+    } else
     Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(

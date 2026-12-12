@@ -1,6 +1,18 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoGroupSegment
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.WRITE_SECURE_SETTINGS
 import android.widget.Toast
@@ -143,7 +155,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
         // appear.
         if (!granted && asked != null && context.isPermissionPermanentlyDenied(asked)) {
             stuckPermissions = stuckPermissions + asked
-            Toast.makeText(
+            AppToast.makeText(
                 context,
                 context.getString(R.string.permissions_open_settings_hint),
                 Toast.LENGTH_LONG
@@ -186,13 +198,16 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 .weight(1f)
         ) {
             val listState = rememberLazyListState()
+            val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                contentPadding = if (oneUi) PaddingValues(bottom = 16.dp) else PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (oneUi) 0.dp else 13.dp)
             ) {
+            if (oneUi) item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_perms_note)) } }
             item {
                 PermissionRow(
+                    first = true,
                     icon = Icons.Rounded.Notifications,
                     headline = stringResource(R.string.permissions_notifications),
                     reason = stringResource(R.string.permissions_notifications_summary),
@@ -258,7 +273,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                     actionLabel = stringResource(R.string.intents_copy),
                     onAction = {
                         if (ClipboardUtils.put(context, writeSecureSettingsCommand)) {
-                            Toast.makeText(
+                            AppToast.makeText(
                                 context,
                                 context.getString(R.string.toast_copied_to_clipboard),
                                 Toast.LENGTH_SHORT
@@ -307,7 +322,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                                 val command = "adb shell pm grant ${context.packageName} " +
                                     "android.permission.DUMP"
                                 if (ClipboardUtils.put(context, command)) {
-                                    Toast.makeText(
+                                    AppToast.makeText(
                                         context,
                                         context.getString(R.string.toast_copied_to_clipboard),
                                         Toast.LENGTH_SHORT
@@ -351,6 +366,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
             // is what makes saying yes a decision rather than a trap.
             item {
                 PermissionRow(
+                    last = true,
                     icon = Icons.Rounded.Memory,
                     headline = stringResource(R.string.permissions_phantom),
                     reason = stringResource(R.string.permissions_phantom_summary),
@@ -363,7 +379,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                             }
                             refresh()
                             if (!changed) {
-                                Toast.makeText(
+                                AppToast.makeText(
                                     context,
                                     context.getString(R.string.permissions_phantom_failed),
                                     Toast.LENGTH_LONG
@@ -379,7 +395,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                             }
                             refresh()
                             if (!changed) {
-                                Toast.makeText(
+                                AppToast.makeText(
                                     context,
                                     context.getString(R.string.permissions_phantom_failed),
                                     Toast.LENGTH_LONG
@@ -420,8 +436,27 @@ internal fun PermissionRow(
     // permission the platform holds. Null everywhere else: a permission that has been given is
     // given, and a button offering to take it back would be an offer that cannot be kept.
     revertLabel: String? = null,
-    onRevert: (() -> Unit)? = null
+    onRevert: (() -> Unit)? = null,
+    // One UI draws the page as one group (prototype `permissions`): corners on the first and
+    // last row only.
+    first: Boolean = false,
+    last: Boolean = false
 ) {
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        ProtoGroupSegment(first = first, last = last, leadInset = false) {
+            ProtoRow(label = headline, plain = reason) {
+                if (granted) {
+                    ProtoValue(stringResource(R.string.permissions_allowed))
+                    if (revertLabel != null && onRevert != null) {
+                        ProtoButton(revertLabel, onRevert, kind = ProtoBtnKind.TEXT, small = true)
+                    }
+                } else {
+                    ProtoButton(actionLabel, onAction, small = true)
+                }
+            }
+        }
+        return
+    }
     SegmentedCard {
         Row(
             modifier = Modifier

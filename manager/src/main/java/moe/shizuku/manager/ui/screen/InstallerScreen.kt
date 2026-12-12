@@ -1,6 +1,27 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -248,6 +269,176 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
             }
         )
 
+        if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+            val shizukuUp = remember { ShizukuStateMachine.isRunning() }
+            // The prototype's order and wording first; the stock options it has no row for follow
+            // with their own labels. 0 means the prototype shows no second line.
+            val toggles = listOf(
+                Triple(R.string.proto_install_replace, R.string.proto_install_replace_desc, options.replace) to { v: Boolean -> options = options.copy(replace = v) },
+                Triple(R.string.proto_install_grant, R.string.proto_install_grant_desc, options.grantAll) to { v: Boolean -> options = options.copy(grantAll = v) },
+                Triple(R.string.proto_install_test, 0, options.allowTest) to { v: Boolean -> options = options.copy(allowTest = v) },
+                Triple(R.string.proto_install_skip, R.string.proto_install_skip_desc, options.skipVerification) to { v: Boolean -> options = options.copy(skipVerification = v) },
+                Triple(R.string.proto_install_downgrade, 0, options.downgrade) to { v: Boolean -> options = options.copy(downgrade = v) },
+                Triple(R.string.install_keep_running, R.string.install_keep_running_desc, options.keepRunning) to { v: Boolean -> options = options.copy(keepRunning = v) },
+                Triple(R.string.install_bypass_sdk, R.string.install_bypass_sdk_desc, options.bypassLowTargetSdk) to { v: Boolean -> options = options.copy(bypassLowTargetSdk = v) },
+                Triple(R.string.install_instant, R.string.install_instant_desc, options.instant) to { v: Boolean -> options = options.copy(instant = v) },
+                Triple(R.string.install_rollback, R.string.install_rollback_desc, options.rollback) to { v: Boolean -> options = options.copy(rollback = v) },
+                Triple(R.string.install_ignore_dexopt, R.string.install_ignore_dexopt_desc, options.ignoreDexoptProfile) to { v: Boolean -> options = options.copy(ignoreDexoptProfile = v) },
+            )
+            Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + protoFloatActionsInset(1) + 16.dp)
+            ) {
+                if (!shizukuUp) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "installer") }
+                        )
+                    }
+                }
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_install_note)) } }
+                item("file") {
+                    ProtoGroup(rows = listOf {
+                        ProtoRow(
+                            label = target?.substringAfterLast('/') ?: stringResource(R.string.proto_install_pick),
+                            plain = target ?: stringResource(R.string.proto_install_no_file),
+                            lead = { ProtoRowIcon(ProtoIcons.download, "install") },
+                            onClick = if (running) null else ({ picker.launch(arrayOf("*/*")) })
+                        ) { ProtoValue(stringResource(R.string.install_choose)) }
+                    })
+                }
+                if (target != null) item("details") {
+                    ProtoBlock { PackageDetailsCard(details, installed, reading, unreadable) }
+                }
+                item("options") {
+                    ProtoGroup(
+                        title = stringResource(R.string.proto_install_options),
+                        rows = toggles.map { (t, set) ->
+                            @Composable {
+                                ProtoRow(
+                                    label = stringResource(t.first),
+                                    plain = if (t.second != 0) stringResource(t.second) else null,
+                                    onClick = { set(!t.third) }
+                                ) { ExpressiveSwitch(checked = t.third, onCheckedChange = { set(it) }, enabled = shizukuUp) }
+                            }
+                        } + listOf<@Composable () -> Unit>(
+                            {
+                                Choice(
+                                    R.string.install_user,
+                                    stringResource(Users.first { it.first == options.user }.second),
+                                    Users.map { (value, label) -> stringResource(label) to value },
+                                    proto = true
+                                ) { options = options.copy(user = it) }
+                            },
+                            {
+                                Choice(
+                                    R.string.install_location,
+                                    stringResource(Locations.first { it.first == options.location }.second),
+                                    Locations.map { (value, label) -> stringResource(label) to value.toString() },
+                                    proto = true
+                                ) { options = options.copy(location = it.toIntOrNull() ?: 0) }
+                            },
+                            {
+                                Choice(
+                                    R.string.install_dexopt,
+                                    options.dexoptFilter ?: stringResource(R.string.install_dexopt_default),
+                                    DexoptFilters.map { (label, value) -> stringResource(label) to value },
+                                    proto = true
+                                ) { options = options.copy(dexoptFilter = it.ifBlank { null }) }
+                            },
+                        )
+                    )
+                }
+                item("source") {
+                    ProtoBlock {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = options.installerPackage.orEmpty(),
+                                onValueChange = { entered -> options = options.copy(installerPackage = entered.ifBlank { null }) },
+                                label = { Text(stringResource(R.string.install_spoof_source)) },
+                                supportingText = { Text(stringResource(R.string.install_spoof_source_desc)) },
+                                trailingIcon = {
+                                    IconButton(onClick = { sourceMenu = true }) {
+                                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.install_source_presets))
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                                InstallSources.forEach { (label, packageName) ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(label)) },
+                                        onClick = { options = options.copy(installerPackage = packageName); sourceMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = options.referrer.orEmpty(),
+                            onValueChange = { entered -> options = options.copy(referrer = entered.ifBlank { null }) },
+                            label = { Text(stringResource(R.string.install_referrer)) },
+                            supportingText = { Text(stringResource(R.string.install_referrer_desc)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        )
+                    }
+                }
+                if (running) item("installing") {
+                    ProtoBlock { ProtoNote(stringResource(R.string.install_running)) }
+                }
+                if (result != null || output.isNotEmpty()) item("result") {
+                    val outcome = result
+                    val rows = if (outcome != null) appliedRows(lastOptions, outcome.flags) else emptyList()
+                    val rest = detail(output)
+                    ProtoGroup(
+                        title = outcome?.let {
+                            when (it) {
+                                is AppInstall.Outcome.Done -> stringResource(R.string.install_done)
+                                is AppInstall.Outcome.Failed -> stringResource(R.string.install_failed, it.message)
+                            }
+                        },
+                        foot = rest.ifEmpty { null },
+                        rows = (if (openIntent != null) listOf<@Composable () -> Unit>({
+                            ProtoRow(
+                                label = stringResource(R.string.install_open),
+                                lead = { ProtoRowIcon(ProtoIcons.open, "open") },
+                                onClick = {
+                                    runCatching { context.startActivity(openIntent) }
+                                        .onFailure { AppToast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT).show() }
+                                }
+                            ) { }
+                        }) else emptyList()) + rows.map { row ->
+                            @Composable {
+                                ProtoRow(label = row.label, plain = row.note) {
+                                    ProtoValue(stringResource(if (row.applied) R.string.proto_install_applied else R.string.proto_install_not_applied))
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+            ProtoFloatActions(
+                actions = listOf(
+                    ProtoAction(
+                        stringResource(R.string.install_action),
+                        ProtoIcons.download,
+                        ProtoBtnKind.PRIMARY,
+                        enabled = target != null && !running
+                    ) { target?.let { file -> scope.launch { perform(file) } } }
+                ),
+                bottomPadding = bottomPadding
+            )
+            }
+            return@Column
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -491,7 +682,7 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                                         onClick = {
                                             runCatching { context.startActivity(openIntent) }
                                                 .onFailure {
-                                                    Toast.makeText(
+                                                    AppToast.makeText(
                                                         context,
                                                         R.string.install_open_failed,
                                                         Toast.LENGTH_SHORT
@@ -768,11 +959,19 @@ private fun Choice(
     label: Int,
     current: String,
     choices: List<Pair<String, String>>,
+    proto: Boolean = false,
     onPick: (String) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
 
-    SegmentedListItem(
+    if (proto) Box {
+        ProtoRow(label = stringResource(label), onClick = { open = true }) { ProtoValue(current); Icon(ProtoIcons.chev, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { (text, value) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPick(value) })
+            }
+        }
+    } else SegmentedListItem(
         headlineContent = { Text(stringResource(label)) },
         supportingContent = { Text(current) },
         trailingContent = { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null) },
@@ -780,7 +979,7 @@ private fun Choice(
         centerSlots = true
     )
 
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    if (!proto) DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         choices.forEach { (text, value) ->
             DropdownMenuItem(
                 text = { Text(text) },

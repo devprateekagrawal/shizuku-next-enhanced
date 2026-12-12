@@ -1,6 +1,25 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.ui.draw.alpha
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoValue
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -163,12 +182,12 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     fun run(@StringRes what: Int, command: String) {
         if (!ShizukuStateMachine.isRunning()) {
-            Toast.makeText(context, R.string.display_needs_shizuku, Toast.LENGTH_SHORT).show()
+            AppToast.makeText(context, R.string.display_needs_shizuku, Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
             val ok = send(command)
-            Toast.makeText(
+            AppToast.makeText(
                 context,
                 context.getString(if (ok) R.string.display_applied else R.string.display_failed, context.getString(what)),
                 Toast.LENGTH_SHORT
@@ -178,7 +197,7 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     fun invalid() {
-        Toast.makeText(context, R.string.display_invalid, Toast.LENGTH_SHORT).show()
+        AppToast.makeText(context, R.string.display_invalid, Toast.LENGTH_SHORT).show()
     }
 
     fun applySize() {
@@ -195,6 +214,117 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val number = value.trim().toIntOrNull() ?: return invalid()
         if (number !in range) return invalid()
         run(what, command(number))
+    }
+
+    // One UI (prototype `display`): stopped note, a note, one group of four values (each opens
+    // its stock control in a dialog) and Reset all floating at the bottom.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var editing by remember { mutableStateOf<Int?>(null) }
+        val defaultLabel = stringResource(R.string.proto_display_default)
+        fun hz(v: String?) = v?.toFloatOrNull()?.roundToInt()?.let { context.getString(R.string.display_hz, it) } ?: defaultLabel
+        val rows = listOf(
+            R.string.display_resolution to (size?.current ?: defaultLabel),
+            R.string.display_density to (density?.current?.let { "$it dpi" } ?: defaultLabel),
+            R.string.display_min_refresh to hz(minHz),
+            R.string.display_max_refresh to hz(maxHz),
+        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_display)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(1))
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "display") }
+                            )
+                        }
+                    }
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_display_note)) } }
+                    item("values") {
+                        ProtoGroup(rows = rows.mapIndexed { i, (res, value) ->
+                            {
+                                ProtoRow(
+                                    label = stringResource(res),
+                                    modifier = if (running) Modifier else Modifier.alpha(.45f),
+                                    onClick = if (running) ({ editing = i }) else null
+                                ) {
+                                    ProtoValue(value)
+                                    ProtoChevron()
+                                }
+                            }
+                        })
+                    }
+                }
+                ProtoFloatActions(
+                    actions = listOf(
+                        ProtoAction(stringResource(R.string.proto_display_reset_all), ProtoIcons.restart, ProtoBtnKind.DANGER, enabled = running) {
+                            run(
+                                R.string.tab_display,
+                                "wm size reset; wm density reset; settings delete system min_refresh_rate; settings delete system peak_refresh_rate"
+                            )
+                        }
+                    ),
+                    bottomPadding = bottomPadding
+                )
+            }
+        }
+        editing?.let { which ->
+            AppAlertDialog(
+                onDismissRequest = { editing = null },
+                title = { Text(stringResource(rows[which].first)) },
+                text = {
+                    when (which) {
+                        0 -> DisplayControl(
+                            title = null, summary = stringResource(R.string.display_resolution_summary),
+                            current = size?.current, field = sizeField, onFieldChange = { sizeField = it },
+                            keyboardType = KeyboardType.Text, applyEnabled = running,
+                            onApply = { applySize(); editing = null },
+                            onReset = { run(R.string.display_resolution, "wm size reset"); editing = null }
+                        )
+                        1 -> DisplayControl(
+                            title = null, summary = stringResource(R.string.display_density_summary),
+                            current = density?.current, field = densityField, onFieldChange = { densityField = it },
+                            keyboardType = KeyboardType.Number, applyEnabled = running,
+                            onApply = { applyNumber(R.string.display_density, densityField, 100..1000) { "wm density $it" }; editing = null },
+                            onReset = { run(R.string.display_density, "wm density reset"); editing = null }
+                        )
+                        else -> {
+                            val min = which == 2
+                            val what = if (min) R.string.display_min_refresh else R.string.display_max_refresh
+                            val key = if (min) "min_refresh_rate" else "peak_refresh_rate"
+                            RefreshControl(
+                                title = null,
+                                summary = stringResource(if (min) R.string.display_min_refresh_summary else R.string.display_max_refresh_summary),
+                                current = if (min) minHz else maxHz, rates = modes,
+                                field = if (min) minField else maxField,
+                                onFieldChange = { if (min) minField = it else maxField = it },
+                                enabled = running,
+                                onPick = { rate -> run(what, "settings put system $key $rate"); editing = null },
+                                onApplyManual = {
+                                    applyNumber(what, if (min) minField else maxField, 24..240) { "settings put system $key $it" }
+                                    editing = null
+                                },
+                                onReset = { run(what, "settings delete system $key"); editing = null }
+                            )
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.proto_done)) } }
+            )
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -389,7 +519,7 @@ private fun parseRefreshRates(output: String?): List<Int> =
  */
 @Composable
 private fun RefreshControl(
-    title: String,
+    title: String?,
     summary: String,
     current: String?,
     rates: List<Int>,
@@ -402,14 +532,14 @@ private fun RefreshControl(
 ) {
     val currentRate = current?.toFloatOrNull()?.roundToInt()
 
-    SegmentedCard {
+    DialogOrCard(inDialog = title == null) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(if (title == null) 0.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (title != null) Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
@@ -471,7 +601,7 @@ private fun RefreshControl(
 
 @Composable
 private fun DisplayControl(
-    title: String,
+    title: String?,
     summary: String,
     current: String?,
     field: String,
@@ -481,14 +611,14 @@ private fun DisplayControl(
     onApply: () -> Unit,
     onReset: () -> Unit
 ) {
-    SegmentedCard {
+    DialogOrCard(inDialog = title == null) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(if (title == null) 0.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            if (title != null) Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
@@ -523,4 +653,10 @@ private fun DisplayControl(
             }
         }
     }
+}
+
+/** The stock card, or bare content when the One UI page shows the control in a dialog. */
+@Composable
+private fun DialogOrCard(inDialog: Boolean, content: @Composable () -> Unit) {
+    if (inDialog) content() else SegmentedCard { content() }
 }

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One UI Home and Start methods page, worded as in the prototype (core.js home / setup). -->
+<resources>
+    <string name="proto_start">Start</string>
+    <string name="proto_home_start_title">Start Shizuku</string>
+    <string name="proto_home_start_plain">Choose how Shizuku gets its shell access. Wireless debugging needs no computer.</string>
+    <string name="proto_home_wireless">Wireless debugging</string>
+    <string name="proto_home_wireless_plain">Starts using wireless debugging. Works without Wi-Fi after the first pairing.</string>
+    <string name="proto_home_usb">USB debugging</string>
+    <string name="proto_home_usb_plain">Starts using USB debugging. Reopening the classic port needs a network once.</string>
+    <string name="proto_home_root">Root</string>
+    <string name="proto_home_root_none">This device has no root, so starts fall back to wireless debugging.</string>
+    <string name="proto_home_pair">Pair &amp; other methods</string>
+    <string name="proto_home_pair_plain">Pair with a code, start via System UID, or copy the ADB command for a computer.</string>
+    <string name="proto_home_shortcuts">Shortcuts</string>
+    <string name="proto_home_hiding_plain">%1$d settings hidden across %2$d apps</string>
+    <string name="proto_home_allowed">Allowed apps</string>
+    <plurals name="proto_home_allowed_plain">
+        <item quantity="one">%d app can use Shizuku</item>
+        <item quantity="other">%d apps can use Shizuku</item>
+    </plurals>
+    <string name="proto_home_allowed_stopped">Apps you allowed to use Shizuku</string>
+    <string name="proto_home_device">This device</string>
+    <string name="proto_home_selinux_enforcing">Security rules are applied — normal.</string>
+    <string name="proto_home_selinux_off">Security rules are not enforced.</string>
+    <string name="proto_home_foot">Shizuku-Next-Enhanced is free and has no ads. Built on rushiranpise/Shizuku-Next and RikkaApps/Shizuku. Apache-2.0.</string>
+
+    <string name="proto_methods_title">Start methods</string>
+    <string name="proto_setup_note">Do this once. After pairing, Shizuku can start itself on boot without a computer.</string>
+    <string name="proto_setup_step_dev">Turn on Developer options</string>
+    <string name="proto_setup_step_dev_plain">Settings › About › tap Build number 7 times.</string>
+    <string name="proto_setup_step_wifi">Turn on Wireless debugging</string>
+    <string name="proto_setup_step_wifi_plain">Developer options › Wireless debugging.</string>
+    <string name="proto_setup_step_pair">Pair with a code</string>
+    <string name="proto_setup_step_pair_plain">Tap \"Pair device with pairing code\", then type the 6 digits here. Shizuku finds the port by itself.</string>
+    <string name="proto_setup_code_hint">6-digit code</string>
+    <string name="proto_setup_step_start">Start</string>
+    <string name="proto_setup_step_start_plain">Shizuku connects over wireless debugging and starts its service.</string>
+    <string name="proto_setup_start_wireless">Start via Wireless</string>
+    <string name="proto_setup_switches">Debugging switches</string>
+    <string name="proto_setup_switches_plain">Open the system page for each switch.</string>
+    <string name="proto_setup_dev">Developer options</string>
+    <string name="proto_setup_other">Other ways to start</string>
+    <string name="proto_setup_system_plain">Uses a system app\'s rights through the method set in Settings › Startup. Needs a supported phone.</string>
+    <string name="proto_setup_root_none">No root on this device. On a debuggable build, ADB root also works.</string>
+    <string name="proto_setup_nowifi">Without Wi-Fi</string>
+    <string name="proto_setup_nowifi_row">Start without Wi-Fi</string>
+    <string name="proto_setup_nowifi_plain">Asks for wireless debugging over and over until it stays on. Can take up to two minutes.</string>
+    <string name="proto_setup_tcp_plain">Lets Shizuku restart without Wi-Fi. Shizuku must have started once since reboot.</string>
+    <string name="proto_setup_computer">Start via Computer: connect by USB and run this command.</string>
+    <string name="proto_setup_paired">Paired. Shizuku can now start over wireless debugging.</string>
+    <string name="proto_setup_no_port">Open \"Pair device with pairing code\" in Wireless debugging first.</string>
+    <string name="proto_setup_pairing">Pairing…</string>
+    <string name="proto_home_update_plain">%1$s is ready on the %2$s channel.</string>
+    <string name="proto_home_update_plain_short">A newer version is ready to install.</string>
+    <string name="proto_home_channel_stable">Stable</string>
+    <string name="proto_home_channel_beta">Beta</string>
+    <string name="proto_home_dbg_start_failed">Wireless debugging is off. Turn it on, then try again.</string>
+    <string name="proto_home_hiding_note">Shizuku may stop while a hidden app is open, because hiding can turn off the debugging connection. It starts again when the app closes.</string>
+</resources>

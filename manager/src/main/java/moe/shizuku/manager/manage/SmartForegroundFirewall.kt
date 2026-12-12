@@ -71,7 +71,9 @@ object SmartForegroundFirewall {
     }
 
     internal fun foregroundApp(output: String?): ForegroundApp? {
-        val lines = output.orEmpty().lineSequence().take(3).toList()
+        // OxygenOS prints a "---- TIME … ----" line before the header; skip only that.
+        val lines = output.orEmpty().lineSequence().map { it.trimEnd('\r') }
+            .dropWhile { it.startsWith("---- TIME ") }.take(3).toList()
         if (lines.size != 3 || lines[0] != TOP_HEADER) return null
         val packageName = topPackage.matchEntire(lines[1])?.groupValues?.get(1) ?: return null
         val userId = topUser.matchEntire(lines[2])?.groupValues?.get(1)?.toIntOrNull() ?: return null

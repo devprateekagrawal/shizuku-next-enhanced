@@ -1,6 +1,25 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import androidx.compose.material3.LinearWavyProgressIndicator
 import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -147,6 +166,136 @@ fun ModuleRepoScreen(
             load()
             refreshing = false
         }
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        // One UI draws Find modules as the prototype does: the page's own search box, one group with
+        // a row per repository (Install and Open on GitHub on the row), and the four stock orders in
+        // the Filter sheet. Pull to refresh, the release line and the Installed state stay.
+        var filterSheet by remember { mutableStateOf(false) }
+        fun install(repo: ModuleRepo, zipUrl: String) {
+            installing = repo.fullName
+            scope.launch {
+                runCatching { AdbModuleManager.install(context, ModuleCatalog.download(zipUrl), source = repo.fullName) }
+                    .onSuccess { onInstalled() }
+                    .onFailure { AppToast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                installing = null
+            }
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.modules_catalog)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    TelevisionRefreshButton(refreshing, refresh)
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_catalog_filter),
+                        onClick = { filterSheet = true },
+                        active = !sort.aToZ
+                    )
+                }
+            )
+            if (repos == null && error == null) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                RefreshBox(isRefreshing = refreshing, onRefresh = refresh) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)
+                    ) {
+                        item("search") {
+                            ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.modules_search)) }
+                        }
+                        if (all.isEmpty() && error != null) {
+                            item("error") {
+                                ProtoEmpty(stringResource(R.string.modules_repo_error))
+                                ProtoBlock {
+                                    ProtoButton(
+                                        stringResource(R.string.modules_repo_retry),
+                                        onClick = { scope.launch { load() } },
+                                        kind = ProtoBtnKind.TONAL
+                                    )
+                                }
+                            }
+                        }
+                        protoGroupItems(shown, key = { it.fullName }) { repo ->
+                            LaunchedEffect(repo.fullName) {
+                                if (!releases.containsKey(repo.fullName)) {
+                                    val release = runCatching { ModuleCatalog.latestRelease(repo.fullName) }.getOrNull()
+                                    releases = releases + (repo.fullName to release)
+                                }
+                            }
+                            val release = releases[repo.fullName]
+                            val zip = release?.moduleZip
+                            val installed = ModuleSettings.installedMatch(installedKeys, repo)
+                            val version = when {
+                                !releases.containsKey(repo.fullName) -> stringResource(R.string.modules_repo_loading)
+                                release != null && release.tag.isNotEmpty() -> release.tag
+                                else -> stringResource(R.string.catalog_no_release)
+                            }
+                            ProtoRow(
+                                label = repo.name,
+                                plain = listOfNotNull(
+                                    repo.description.ifBlank { null },
+                                    "★ ${repo.stars}",
+                                    version,
+                                    if (installed) stringResource(R.string.modules_catalog_installed) else null
+                                ).joinToString(" · "),
+                                lead = { ProtoRowIcon(ProtoIcons.modules) },
+                                onClick = { CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl) }
+                            ) {
+                                ProtoButton(
+                                    stringResource(
+                                        if (installing == repo.fullName) R.string.modules_catalog_installing
+                                        else R.string.modules_catalog_install
+                                    ),
+                                    onClick = { zip?.let { install(repo, it.url) } },
+                                    kind = ProtoBtnKind.PRIMARY,
+                                    small = true,
+                                    enabled = zip != null && installing == null
+                                )
+                                ProtoIconButton(ProtoIcons.web, stringResource(R.string.catalog_view_github), onClick = {
+                                    CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl)
+                                })
+                            }
+                        }
+                    }
+                }
+                ScrollToTopButton(listState = listState, bottomPadding = 16.dp, modifier = Modifier.align(Alignment.BottomEnd))
+            }
+        }
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_catalog_filter),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.catalog_filter_sort)) {
+                    ProtoChips {
+                        ProtoChip(stringResource(R.string.modules_sort_a_to_z), sort.aToZ, {
+                            sort = sort.copy(aToZ = true, zToA = false, starsLowToHigh = false, starsHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_z_to_a), sort.zToA, {
+                            sort = sort.copy(aToZ = false, zToA = true, starsLowToHigh = false, starsHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_repo_sort_stars_low_to_high), sort.starsLowToHigh, {
+                            sort = sort.copy(aToZ = false, zToA = false, starsLowToHigh = true, starsHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_repo_sort_stars_high_to_low), sort.starsHighToLow, {
+                            sort = sort.copy(aToZ = false, zToA = false, starsLowToHigh = false, starsHighToLow = true).saved()
+                        })
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -320,7 +469,7 @@ fun ModuleRepoScreen(
                                         }
                                             .onSuccess { onInstalled() }
                                             .onFailure {
-                                                Toast.makeText(context, it.message, Toast.LENGTH_LONG)
+                                                AppToast.makeText(context, it.message, Toast.LENGTH_LONG)
                                                     .show()
                                             }
                                         installing = null

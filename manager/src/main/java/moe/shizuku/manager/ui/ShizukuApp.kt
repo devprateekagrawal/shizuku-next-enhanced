@@ -1,6 +1,8 @@
 package moe.shizuku.manager.ui
 
 import moe.shizuku.manager.ui.component.AppJump
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.AppToastHost
 import moe.shizuku.manager.ui.component.LocalAppJump
 import moe.shizuku.manager.ui.component.ProtoIcons
 
@@ -118,6 +120,7 @@ import moe.shizuku.manager.ui.screen.QuickTilesScreen
 import moe.shizuku.manager.ui.screen.RingerLockScreen
 import moe.shizuku.manager.ui.screen.RotationScreen
 import moe.shizuku.manager.ui.screen.IntentsScreen
+import moe.shizuku.manager.ui.screen.ContributorsScreen
 import moe.shizuku.manager.ui.screen.DeviceInfoScreen
 import moe.shizuku.manager.ui.screen.DisplayScreen
 import moe.shizuku.manager.ui.screen.LabsScreen
@@ -203,6 +206,11 @@ enum class Detail(
     TERMINAL,
     INTENTS,
     PERMISSIONS,
+
+    /** One UI's Contributors page: the stock avatar wall, opened from a Settings row. */
+    CONTRIBUTORS,
+    /** One UI's Start methods page, opened from Home's "Pair & other methods" row. */
+    START_METHODS,
 
     /** Every accessibility service, with the switch the system screen owns and a keep-alive pin. */
     ACCESSIBILITY,
@@ -521,6 +529,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.STEALTH -> StealthScreen(onBack = { detail = null })
                             Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
                             Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
+                            Detail.CONTRIBUTORS -> ContributorsScreen(onBack = { detail = null })
+                            Detail.START_METHODS -> HomeScreen(bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null })
                             Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
                             Detail.ACCESSIBILITY -> AccessibilityScreen(
                                 bottomPadding = 0.dp,
@@ -584,6 +594,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 }
             }
             }
+            // Over every screen, tab and detail alike, the way the frame's `.toast` is.
+            AppToastHost()
         }
     }
 }
@@ -675,7 +687,7 @@ private fun MainTabs(
             BackAction.EXIT -> activity?.finish()
             BackAction.SHOW_HINT -> {
                 lastBackAt = now
-                Toast.makeText(context, R.string.toast_press_back_again, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.toast_press_back_again, Toast.LENGTH_SHORT).show()
             }
         }
     }
