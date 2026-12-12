@@ -562,7 +562,7 @@ fun SettingsScreen(
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = if (flat) 12.dp else 16.dp, top = if (flat) 5.dp else 16.dp, end = if (flat) 12.dp else 16.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = if (flat) 12.dp else 16.dp, top = if (flat) 1.dp else 16.dp, end = if (flat) 12.dp else 16.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
             if (currentSection == null && !flat) {

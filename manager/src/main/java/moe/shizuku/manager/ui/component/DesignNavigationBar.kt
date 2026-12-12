@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -286,9 +287,10 @@ private fun OneUiBar(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = scheme.surfaceContainer,
-            shadowElevation = 6.dp,
+            // .ou-nav: 0 2px 12px rgba(0,0,0,.08) -> softer than a plain 6dp elevation.
             modifier = Modifier
                 .fillMaxWidth()
+                .shadow(6.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black.copy(alpha = .4f), spotColor = Color.Black.copy(alpha = .4f))
                 .then(
                     if (LocalAmoledTheme.current) {
                         Modifier.border(1.dp, scheme.outlineVariant, RoundedCornerShape(28.dp))

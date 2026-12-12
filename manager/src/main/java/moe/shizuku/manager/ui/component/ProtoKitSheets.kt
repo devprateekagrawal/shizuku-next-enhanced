@@ -290,11 +290,11 @@ fun ProtoMenuSheet(
             Spacer(Modifier.height(8.dp))
             Text(
                 title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
-                color = cs.onSurface, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                color = cs.onSurface, modifier = Modifier.padding(top = if (oneUi) 0.dp else 6.dp, bottom = 4.dp)
             )
             if (plain != null) Text(
                 plain, fontSize = if (oneUi) 16.sp else 14.sp, lineHeight = if (oneUi) 22.4.sp else 19.sp,
-                color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp)
+                color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = if (oneUi) 0.dp else 4.dp)
             )
             content()
             Column(Modifier.fillMaxWidth().padding(top = if (doneInStack && oneUi) 8.dp else 16.dp)) {

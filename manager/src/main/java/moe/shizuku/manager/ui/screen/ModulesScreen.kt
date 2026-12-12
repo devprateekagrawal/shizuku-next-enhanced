@@ -623,7 +623,7 @@ fun ModulesScreen(
             if (oneUi) LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + protoFloatActionsInset(2))
+                contentPadding = PaddingValues(top = 0.dp, bottom = bottomPadding + protoFloatActionsInset(2))
             ) {
                 if (!shizukuUp) item("stopped") {
                     ProtoBlock {
@@ -693,7 +693,7 @@ fun ModulesScreen(
                     ProtoAction(stringResource(R.string.modules_find_modules), ProtoIcons.search) { catalogOpen = true },
                     ProtoAction(stringResource(R.string.proto_modules_install_file), ProtoIcons.plus, ProtoBtnKind.PRIMARY, enabled = shizukuUp) { picker.launch(arrayOf("*/*")) },
                 ),
-                bottomPadding = bottomPadding - 10.dp
+                bottomPadding = bottomPadding - 13.dp
             )
             ScrollToTopButton(
                 listState = listState,

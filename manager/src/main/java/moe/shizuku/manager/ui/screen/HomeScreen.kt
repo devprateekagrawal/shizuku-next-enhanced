@@ -564,7 +564,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
                 contentPadding = PaddingValues(
                     // One UI's `.body` side is 12px; the others keep 16.
                     start = if (design == Design.ONEUI) 12.dp else 16.dp,
-                    top = if (design == Design.ONEUI) 4.dp else 16.dp,
+                    top = if (design == Design.ONEUI) 0.dp else 16.dp,
                     end = if (design == Design.ONEUI) 12.dp else 16.dp,
                     bottom = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp
                 ),
@@ -1344,7 +1344,7 @@ fun HomeScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit = {}, onOpenApp
                         ) { startServer() },
                     ),
                     // Tab pages' bottomPadding already clears the bar with a gap of its own.
-                    bottomPadding = bottomPadding - 10.dp
+                    bottomPadding = bottomPadding - 13.dp
                 )
             }
 

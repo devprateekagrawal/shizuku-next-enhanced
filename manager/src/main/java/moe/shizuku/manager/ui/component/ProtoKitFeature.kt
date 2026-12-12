@@ -196,7 +196,6 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                     gap = 8.dp
                 ) {
                     actions.forEach { a ->
-                        val tonal = a.kind == ProtoBtnKind.TONAL
                         val (bg, fg) = when (a.kind) {
                             ProtoBtnKind.PRIMARY -> cs.primary to cs.onPrimary
                             ProtoBtnKind.DANGER -> cs.surfaceContainer to cs.error
@@ -205,7 +204,8 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                         val alpha = if (a.enabled) 1f else .38f
                         Row(
                             Modifier.heightIn(min = 52.dp)
-                                .then(if (tonal && a.enabled) Modifier.shadow(1.5.dp, RoundedCornerShape(99.dp)) else Modifier)
+                                // .ou-acts .btn.tonal: 0 1px 3px rgba(0,0,0,.06) -> a soft shadow on every card-coloured button (Stop, Clear too).
+                                .then(if (a.kind != ProtoBtnKind.PRIMARY && a.enabled) Modifier.shadow(1.5.dp, RoundedCornerShape(99.dp), ambientColor = Color.Black.copy(alpha = .35f), spotColor = Color.Black.copy(alpha = .35f)) else Modifier)
                                 .clip(RoundedCornerShape(99.dp)).background(bg.copy(alpha = bg.alpha * alpha))
                                 .clickable(enabled = a.enabled, onClick = a.onClick).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

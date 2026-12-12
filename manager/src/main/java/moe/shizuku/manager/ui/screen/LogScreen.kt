@@ -185,7 +185,7 @@ fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
             // Record and Saved keep their own bodies under the One UI header and tabs for now.
             else -> Column(Modifier.fillMaxSize()) {
                 chrome.header {}
-                Box(Modifier.padding(top = 4.dp, bottom = ProtoSpace.gap())) { chrome.tabs() }
+                Box(Modifier.padding(bottom = ProtoSpace.gap())) { chrome.tabs() }
                 if (tab == 1) CaptureTab(bottomPadding) else SavedTab(bottomPadding)
             }
         }
@@ -1217,7 +1217,7 @@ private fun OneUiAppLog(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(3))
             ) {
-                item("tabs") { Box(Modifier.padding(top = 4.dp, bottom = ProtoSpace.gap())) { chrome.tabs() } }
+                item("tabs") { Box(Modifier.padding(bottom = ProtoSpace.gap())) { chrome.tabs() } }
                 item("search") {
                     ProtoBlock { ProtoSearch(query, onQuery, stringResource(R.string.log_search_hint)) }
                 }
