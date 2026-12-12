@@ -46,6 +46,7 @@ object ProtoIcons {
     val kbd: ImageVector by lazy { icon("kbd", false, "M4.5,6h15a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" to false, "M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" to false) }
     val play: ImageVector by lazy { icon("play", true, "M7 4.5v15l12-7.5z" to false) }
     val stop: ImageVector by lazy { icon("stop", true, "M8,6h8a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-8a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" to false) }
+    val x: ImageVector by lazy { icon("x", false, "M6 6l12 12M18 6L6 18" to false) }
     val restart: ImageVector by lazy { icon("restart", false, "M20 12a8 8 0 1 1-2.3-5.7" to false, "M20 4v5h-5" to false) }
     val chev: ImageVector by lazy { icon("chev", false, "M9 6l6 6-6 6" to false) }
     val back: ImageVector by lazy { icon("back", false, "M15 5l-7 7 7 7" to false) }

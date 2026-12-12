@@ -609,6 +609,11 @@
     <string name="home_oneui_restart">Restart</string>
     <string name="home_oneui_stop">Stop</string>
     <string name="home_oneui_start_via">Start via %1$s</string>
+    <string name="home_oneui_starting">Shizuku is starting</string>
+    <string name="home_oneui_starting_plain">A start via %1$s is still running. It can take up to two minutes to start or give up. Tap X to cancel it and start another way.</string>
+    <string name="home_oneui_starting_via">Starting via %1$s…</string>
+    <string name="home_oneui_cancel_start">Cancel start</string>
+    <string name="home_oneui_start_cancelled">Start cancelled</string>
     <string name="status_running_short">Running</string>
     <string name="status_stopped_short">Stopped</string>
     <string name="home_status_service_active">Shizuku service is active</string>

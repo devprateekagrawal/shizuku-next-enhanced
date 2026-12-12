@@ -1,11 +1,13 @@
 package moe.shizuku.manager.start
 
+import android.app.NotificationManager
 import android.content.Context
 import androidx.work.WorkManager
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbPairingRequiredException
 import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.service.LockedBootStartService
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -47,6 +49,27 @@ fun stopShizuku(context: Context): Boolean {
 
     ShizukuStateMachine.set(ShizukuStateMachine.State.STOPPING)
     return runCatching { Shizuku.exit() }.isSuccess
+}
+
+/**
+ * Calls off a start that is still running, the way the start notification's Cancel does: the
+ * stop is marked deliberate so the watchdog doesn't bring the start back, the queued or running
+ * worker and the boot service's run are dropped, the screen's "starting" ends and the progress
+ * notification goes with it. Home's cancel button and the notification share this one copy.
+ */
+fun cancelStart(context: Context, reason: String) {
+    ShizukuSettings.setManuallyStopped(true)
+    // Best effort: there may be no WorkManager to cancel anything in, and the cancel the user
+    // asked for must still happen when there is none.
+    if (context.ensureWorkManager()) {
+        runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+        }
+    }
+    LockedBootStartService.cancelRun(reason) {}
+    clearStartingStatus()
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
 }
 
 /**

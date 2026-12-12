@@ -25,10 +25,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -167,6 +174,12 @@ data class ProtoAction(
     val enabled: Boolean = true,
     /** `.btn` with no `tonal`: the quiet grey pill fill instead of the card colour (Log's Stop). */
     val filled: Boolean = false,
+    /** `<i class="spin">`: a turning ring in place of the icon, for work still running (Starting via...). */
+    val spinner: Boolean = false,
+    /** `.ou-acts .btn.round`: an icon-only 52dp circle (the cancel X); [label] is what TalkBack reads. */
+    val round: Boolean = false,
+    /** The icon's own colour when it is not the label's (the cancel X's red). */
+    val iconTint: Color? = null,
     val onClick: () -> Unit,
 )
 
@@ -197,7 +210,8 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                 // (flex items keep min-width:auto), so "Pull newest" takes its width first.
                 FlexOneRow(
                     Modifier.fillMaxWidth().background(page).padding(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp), // phone had the bar 6dp above the prototype's
-                    gap = 8.dp
+                    gap = 8.dp,
+                    fixedSize = actions.map { it.round }
                 ) {
                     actions.forEach { a ->
                         val (bg, fg) = when (a.kind) {
@@ -208,6 +222,21 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                             else -> (if (a.filled) pill else cs.surfaceContainer) to cs.onSurface
                         }
                         val alpha = if (a.enabled) 1f else .38f
+                        if (a.round) {
+                            // `.ou-acts .btn.round`: a 52dp card-coloured circle with the soft
+                            // tonal shadow, holding only its icon.
+                            Box(
+                                Modifier.size(52.dp)
+                                    .shadow(1.5.dp, CircleShape, ambientColor = Color.Black.copy(alpha = .35f), spotColor = Color.Black.copy(alpha = .35f))
+                                    .clip(CircleShape).background(bg)
+                                    .clickable(enabled = a.enabled, onClickLabel = a.label, onClick = a.onClick)
+                                    .semantics { contentDescription = a.label; role = Role.Button },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (a.icon != null) Icon(a.icon, null, Modifier.size(22.dp), tint = (a.iconTint ?: fg).copy(alpha = alpha))
+                            }
+                            return@forEach
+                        }
                         Row(
                             Modifier.heightIn(min = 52.dp)
                                 // .ou-acts .btn.tonal: 0 1px 3px rgba(0,0,0,.06) -> a soft shadow on every card-coloured button (Stop, Clear too).
@@ -217,8 +246,12 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                         ) {
-                            if (a.icon != null) Icon(a.icon, null, Modifier.size(17.dp), tint = fg.copy(alpha = alpha))
-                            Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = fg.copy(alpha = alpha), maxLines = 1)
+                            // `.btn.disabled{opacity:.4}` fades the whole button onto the page, so the
+                            // label is mixed with the page, not with its own faded fill.
+                            val ink = if (a.enabled) fg else fg.copy(alpha = alpha).compositeOver(page)
+                            if (a.spinner) CircularProgressIndicator(Modifier.size(15.dp), color = ink, strokeWidth = 2.dp)
+                            else if (a.icon != null) Icon(a.icon, null, Modifier.size(17.dp), tint = ink)
+                            Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
                         }
                     }
                 }
@@ -263,7 +296,7 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
 
 /** CSS `flex:1` children: equal widths, except one whose content needs more keeps that width. */
 @Composable
-private fun FlexOneRow(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) {
+private fun FlexOneRow(modifier: Modifier, gap: Dp, fixedSize: List<Boolean> = emptyList(), content: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout(content, modifier) { ms, c ->
         val g = gap.roundToPx()
         val total = c.maxWidth - g * (ms.size - 1).coerceAtLeast(0)
@@ -272,6 +305,8 @@ private fun FlexOneRow(modifier: Modifier, gap: Dp, content: @Composable () -> U
         val fixed = BooleanArray(ms.size)
         var left = total
         var free = ms.size
+        // `flex:0 0 52px` children (the round cancel X) keep their own width; the rest share.
+        ms.indices.filter { fixedSize.getOrElse(it) { false } }.forEach { fixed[it] = true; widths[it] = need[it]; left -= need[it]; free-- }
         while (free > 0) {
             val share = left / free
             val grow = ms.indices.filter { !fixed[it] && need[it] > share }

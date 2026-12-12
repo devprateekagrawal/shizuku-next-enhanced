@@ -166,6 +166,7 @@ import moe.shizuku.manager.start.openAppSettings
 import moe.shizuku.manager.start.openAdbPortAndStart
 import moe.shizuku.manager.start.stopShizuku
 import moe.shizuku.manager.start.StartMethodGuard
+import moe.shizuku.manager.start.cancelStart
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.ui.component.AutoSizeText
@@ -1365,6 +1366,8 @@ fun HomeScreen(
                 item {
                     OneUiHomeStatus(
                         running = running,
+                        starting = !running && startStatus is StartStatus.Starting,
+                        startingMethodLabelRes = startingMethodLabelRes(startMethod),
                         uid = uid,
                         startMethodLabelRes = startMethodLabelRes(startMethod)
                     )
@@ -1696,10 +1699,24 @@ fun HomeScreen(
                     actions = if (running) listOf(
                         ProtoAction(stringResource(R.string.home_oneui_restart), ProtoIcons.restart, enabled = !starting) { restartServer() },
                         ProtoAction(stringResource(R.string.home_oneui_stop), ProtoIcons.stop, ProtoBtnKind.DANGER) { stopShizuku(context) },
+                    ) else if (starting) listOf(
+                        // A start still running (`S.starting`): say so with a turning ring on the
+                        // greyed Start, and offer the X that calls it off so another way can go.
+                        ProtoAction(
+                            stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                            null, ProtoBtnKind.PRIMARY, enabled = false, spinner = true
+                        ) {},
+                        ProtoAction(
+                            stringResource(R.string.home_oneui_cancel_start), ProtoIcons.x,
+                            round = true, iconTint = LocalDesignColors.current.bad
+                        ) {
+                            cancelStart(context, "cancelled from Home")
+                            AppToast.makeText(context, R.string.home_oneui_start_cancelled, Toast.LENGTH_SHORT).show()
+                        },
                     ) else listOf(
                         ProtoAction(
                             stringResource(R.string.home_oneui_start_via, stringResource(startMethodLabelRes(startMethod))),
-                            ProtoIcons.play, ProtoBtnKind.PRIMARY, enabled = !starting
+                            ProtoIcons.play, ProtoBtnKind.PRIMARY
                         ) { startServer() },
                     ),
                     // Tab pages' bottomPadding already clears the bar with a gap of its own.
@@ -2348,6 +2365,15 @@ private fun readPermissionOwnership(context: Context): PermissionOwnership {
 
 
 /**
+ * The way the start in flight is going: the start records it the moment it begins, so this is the
+ * attempt on screen even when it differs from the default (no-network fell back, say), and the
+ * default stands in only when nothing was recorded.
+ */
+@StringRes
+private fun startingMethodLabelRes(@ShizukuSettings.StartMethod default: Int): Int =
+    startMethodLabelRes(ShizukuSettings.getRunningStartMethod().takeIf { it >= 0 } ?: default)
+
+/**
  * One UI's Home status (`.hero` + "Service status" group): what is happening in one plain
  * sentence, then the stock facts as list rows - the mode Shizuku is running in now, the
  * default Start uses, the wire and the uid - so both modes are visible at a glance.
@@ -2355,6 +2381,8 @@ private fun readPermissionOwnership(context: Context): PermissionOwnership {
 @Composable
 private fun OneUiHomeStatus(
     running: Boolean,
+    starting: Boolean,
+    @StringRes startingMethodLabelRes: Int,
     uid: Int,
     @StringRes startMethodLabelRes: Int
 ) {
@@ -2364,8 +2392,16 @@ private fun OneUiHomeStatus(
         ProtoHero(
             icon = ProtoIcons.bolt,
             tone = if (running) ProtoTone.OK else ProtoTone.OFF,
-            title = stringResource(if (running) R.string.home_oneui_running else R.string.home_oneui_stopped),
-            plain = stringResource(if (running) R.string.home_oneui_running_plain else R.string.home_oneui_stopped_plain),
+            title = stringResource(when {
+                running -> R.string.home_oneui_running
+                starting -> R.string.home_oneui_starting
+                else -> R.string.home_oneui_stopped
+            }),
+            plain = when {
+                running -> stringResource(R.string.home_oneui_running_plain)
+                starting -> stringResource(R.string.home_oneui_starting_plain, stringResource(startingMethodLabelRes))
+                else -> stringResource(R.string.home_oneui_stopped_plain)
+            },
         )
         Spacer(Modifier.height(14.dp))
         val rows = buildList<Pair<String, String>> {
