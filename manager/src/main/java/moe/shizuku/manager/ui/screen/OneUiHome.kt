@@ -24,6 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -162,6 +164,21 @@ internal fun OneUiDeviceGroup(
     fingerprint: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    var kernelSheet by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (kernelSheet) moe.shizuku.manager.ui.component.ProtoMenuSheet(
+        title = stringResource(R.string.home_device_kernel_version),
+        onDismiss = { kernelSheet = false },
+        plain = stringResource(R.string.proto_home_kernel_sheet_plain),
+        doneLabel = null,
+        closeLabel = stringResource(R.string.proto_close),
+    ) {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(
+                kernel, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp,
+                color = cs.onSurface, modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+    }
     ProtoGroup(
         modifier = Modifier.oneUiHomeBleed(),
         title = stringResource(R.string.proto_home_device),
@@ -170,7 +187,14 @@ internal fun OneUiDeviceGroup(
             { ProtoRow(stringResource(R.string.home_device_manager_version)) { ProtoValue(managerVersion) } },
             { ProtoRow(stringResource(R.string.home_device_android_version)) { ProtoValue(androidVersion) } },
             { ProtoRow(stringResource(R.string.home_device_model)) { ProtoValue(model) } },
-            { ProtoRow(stringResource(R.string.home_device_kernel_version)) { ProtoValue(kernel) } },
+            // Kernel names run long: one line with "…" and a chevron; the sheet shows all of it.
+            {
+                ProtoRow(stringResource(R.string.home_device_kernel_version), onClick = { kernelSheet = true }) {
+                    // Capped so the label keeps its room; the rest of the name is in the sheet.
+                    Box(Modifier.widthIn(max = 150.dp)) { ProtoValue(kernel, maxLines = 1) }
+                    ProtoChevron()
+                }
+            },
             {
                 ProtoRow(
                     stringResource(R.string.home_device_selinux),

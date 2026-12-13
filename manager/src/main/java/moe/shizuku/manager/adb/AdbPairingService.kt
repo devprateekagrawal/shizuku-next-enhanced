@@ -193,6 +193,13 @@ class AdbPairingService : Service() {
 
         if (success) {
             Log.i(tag, "Pair succeed")
+            // Pairing was what stood between the phone and a running Shizuku, and the unattended
+            // starts are held off until it is done, so start now, as the accessibility path does.
+            moe.shizuku.manager.receiver.ShizukuReceiverStarter.start(
+                this,
+                reason = "pairing-notification",
+                replaceInFlight = true
+            )
 
             title = getString(R.string.notification_adb_pairing_succeed_title)
             text = getString(R.string.notification_adb_pairing_succeed_text)

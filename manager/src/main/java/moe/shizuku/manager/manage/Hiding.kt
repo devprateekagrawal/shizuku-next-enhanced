@@ -1504,6 +1504,8 @@ object Hiding {
     private const val PREF_KBD_MODE = "hiding_kbd_mode"
     private const val PREF_KBD_ORIG_DEFAULT = "hiding_kbd_orig_default"
     private const val PREF_KBD_ORIG_ENABLED = "hiding_kbd_orig_enabled"
+    /** The keyboards the stronger mode turned off, so exactly those come back. */
+    private const val PREF_KBD_TURNED_OFF = "hiding_kbd_turned_off"
 
     /** Stored for "the setting was not there", which is not the same as an empty one. */
     private const val KBD_UNSET = "\u0000"
@@ -1516,7 +1518,10 @@ object Hiding {
         /** Switch to the safe keyboard while a listed app is open, then back. */
         SWITCH("A"),
 
-        /** Also turn the custom keyboard off, for apps that look at the enabled list too. */
+        /**
+         * Also turn off every keyboard that did not come with the phone, for apps that look at
+         * the enabled list too (HDFC PayZapp refuses while any one is on, not only the one in use).
+         */
         SWITCH_AND_DISABLE("B");
 
         companion object {
@@ -1541,6 +1546,49 @@ object Hiding {
         }.getOrDefault(emptyList())
         if (listed.isNotEmpty()) return listed
         return KeyboardIds.ids(readKey(KBD_ENABLED)).map { Keyboard(it, it.substringBefore('/')) }
+    }
+
+    /**
+     * The turned-on keyboards in the settings format (`id;subtype;subtype:id…`).
+     *
+     * Android 17 (and apps targeting 36) answer an empty `enabled_input_methods` to an app's
+     * read, though the shell still sees the list; on the 13R that made every hide refuse with
+     * "the safe keyboard is not turned on". So the input method service is asked instead, which
+     * also gives each keyboard's turned-on subtypes (their hash codes are what the setting holds).
+     * The settings read is used only when it has something in it.
+     */
+    private fun enabledList(): String {
+        readKey(KBD_ENABLED)?.takeIf { it.isNotBlank() }?.let { return it }
+        return runCatching {
+            val imm = ShizukuApplication.application.getSystemService(InputMethodManager::class.java)
+            imm.enabledInputMethodList.joinToString(":") { imi ->
+                (listOf(imi.id) + imm.getEnabledInputMethodSubtypeList(imi, false).map { it.hashCode().toString() })
+                    .joinToString(";")
+            }
+        }.getOrDefault("")
+    }
+
+    /**
+     * Writes the turned-on list and says whether the service took it. Checked by ids through
+     * [enabledList], since the setting may not read back; never writes an empty list.
+     */
+    private fun writeEnabledList(value: String): Boolean {
+        if (KeyboardIds.ids(value).isEmpty()) {
+            kbTrace("refused to write an empty keyboard list")
+            return false
+        }
+        val put = runCatching { Settings.Secure.putString(resolver, KBD_ENABLED.name, value) }
+            .onFailure { Diag.warn(KB_TAG, "writing enabled_input_methods threw", it) }
+            .getOrDefault(false)
+        if (!put) return false
+        val want = KeyboardIds.ids(value)
+        repeat(5) {
+            SystemClock.sleep(100)
+            val now = KeyboardIds.ids(enabledList())
+            if (now.size == want.size && want.all { w -> now.any { KeyboardIds.same(it, w) } }) return true
+        }
+        kbTrace("enabled list written but the service shows something else")
+        return false
     }
 
     /** The keyboard in use now, or null when none is set. */
@@ -1574,9 +1622,19 @@ object Hiding {
         val safe = chosenSafeKeyboard() ?: return false
         if (!KeyboardIds.same(currentKeyboard(), safe)) return false
         if (keyboardMode() != KeyboardMode.SWITCH_AND_DISABLE) return true
-        val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT) ?: return true
-        return KeyboardIds.same(custom, safe) || !KeyboardIds.contains(readKey(KBD_ENABLED), custom)
+        val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
+        return KeyboardIds.ids(enabledList()).none { mustTurnOff(it, safe, custom) }
     }
+
+    /** Whether the phone itself ships [id]'s app (a system app, updated or not). */
+    private fun systemKeyboard(id: String): Boolean = runCatching {
+        val info = ShizukuApplication.application.packageManager.getApplicationInfo(id.substringBefore('/'), 0)
+        info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+    }.getOrDefault(false)
+
+    /** In the stronger mode: every keyboard but the safe one that is the custom one or not the phone's own. */
+    private fun mustTurnOff(id: String, safe: String, custom: String?): Boolean =
+        !KeyboardIds.same(id, safe) && (KeyboardIds.same(id, custom) || !systemKeyboard(id))
 
     /**
      * Switches to the safe keyboard and, in the stronger mode, turns the custom one off.
@@ -1586,6 +1644,13 @@ object Hiding {
      * write, and the stronger mode never strips a list that would leave the safe one out.
      */
     fun hideKeyboard(): Boolean {
+        kbTrace("hide: start")
+        val ok = hideKeyboardSteps()
+        kbTrace("hide: ${if (ok) "done" else "FAILED"}")
+        return ok
+    }
+
+    private fun hideKeyboardSteps(): Boolean {
         val safe = chosenSafeKeyboard()
         if (safe == null) {
             Diag.warn(TAG, "no safe keyboard chosen, so the custom keyboard is left as it is")
@@ -1593,7 +1658,7 @@ object Hiding {
         }
         if (keyboardHidden()) return true
 
-        val enabledNow = readKey(KBD_ENABLED)
+        val enabledNow = enabledList()
         if (!KeyboardIds.contains(enabledNow, safe)) {
             Diag.warn(TAG, "the safe keyboard $safe is not turned on, so it cannot be switched to")
             return false
@@ -1616,17 +1681,24 @@ object Hiding {
         }
 
         if (keyboardMode() == KeyboardMode.SWITCH_AND_DISABLE) {
-            val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT) ?: return true
-            if (KeyboardIds.same(custom, safe)) return true
-            val stripped = KeyboardIds.without(readKey(KBD_ENABLED), custom)
+            val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
+            val list = enabledList()
+            val off = KeyboardIds.ids(list).filter { mustTurnOff(it, safe, custom) }
+            if (off.isEmpty()) return true
+            val stripped = KeyboardIds.keepOnly(list) { id -> off.none { KeyboardIds.same(it, id) } }
             if (!KeyboardIds.contains(stripped, safe)) {
-                Diag.warn(TAG, "turning $custom off would leave no safe keyboard, so it stays on")
+                Diag.warn(TAG, "turning keyboards off would leave no safe keyboard, so they stay on")
                 return false
             }
-            if (!writeKey(KBD_ENABLED, stripped)) {
-                Diag.warn(TAG, "turning the custom keyboard off would not take")
+            // Recorded before the write, added to what an earlier pass turned off.
+            val before = KeyboardIds.split(prefs.getString(PREF_KBD_TURNED_OFF, null))
+            val all = before + off.filter { id -> before.none { KeyboardIds.same(it, id) } }
+            prefs.edit().putString(PREF_KBD_TURNED_OFF, KeyboardIds.join(all)).commit()
+            if (!writeEnabledList(stripped)) {
+                Diag.warn(TAG, "turning the other keyboards off would not take")
                 return false
             }
+            Diag.info(TAG, "turned off while hidden: ${off.joinToString()}")
         }
         return true
     }
@@ -1641,6 +1713,13 @@ object Hiding {
      */
     private fun bringKeyboardBack(): Boolean {
         if (!keyboardRecorded()) return true
+        kbTrace("restore: start")
+        val ok = bringKeyboardBackSteps()
+        kbTrace("restore: ${if (ok) "done" else "FAILED"}")
+        return ok
+    }
+
+    private fun bringKeyboardBackSteps(): Boolean {
         val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
         val originalList = recordedKeyboard(PREF_KBD_ORIG_ENABLED)
 
@@ -1648,23 +1727,26 @@ object Hiding {
             ShizukuSettings.getPreferences().edit()
                 .remove(PREF_KBD_ORIG_DEFAULT)
                 .remove(PREF_KBD_ORIG_ENABLED)
+                .remove(PREF_KBD_TURNED_OFF)
                 .commit()
             true
         }
-        if (custom == null) return forget()
 
+        // Every keyboard the stronger mode turned off goes back on (the custom one too, for a
+        // record from before this list was kept), each with its own subtypes.
+        val turnedOff = KeyboardIds.split(ShizukuSettings.getPreferences().getString(PREF_KBD_TURNED_OFF, null))
+        val toRestore = (turnedOff + listOfNotNull(custom)).filter(::keyboardInstalled)
+        val enabledNow = enabledList()
+        val merged = toRestore.fold(enabledNow) { acc, id -> KeyboardIds.withEntryFrom(acc, originalList, id) }
+        if (toRestore.any { !KeyboardIds.contains(enabledNow, it) } && !writeEnabledList(merged)) {
+            Diag.warn(TAG, "turning the keyboards back on would not take")
+            return false
+        }
+
+        if (custom == null) return forget()
         if (!keyboardInstalled(custom)) {
             Diag.warn(TAG, "$custom is no longer installed, so it cannot be put back")
             return forget()
-        }
-
-        val enabledNow = readKey(KBD_ENABLED)
-        if (!KeyboardIds.contains(enabledNow, custom)) {
-            val merged = KeyboardIds.withEntryFrom(enabledNow, originalList, custom)
-            if (!writeKey(KBD_ENABLED, merged)) {
-                Diag.warn(TAG, "turning $custom back on would not take")
-                return false
-            }
         }
 
         val current = currentKeyboard()
@@ -1691,12 +1773,40 @@ object Hiding {
      * value back when it refuses one. The shell's `ime set` is the fallback when it is there.
      */
     private fun switchKeyboard(id: String): Boolean {
-        writeKey(KBD_DEFAULT, id)
-        if (settledOn(id)) return true
-        if (!shellAvailable()) return false
+        val wrote = writeKey(KBD_DEFAULT, id)
+        if (settledOn(id)) {
+            kbTrace("switch to $id: settings write kept")
+            return true
+        }
+        val shell = shellAvailable()
+        kbTrace("switch to $id: settings write ${if (wrote) "accepted but not kept" else "refused"}; shell ${if (shell) "there, trying ime set" else "not there"}")
+        if (!shell) return false
         runShellCommand("ime set $id")
-        return settledOn(id)
+        return settledOn(id).also { kbTrace("switch to $id: ime set ${if (it) "kept" else "not kept"}") }
     }
+
+    /**
+     * One "Keyboard" line in the app's own log, which is kept on the phone and needs no adb:
+     * what happened, then the state it left (in use, turned on, mode, safe one, foreground app,
+     * whether the shell is there). Ids are shortened to their package.
+     */
+    private fun kbTrace(event: String) {
+        runCatching {
+            val short = { id: String? -> id?.substringBefore('/') ?: "-" }
+            val on = KeyboardIds.ids(enabledList()).joinToString(",") { short(it) }
+            val off = KeyboardIds.split(ShizukuSettings.getPreferences().getString(PREF_KBD_TURNED_OFF, null))
+                .joinToString(",") { short(it) }
+            val fg = runCatching { foregroundPackage() }.getOrNull()
+            Diag.info(
+                KB_TAG,
+                "$event | in use ${short(currentKeyboard())} | on [$on] | turned off by us [$off] | " +
+                    "mode ${keyboardMode().key} | safe ${short(chosenSafeKeyboard())} | front ${fg ?: "-"} | " +
+                    "shell ${if (shellAvailable()) "yes" else "no"}"
+            )
+        }
+    }
+
+    private const val KB_TAG = "Keyboard"
 
     private fun settledOn(id: String): Boolean {
         repeat(3) {
@@ -1882,6 +1992,12 @@ object Hiding {
     }
 
     private fun writeKey(key: SettingKey, value: String): Boolean = runCatching {
+        writeKeyChecked(key, value)
+    }.onFailure {
+        if (key == KBD_DEFAULT || key == KBD_ENABLED) Diag.warn(KB_TAG, "writing ${key.name} threw", it)
+    }.getOrDefault(false)
+
+    private fun writeKeyChecked(key: SettingKey, value: String): Boolean = run {
         val put = when (key.namespace) {
             "global" -> Settings.Global.putString(resolver, key.name, value)
             "secure" -> Settings.Secure.putString(resolver, key.name, value)
@@ -1896,7 +2012,7 @@ object Hiding {
             // platform is using, and the switches have to be able to say which happened.
             else -> readKey(key) == value
         }
-    }.getOrDefault(false)
+    }
 
     /**
      * Removes a key rather than setting it to nothing, which is the only way back to a key that

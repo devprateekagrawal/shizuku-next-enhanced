@@ -89,6 +89,7 @@ public class ShizukuSettings {
         public static final String KEY_LEGACY_PAIRING = "legacy_pairing";
         public static final String KEY_CATEGORY_ADVANCED = "category_advanced";
         public static final String KEY_MANUALLY_STOPPED = "manually_stopped";
+        public static final String KEY_PAIRING_NEEDED = "pairing_needed";
         public static final String KEY_LAST_ADB_TRANSPORT = "last_adb_transport";
 
         /** The port a start last reached adbd on, whatever kind of port it was. */
@@ -471,6 +472,19 @@ public class ShizukuSettings {
 
     public static void setManuallyStopped(boolean stopped) {
         getPreferences().edit().putBoolean(Keys.KEY_MANUALLY_STOPPED, stopped).apply();
+    }
+
+    /**
+     * True after a wireless start was refused because the phone does not trust this app's key.
+     * Retrying cannot fix that, so the unattended starts (watchdog, boot, binder requests) stay
+     * off until a pairing completes, a start somebody asked for is made, or the server runs.
+     */
+    public static boolean getPairingNeeded() {
+        return getPreferences().getBoolean(Keys.KEY_PAIRING_NEEDED, false);
+    }
+
+    public static void setPairingNeeded(boolean needed) {
+        getPreferences().edit().putBoolean(Keys.KEY_PAIRING_NEEDED, needed).apply();
     }
 
     /**

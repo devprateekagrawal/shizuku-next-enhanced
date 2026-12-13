@@ -296,6 +296,16 @@ class WatchdogService : Service() {
             }
         }
 
+        // The last wireless start was refused for want of pairing. A restart would be refused the
+        // same way and count toward the breaker, so wait: a pairing or a Start resumes it.
+        if (ShizukuSettings.getPairingNeeded() &&
+            (lockedMethod == ShizukuSettings.StartMethod.WIRELESS ||
+                lockedMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK)
+        ) {
+            Diag.debug(TAG, "Restart attempt skipped: the phone needs pairing first")
+            return
+        }
+
         // The breaker is open, so the last [BREAKER_MAX_ATTEMPTS] starts all failed. Trying
         // again is what the user was watching happen, so this is where it stops: the notice
         // has been posted, and the way back is a start they asked for themselves.

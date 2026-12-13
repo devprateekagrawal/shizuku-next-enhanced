@@ -69,6 +69,7 @@ object SettingsBackup {
         // What the keyboard was before it was hidden: an observation, like the VPN client.
         "hiding_kbd_orig_default",
         "hiding_kbd_orig_enabled",
+        "hiding_kbd_turned_off",
         "hotspot_displaces_wifi_build",
         "lastPromptedVersion",
         "last_notified_update",
@@ -76,6 +77,7 @@ object SettingsBackup {
         "last_adb_port_boot",
         "last_adb_transport",
         "manually_stopped",
+        "pairing_needed",
         "mode",
         "persist_adb_port_auto",
         "persist_adb_port_refused_build",

@@ -267,7 +267,10 @@ fun ProtoMenuSheet(
     title: String,
     onDismiss: () -> Unit,
     plain: String? = null,
-    doneLabel: String,
+    /** Null: no Done button (a sheet closed by its X or a swipe). */
+    doneLabel: String?,
+    /** Content description of a round X at the title's end; null: no X. */
+    closeLabel: String? = null,
     // The bulk sheet's Cancel is the last button of one `.sheet-a` stack (gap 8), not a second one.
     doneInStack: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
@@ -313,16 +316,27 @@ fun ProtoMenuSheet(
                 Box(Modifier.width(36.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(cs.onSurfaceVariant.copy(alpha = .6f * .6f)))
             }
             Spacer(Modifier.height(8.dp))
-            Text(
+            // Existing sheets (no X) keep their title exactly as before; only an X sheet wraps it in a Row.
+            if (closeLabel == null) Text(
                 title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
                 color = cs.onSurface, modifier = Modifier.padding(top = if (oneUi) 0.dp else 6.dp, bottom = 4.dp)
-            )
+            ) else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
+                    color = cs.onSurface, modifier = Modifier.weight(1f).padding(top = if (oneUi) 0.dp else 6.dp, bottom = 4.dp)
+                )
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(cs.surfaceVariant)
+                        .clickable(onClick = onDismiss).semantics { contentDescription = closeLabel },
+                    contentAlignment = Alignment.Center
+                ) { Icon(ProtoIcons.x, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant) }
+            }
             if (plain != null) Text(
                 plain, fontSize = if (oneUi) 16.sp else 14.sp, lineHeight = if (oneUi) 22.4.sp else 19.sp,
                 color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = if (oneUi) 0.dp else 4.dp)
             )
             content()
-            Column(Modifier.fillMaxWidth().padding(top = if (doneInStack && oneUi) 8.dp else 16.dp)) {
+            if (doneLabel != null) Column(Modifier.fillMaxWidth().padding(top = if (doneInStack && oneUi) 8.dp else 16.dp)) {
                 ProtoButton(doneLabel, onDismiss, Modifier.fillMaxWidth(), kind = ProtoBtnKind.TEXT, minHeight = protoSheetButtonHeight(), sheet = true)
             }
         }

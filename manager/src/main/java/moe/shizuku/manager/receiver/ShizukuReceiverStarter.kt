@@ -47,6 +47,8 @@ object ShizukuReceiverStarter {
 
     const val NOTIFICATION_ID = 1447
     private const val CHANNEL_ID = "AdbStartWorker"
+    private const val PAIRING_NOTIFICATION_ID = 1456
+    private const val PAIRING_CHANNEL_ID = "pairing_needed"
 
     /** Root starts probe a shell and may wait for adbd to come back; never on the caller's thread. */
     private val rootScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -98,6 +100,20 @@ object ShizukuReceiverStarter {
             "Start requested by $reason (forced=$forceStart, user=$userInitiated)" +
                 BootTimeline.suffix()
         )
+
+        // The phone refused this app's key at the last wireless start. Another unattended try
+        // gets the same refusal, and each one flips Home back to "Starting" and hides the pairing
+        // prompt, so only a start somebody asked for, or the one a finished pairing makes, goes on.
+        val wireless = startMethod == ShizukuSettings.StartMethod.WIRELESS ||
+            startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+        if (ShizukuSettings.getPairingNeeded()) {
+            if (wireless && !userInitiated && !replaceInFlight) {
+                Diag.info(AppConstants.TAG, "Start requested by $reason skipped: pairing is needed first")
+                return
+            }
+            ShizukuSettings.setPairingNeeded(false)
+            cancelPairingNeededNotification(context)
+        }
 
         // A start request from any entry point clears manual-stop suppression.
         ShizukuSettings.setManuallyStopped(false)
@@ -534,6 +550,47 @@ object ShizukuReceiverStarter {
             StartStatusReporter.failed(context.getString(R.string.start_failed_root_unavailable))
             ShizukuStateMachine.markStartFailed()
         }
+    }
+
+    /**
+     * Says the phone needs pairing again, in place of the "waiting to retry" one: no retry is
+     * coming, because the same key would be refused the same way. Pair opens Home with the
+     * pairing dialog, the same one Home opens on its own when it is in front.
+     */
+    fun showPairingNeededNotification(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID)
+        nm.createChannelCompat(
+            PAIRING_CHANNEL_ID,
+            context.getString(R.string.pairing_needed_channel),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+        val pair = PendingIntent.getActivity(
+            context,
+            PAIRING_NOTIFICATION_ID,
+            Intent(context, moe.shizuku.manager.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = context.getString(R.string.pairing_needed_text)
+        val notification = NotificationCompat.Builder(context, PAIRING_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_system_icon)
+            .setContentTitle(context.getString(R.string.pairing_needed_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pair)
+            .addAction(0, context.getString(R.string.action_pair), pair)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching { nm.notify(PAIRING_NOTIFICATION_ID, notification) }
+            .onFailure { Diag.warn(AppConstants.TAG, "Could not post the pairing notification", it) }
+    }
+
+    fun cancelPairingNeededNotification(context: Context) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .cancel(PAIRING_NOTIFICATION_ID)
     }
 
     private fun showPermissionErrorNotification(

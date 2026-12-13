@@ -45,4 +45,13 @@ object KeyboardIds {
         val entry = entries(original).firstOrNull { same(idOf(it), id) } ?: id
         return (now + entry).joinToString(":")
     }
+
+    /** The list with only the entries [keep] accepts, subtypes kept. */
+    fun keepOnly(list: String?, keep: (String) -> Boolean): String =
+        entries(list).filter { keep(idOf(it)) }.joinToString(":")
+
+    /** Ids joined for storing; [split] reads them back. */
+    fun join(ids: List<String>): String = ids.joinToString(":")
+
+    fun split(stored: String?): List<String> = entries(stored)
 }

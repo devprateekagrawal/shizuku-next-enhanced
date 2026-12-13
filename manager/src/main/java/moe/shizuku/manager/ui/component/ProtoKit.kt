@@ -520,15 +520,16 @@ fun ProtoChevron() {
     Icon(ProtoIcons.chev, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
 }
 
-/** `.rv`: a value at the end of a row. */
+/** `.rv`: a value at the end of a row. [maxLines] 1 ends a long value with "…" (only the kernel row sets it). */
 @Composable
-fun ProtoValue(text: String) {
+fun ProtoValue(text: String, maxLines: Int = Int.MAX_VALUE) {
     val cs = MaterialTheme.colorScheme
+    val ov = androidx.compose.ui.text.style.TextOverflow.Ellipsis
     when (LocalDesign.current) {
-        Design.BENTO -> Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.primary)
-        Design.APPLE -> Text(text, fontSize = 17.sp, color = cs.onSurfaceVariant)
-        Design.ONEUI -> Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer)
-        Design.EXPRESSIVE -> Text(text, fontSize = 14.sp, color = cs.onSurfaceVariant)
+        Design.BENTO -> Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.primary, maxLines = maxLines, overflow = ov)
+        Design.APPLE -> Text(text, fontSize = 17.sp, color = cs.onSurfaceVariant, maxLines = maxLines, overflow = ov)
+        Design.ONEUI -> Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer, maxLines = maxLines, overflow = ov)
+        Design.EXPRESSIVE -> Text(text, fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = maxLines, overflow = ov)
     }
 }
 

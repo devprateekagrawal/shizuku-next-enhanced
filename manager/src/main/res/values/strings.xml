@@ -590,6 +590,8 @@
     <string name="home_device_manager_version">Manager version</string>
     <string name="home_device_android_version">Android version</string>
     <string name="home_device_kernel_version">Kernel version</string>
+    <string name="proto_home_kernel_sheet_plain">The full name this phone\'s kernel reports. Long press it to copy.</string>
+    <string name="proto_close">Close</string>
     <string name="home_device_model">Device model</string>
     <string name="home_device_fingerprint">Fingerprint</string>
     <string name="home_device_selinux">SELinux status</string>
@@ -739,6 +741,9 @@
     <string name="action_connect_wifi">Connect</string>
     <string name="action_pair">Pair</string>
     <string name="start_failed_pairing_required">This device is not paired for wireless debugging. Pair it again.</string>
+    <string name="pairing_needed_channel">Pairing needed</string>
+    <string name="pairing_needed_title">Shizuku needs to pair again</string>
+    <string name="pairing_needed_text">This phone no longer trusts Shizuku for wireless debugging, so starting again will not work. Pair once and Shizuku starts by itself.</string>
     <string name="start_failed_connection_lost">The ADB connection closed while starting. Try again.</string>
     <string name="start_failed_usb_no_port">No local ADB port is open Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip 5555</b> from a computer, or choose <b>Start without Wi-Fi</b> as the start method to start over wireless debugging instead.</string>
     <string name="start_failed_usb_no_port_no_option">No local ADB port is open. Android clears it on every reboot, and reopening it needs a network connection to borrow. Connect to Wi-Fi once, or run <b>adb tcpip 5555</b> from a computer.</string>

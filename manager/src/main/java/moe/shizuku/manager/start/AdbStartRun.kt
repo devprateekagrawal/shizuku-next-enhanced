@@ -764,6 +764,15 @@ class AdbStartRun(
             // Root was refused or adbd never came back as root. Retrying the same build
             // will not change that, so say so once instead of leaving work on a backoff.
             if (e is AdbRootUnavailableException) return Outcome.FAILURE
+            // The phone refused our key. Every retry gets the same refusal, and each one put Home
+            // back to "Starting", so the pairing prompt never stayed up and the watchdog's breaker
+            // tripped with "started 5 times". Stop here, keep the failure on screen, and say so.
+            if (kind == StartFailureKind.PAIRING) {
+                Diag.info(AppConstants.TAG, "Start stopped: the phone needs pairing, no retry")
+                ShizukuSettings.setPairingNeeded(true)
+                ShizukuReceiverStarter.showPairingNeededNotification(applicationContext)
+                return Outcome.FAILURE
+            }
             notify(WorkerState.AWAITING_RETRY)
             return Outcome.RETRY
         } finally {

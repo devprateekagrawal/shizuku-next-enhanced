@@ -92,6 +92,8 @@ object ShizukuStateMachine {
             // later crash is auto-restarted by the watchdog.
             if (newState == State.RUNNING) {
                 ShizukuSettings.setManuallyStopped(false)
+                // A server that came up was reached, so the phone trusts the key.
+                ShizukuSettings.setPairingNeeded(false)
                 // A server that is up is one the watchdog may keep up: the boot gate is over
                 // until the next reboot.
                 ShizukuSettings.setServerRanSinceBoot(true)

@@ -47,4 +47,17 @@ class KeyboardIdsTest {
     fun putBackChangesNothingWhenAlreadyThere() {
         assertEquals(list, KeyboardIds.withEntryFrom(list, null, custom))
     }
+
+    @Test
+    fun keepOnlyDropsEveryOtherKeyboardWithItsSubtypes() {
+        val three = "$list:com.other/.Ime;7"
+        assertEquals("$gboard;-921088104", KeyboardIds.keepOnly(three) { KeyboardIds.same(it, gboard) })
+    }
+
+    @Test
+    fun storedIdsRoundTrip() {
+        val ids = listOf(custom, "com.other/.Ime")
+        assertEquals(ids, KeyboardIds.split(KeyboardIds.join(ids)))
+        assertEquals(emptyList<String>(), KeyboardIds.split(null))
+    }
 }
