@@ -22,6 +22,7 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.utils.runShellCommand
+import moe.shizuku.manager.start.writeGlobalSetting
 import rikka.shizuku.Shizuku
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -1119,6 +1120,10 @@ object Hiding {
      * back, before the app had even drawn.
      */
     fun openWithHiding(signal: Signal, packageName: String): Boolean {
+        // The hold first, so the server dying in the drop is not restarted under the app.
+        openingRef.set(packageName to System.currentTimeMillis())
+        runCatching { dropComputerConnections() }
+            .onFailure { Diag.warn(TAG, "drop computer connections failed", it) }
         val hidden = hide(signal)
 
         val intent = ShizukuApplication.appContext.packageManager
@@ -1158,6 +1163,58 @@ object Hiding {
 
     /** Whether [packageName] is the app a hide-then-open is waiting for. */
     fun isOpening(packageName: String): Boolean = openingPackage() == packageName
+
+    /**
+     * Drops every computer that is connected over adb, before a listed app opens.
+     *
+     * Some apps (HDFC PayZapp, measured on a OnePlus 13R) refuse to open while a computer holds
+     * a live adb connection, even with every debugging setting hidden, and do not mind wireless
+     * debugging merely being on. Nothing from here can close one connection: the only way is to
+     * stop adbd, which happens when both debugging toggles are off. So both go to 0, this waits
+     * for the Shizuku server to go with adbd (it is the sign adbd is down), and both are put back
+     * to what the shell read before. Shizuku's server goes down too; the hold the caller has
+     * already taken keeps the watchdog from fighting it, and the watch starts it again once the
+     * app is closed.
+     *
+     * Best effort: a computer that was connected can reconnect by itself a few seconds later.
+     * Skipped when there is no shell, because then adbd's state cannot be read to put it back.
+     */
+    fun dropComputerConnections() {
+        if (!shellAvailable()) {
+            Diag.info(TAG, "drop computer connections: skipped, no shell to read adb state")
+            return
+        }
+        val usb = runShellCommand("settings get global adb_enabled")?.trim()
+        val wifi = runShellCommand("settings get global adb_wifi_enabled")?.trim()
+        if (usb == null || wifi == null) {
+            Diag.info(TAG, "drop computer connections: skipped, adb state unreadable")
+            return
+        }
+        val context = ShizukuApplication.appContext
+        val started = SystemClock.elapsedRealtime()
+        val off = context.writeGlobalSetting("adb_wifi_enabled", 0) and
+            context.writeGlobalSetting("adb_enabled", 0)
+        if (!off) {
+            Diag.warn(TAG, "drop computer connections: debugging write refused")
+        }
+        while (shellAvailable() && SystemClock.elapsedRealtime() - started < DROP_WAIT_MS) {
+            SystemClock.sleep(DROP_POLL_MS)
+        }
+        val down = !shellAvailable()
+        // Short gap so adbd is really stopped before it is asked to start again.
+        SystemClock.sleep(DROP_SETTLE_MS)
+        if (wifi == "1") context.writeGlobalSetting("adb_wifi_enabled", 1)
+        if (usb == "1") context.writeGlobalSetting("adb_enabled", 1)
+        Diag.info(
+            TAG,
+            "drop computer connections: adbd ${if (down) "stopped" else "NOT stopped"} " +
+                "in ${SystemClock.elapsedRealtime() - started} ms, put back usb=$usb wifi=$wifi"
+        )
+    }
+
+    private const val DROP_WAIT_MS = 3_000L
+    private const val DROP_POLL_MS = 100L
+    private const val DROP_SETTLE_MS = 300L
 
     /**
      * Hides every signal whose list names [packageName], and takes the hold that keeps them

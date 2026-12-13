@@ -50,6 +50,10 @@ class HidingLaunchActivity : Activity() {
         // The writes are binder calls and the VPN signal may stop a client, so they are kept off
         // the main thread; the opening comes back to it, while this activity is still in front.
         thread(name = "hiding-launch") {
+            // The opening hold is already taken by Hiding.restartForLaunch, so the server that
+            // goes down with adbd here is not restarted under the app.
+            runCatching { Hiding.dropComputerConnections() }
+                .onFailure { Diag.warn(TAG, "drop computer connections failed", it) }
             runCatching { Hiding.hideAllFor(packageName) }
                 .onFailure { Diag.warn(TAG, "hiding before reopening $packageName failed", it) }
             if (Hiding.isAccessibilityHiddenFor(packageName)) waitForAccessibilityToSettle()
