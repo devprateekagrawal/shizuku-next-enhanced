@@ -716,6 +716,28 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         // commands and Paste, the output in a card, the saved commands as a group, and
         // Library / History floating at the bottom. Every stock control is still here once.
         val cs = MaterialTheme.colorScheme
+        val pageState = rememberLazyListState()
+        // The output card sits under the command box and the quick commands, so with the
+        // keyboard up it is below the fold: bring it into view when a command starts, the
+        // way a terminal shows the answer under what was typed. Only when it is not already
+        // fully on screen, so a reader who placed the page is not moved for nothing.
+        LaunchedEffect(running) {
+            if (!running) return@LaunchedEffect
+            val info = pageState.layoutInfo
+            val shown = info.visibleItemsInfo.firstOrNull { it.key == "output" }
+            val fits = shown != null && shown.offset >= info.viewportStartOffset &&
+                shown.offset + shown.size <= info.viewportEndOffset
+            if (!fits) {
+                val index = listOf(
+                    !shizukuRunning && rootAvailable != true, // stopped
+                    !expanded, // note
+                    true, // backend
+                    true, // input
+                    !expanded // chips
+                ).count { it }
+                pageState.animateScrollToItem(index)
+            }
+        }
         Column(modifier = Modifier.fillMaxSize().imePadding()) {
             if (searching) {
                 searchBar()
@@ -734,6 +756,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 LazyColumn(
+                    state = pageState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(2))
                 ) {
