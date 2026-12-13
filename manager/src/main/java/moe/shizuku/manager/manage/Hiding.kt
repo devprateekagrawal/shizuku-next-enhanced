@@ -21,6 +21,7 @@ import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.accessibility.canonicalAccessibilityId
 import moe.shizuku.manager.utils.runShellCommand
 import moe.shizuku.manager.start.writeGlobalSetting
 import rikka.shizuku.Shizuku
@@ -1614,7 +1615,7 @@ object Hiding {
                 return@forEach
             }
 
-            if (!writeKey(key, restoreTo)) {
+            if (!writeKey(key, restoreTo, restoring = true)) {
                 Diag.warn(TAG, "restoring ${key.id} would not take")
                 applied = false
                 saved[key.id] = value
@@ -2168,13 +2169,40 @@ object Hiding {
             .apply()
     }
 
-    private fun writeKey(key: SettingKey, value: String): Boolean = runCatching {
-        writeKeyChecked(key, value)
+    private const val IDENTIFIER = """[\p{L}_$][\p{L}\p{N}_$]*"""
+    private const val QUALIFIED_NAME = "$IDENTIFIER(?:\\.$IDENTIFIER)*"
+    private val SERVICE_COMPONENT = Regex("$QUALIFIED_NAME/\\.?$QUALIFIED_NAME")
+
+    private fun serviceIds(value: String): Set<String>? {
+        val ids = mutableSetOf<String>()
+        for (id in value.split(':')) {
+            if (id.isEmpty()) continue
+            if (!SERVICE_COMPONENT.matches(id)) return null
+            ids.add(canonicalAccessibilityId(id))
+        }
+        return ids
+    }
+
+    /** Android may reorder the restored services and shorten their class names. */
+    internal fun restoredServicesMatch(expected: String?, actual: String?): Boolean {
+        if (expected == null || actual == null) return expected == actual
+        val wanted = serviceIds(expected) ?: return false
+        return serviceIds(actual) == wanted
+    }
+
+    internal fun restoredShellServicesMatch(expected: String?, output: String?): Boolean {
+        if (output == null || !output.startsWith('[') || !output.endsWith("\n]")) return false
+        val actual = output.substring(1, output.length - 2).takeUnless { it == "null" }
+        return restoredServicesMatch(expected, actual)
+    }
+
+    private fun writeKey(key: SettingKey, value: String, restoring: Boolean = false): Boolean = runCatching {
+        writeKeyChecked(key, value, restoring)
     }.onFailure {
         if (key == KBD_DEFAULT || key == KBD_ENABLED) Diag.warn(KB_TAG, "writing ${key.name} threw", it)
     }.getOrDefault(false)
 
-    private fun writeKeyChecked(key: SettingKey, value: String): Boolean = run {
+    private fun writeKeyChecked(key: SettingKey, value: String, restoring: Boolean = false): Boolean = run {
         val put = when (key.namespace) {
             "global" -> Settings.Global.putString(resolver, key.name, value)
             "secure" -> Settings.Secure.putString(resolver, key.name, value)
@@ -2187,6 +2215,10 @@ object Hiding {
             isRedacted(key) -> true
             // Read back, always: a write the provider accepted is not the same as a setting the
             // platform is using, and the switches have to be able to say which happened.
+            // A restored accessibility list can come back reordered or with short class
+            // names, so it is compared as a set of services, not as text.
+            restoring && key.id == "secure/enabled_accessibility_services" ->
+                restoredServicesMatch(value, readKey(key))
             else -> readKey(key) == value
         }
     }
