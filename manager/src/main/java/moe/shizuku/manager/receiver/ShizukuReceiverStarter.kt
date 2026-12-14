@@ -115,6 +115,15 @@ object ShizukuReceiverStarter {
             cancelPairingNeededNotification(context)
         }
 
+        // A start nobody tapped must not fight a hide: it would switch debugging back on under
+        // the app being hidden from. The watch asks for a start itself once nothing is hidden.
+        if (!userInitiated && !replaceInFlight && reason != "hiding-watch" &&
+            moe.shizuku.manager.service.HidingWatchService.holding()
+        ) {
+            Diag.info(AppConstants.TAG, "Start requested by $reason skipped: hiding is holding the debugging toggle off")
+            return
+        }
+
         // A start request from any entry point clears manual-stop suppression.
         ShizukuSettings.setManuallyStopped(false)
         // And it ends the watchdog's boot gate: a server asked for is a server worth keeping

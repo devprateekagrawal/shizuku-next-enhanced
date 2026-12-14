@@ -17,6 +17,8 @@
     <string name="proto_hiding_carries">Shizuku is using %1$s right now, so it stays on and Shizuku keeps running while the app is open.</string>
     <string name="proto_hiding_when">When a listed app opens</string>
     <string name="proto_hiding_restart_plain">The app restarts so it reads the hidden values. Unsaved work in it is lost.</string>
+    <string name="proto_hiding_drop_computers">Disconnect computers on launch</string>
+    <string name="proto_hiding_drop_computers_plain">Any computer connected over debugging is cut off when a listed app opens. Some apps, like PayZapp, refuse to open while one is connected.</string>
     <string name="proto_hiding_grace_plain">Keep settings hidden for a while after an app leaves the screen. Shizuku comes back when the app closes or the timer ends.</string>
     <string name="proto_grace_note">A grace each, per app. Off brings the settings back the moment the app leaves the screen. A higher value holds them for that long — unless the app closes first.</string>
     <string name="proto_grace_note_max">If two apps are holding at once, the longest timer wins.</string>

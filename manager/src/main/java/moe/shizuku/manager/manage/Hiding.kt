@@ -170,6 +170,7 @@ object Hiding {
     private const val PREF_HIDDEN_KEYS = "hiding_hidden_keys"
     private const val PREF_HIDDEN_SINCE = "hiding_since"
     private const val PREF_RESTART_ON_OPEN = "hiding_restart_on_open"
+    private const val PREF_DROP_COMPUTERS = "hiding_drop_computers"
 
     /**
      * Per-app recovery grace, in minutes, stored as a set of `package\u001fminutes` entries.
@@ -438,6 +439,18 @@ object Hiding {
 
     fun setRestartOnOpen(enabled: Boolean) {
         ShizukuSettings.getPreferences().edit().putBoolean(PREF_RESTART_ON_OPEN, enabled).apply()
+    }
+
+    /**
+     * Whether [dropComputerConnections] runs before a listed app opens. On by default: it is what
+     * let PayZapp open while a computer was connected, and it only costs Shizuku a restart it was
+     * getting anyway from the hide.
+     */
+    fun isDropComputersEnabled(): Boolean =
+        ShizukuSettings.getPreferences().getBoolean(PREF_DROP_COMPUTERS, true)
+
+    fun setDropComputers(enabled: Boolean) {
+        ShizukuSettings.getPreferences().edit().putBoolean(PREF_DROP_COMPUTERS, enabled).apply()
     }
 
     // ---- recovery grace ----------------------------------------------------------
@@ -902,7 +915,24 @@ object Hiding {
         // The observed app in front, plus - once an app leaves - every app a grace is still holding
         // the settings off for, until each one's grace runs out or the user is seen to close it.
         // A set, so several listed apps open together each keep their own hold at once.
-        val held = activeWithGrace(observedInFront)
+        val graceHeld = activeWithGrace(observedInFront)
+        // No app in front at all is not an app leaving. Some apps (Pehchaan's face check, a
+        // system dialog over a banking app) leave the platform reporting nothing for a few
+        // seconds while they are still on screen; ending the hide there put debugging back on
+        // and the app caught it a moment later. So the app last hidden for is held on through a
+        // short run of "nothing", unless the user is seen closing it. A real other app or the
+        // launcher in front still ends the hide at once.
+        val now = SystemClock.elapsedRealtime()
+        if (observedInFront != null && observedInFront in graceHeld) {
+            lastFrontApp = observedInFront to now
+        }
+        val front = lastFrontApp
+        val nothingHeld = if (foreground == null && front != null &&
+            now - front.second < NOTHING_IN_FRONT_HOLD_MS &&
+            !closedByUserSince(front.first, sessionStartFor(front.first))
+        ) front.first else null
+        if (foreground != null && foreground != front?.first) lastFrontApp = null
+        val held = if (nothingHeld != null) graceHeld + nothingHeld else graceHeld
         // An app this app just launched still counts as active for the hiding itself until the
         // platform names it, so the hide is in place before the app reads the settings - but the
         // opening hold does not arm a grace above.
@@ -934,7 +964,13 @@ object Hiding {
             val wanted = active.any { it in apps }
             when {
                 wanted -> {
-                    if (!isHidden(signal)) hide(signal)
+                    if (!isHidden(signal)) {
+                        if (signal in hiddenThisSession && cameBackWarned.add(signal)) {
+                            Diag.warn(TAG, "${signal.name} came back on while hidden for $displayApp; hiding it again")
+                        }
+                        hide(signal)
+                    }
+                    if (isHidden(signal)) hiddenThisSession.add(signal)
                     // Only a signal that is really hidden names the app, so the notification says
                     // what is true rather than what was asked for.
                     if (isHidden(signal)) hidingFor = displayApp
@@ -970,6 +1006,8 @@ object Hiding {
         lastHidingFor = hidingFor
 
         if (hidingFor == null) {
+            hiddenThisSession.clear()
+            cameBackWarned.clear()
             // Nothing is held, so a grace still counting down is holding nothing off and only
             // keeping the server from coming back. End it here as well as on close and expiry.
             endGraceNow()
@@ -978,6 +1016,18 @@ object Hiding {
         }
         return hidingFor
     }
+
+    /** The app last seen in front while hidden for, and when, for [NOTHING_IN_FRONT_HOLD_MS]. */
+    private var lastFrontApp: Pair<String, Long>? = null
+
+    /** How long a hide is held on while the platform reports no app in front at all. */
+    private const val NOTHING_IN_FRONT_HOLD_MS = 15_000L
+
+    /** Signals seen hidden since the hide began, so one that turns back on by itself is noticed. */
+    private val hiddenThisSession = mutableSetOf<Signal>()
+
+    /** Signals already reported as coming back on, so the log says it once per hide. */
+    private val cameBackWarned = mutableSetOf<Signal>()
 
     /** The app the last pass hid for, so the pass that lets go can say why. */
     private var lastHidingFor: String? = null
@@ -1122,7 +1172,7 @@ object Hiding {
     fun openWithHiding(signal: Signal, packageName: String): Boolean {
         // The hold first, so the server dying in the drop is not restarted under the app.
         openingRef.set(packageName to System.currentTimeMillis())
-        runCatching { dropComputerConnections() }
+        runCatching { dropComputerConnections(packageName) }
             .onFailure { Diag.warn(TAG, "drop computer connections failed", it) }
         val hidden = hide(signal)
 
@@ -1179,7 +1229,8 @@ object Hiding {
      * Best effort: a computer that was connected can reconnect by itself a few seconds later.
      * Skipped when there is no shell, because then adbd's state cannot be read to put it back.
      */
-    fun dropComputerConnections() {
+    fun dropComputerConnections(packageName: String) {
+        if (!isDropComputersEnabled()) return
         if (!shellAvailable()) {
             Diag.info(TAG, "drop computer connections: skipped, no shell to read adb state")
             return
@@ -1190,10 +1241,19 @@ object Hiding {
             Diag.info(TAG, "drop computer connections: skipped, adb state unreadable")
             return
         }
+        // A toggle this app's list hides anyway is hidden here, through the normal hide, so its
+        // original is recorded while it is still on and it stays off. Turning it back on for a
+        // moment and hiding it again straight after is what left wireless debugging coming back
+        // on by itself while PayZapp was open: the platform was still acting on the "on".
+        val hideUsb = willHide(Signal.USB_DEBUGGING, packageName)
+        val hideWifi = willHide(Signal.WIRELESS_DEBUGGING, packageName)
         val context = ShizukuApplication.appContext
         val started = SystemClock.elapsedRealtime()
-        val off = context.writeGlobalSetting("adb_wifi_enabled", 0) and
-            context.writeGlobalSetting("adb_enabled", 0)
+        var off = true
+        if (hideWifi) off = runCatching { hide(Signal.WIRELESS_DEBUGGING) }.getOrDefault(false) and off
+        else off = context.writeGlobalSetting("adb_wifi_enabled", 0) and off
+        if (hideUsb) off = runCatching { hide(Signal.USB_DEBUGGING) }.getOrDefault(false) and off
+        else off = context.writeGlobalSetting("adb_enabled", 0) and off
         if (!off) {
             Diag.warn(TAG, "drop computer connections: debugging write refused")
         }
@@ -1201,16 +1261,29 @@ object Hiding {
             SystemClock.sleep(DROP_POLL_MS)
         }
         val down = !shellAvailable()
-        // Short gap so adbd is really stopped before it is asked to start again.
-        SystemClock.sleep(DROP_SETTLE_MS)
-        if (wifi == "1") context.writeGlobalSetting("adb_wifi_enabled", 1)
-        if (usb == "1") context.writeGlobalSetting("adb_enabled", 1)
+        val putBack = mutableListOf<String>()
+        if ((!hideWifi && wifi == "1") || (!hideUsb && usb == "1")) {
+            // Short gap so adbd is really stopped before it is asked to start again.
+            SystemClock.sleep(DROP_SETTLE_MS)
+            if (!hideWifi && wifi == "1") {
+                context.writeGlobalSetting("adb_wifi_enabled", 1); putBack += "wifi"
+            }
+            if (!hideUsb && usb == "1") {
+                context.writeGlobalSetting("adb_enabled", 1); putBack += "usb"
+            }
+        }
         Diag.info(
             TAG,
             "drop computer connections: adbd ${if (down) "stopped" else "NOT stopped"} " +
-                "in ${SystemClock.elapsedRealtime() - started} ms, put back usb=$usb wifi=$wifi"
+                "in ${SystemClock.elapsedRealtime() - started} ms, was usb=$usb wifi=$wifi, " +
+                "left hidden ${listOfNotNull("usb".takeIf { hideUsb }, "wifi".takeIf { hideWifi }).ifEmpty { listOf("none") }.joinToString(",")}, " +
+                "put back ${putBack.ifEmpty { listOf("none") }.joinToString(",")}"
         )
     }
+
+    /** Whether the hide for [packageName] is going to hide [signal]: the same test [hideAllFor] uses. */
+    private fun willHide(signal: Signal, packageName: String): Boolean =
+        isSignalEnabled(signal) && packageName in appsFor(signal) && !carriesSession(signal)
 
     private const val DROP_WAIT_MS = 3_000L
     private const val DROP_POLL_MS = 100L
@@ -1551,6 +1624,16 @@ object Hiding {
             signal.keys.any { isRedacted(it) && it.id in hidden }
         }
     }
+
+    /**
+     * Whether this app has written a debugging toggle off and not yet put it back.
+     *
+     * The watch hides first and says who it hides for afterwards, so for a moment the toggle is
+     * off with no app named. The server dies in that moment, and a restart taken then turned
+     * wireless debugging back on under Pehchaan while the card said "Holding settings".
+     */
+    fun holdsDebuggingOff(): Boolean =
+        hasRecord(Signal.USB_DEBUGGING) || hasRecord(Signal.WIRELESS_DEBUGGING)
 
     /** Whether a signal is hidden, or a record says it is being hidden right now. */
     fun isHeld(signal: Signal): Boolean = hasRecord(signal) || isHidden(signal)

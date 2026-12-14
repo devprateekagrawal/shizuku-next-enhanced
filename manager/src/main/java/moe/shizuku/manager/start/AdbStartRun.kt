@@ -640,6 +640,17 @@ class AdbStartRun(
                 // A stop asked for in between is an answer of its own: bringing the server back
                 // would be undoing what the user just did.
                 if (ShizukuSettings.getManuallyStopped()) return@launch
+                // Hiding took the server down on purpose for an app that is open now. Connecting
+                // again would switch USB debugging back on under that app, which is what made
+                // Pehchaan report a security violation a few seconds after it opened. The watch
+                // asks for a start itself once nothing is hidden.
+                if (HidingWatchService.holding()) {
+                    Diag.info(
+                        AppConstants.TAG,
+                        "The server went away again, but hiding is holding the debugging toggle off; not connecting once more"
+                    )
+                    return@launch
+                }
                 // Another start is already bringing the server back; connecting once more would
                 // start a second one over it.
                 if (startInProgress()) {

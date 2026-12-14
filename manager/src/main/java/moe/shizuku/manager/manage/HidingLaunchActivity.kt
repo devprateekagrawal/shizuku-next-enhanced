@@ -52,7 +52,7 @@ class HidingLaunchActivity : Activity() {
         thread(name = "hiding-launch") {
             // The opening hold is already taken by Hiding.restartForLaunch, so the server that
             // goes down with adbd here is not restarted under the app.
-            runCatching { Hiding.dropComputerConnections() }
+            runCatching { Hiding.dropComputerConnections(packageName) }
                 .onFailure { Diag.warn(TAG, "drop computer connections failed", it) }
             runCatching { Hiding.hideAllFor(packageName) }
                 .onFailure { Diag.warn(TAG, "hiding before reopening $packageName failed", it) }

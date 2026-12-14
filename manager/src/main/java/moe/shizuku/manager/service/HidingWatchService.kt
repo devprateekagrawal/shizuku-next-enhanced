@@ -168,7 +168,8 @@ class HidingWatchService : Service() {
          * opening hold is live only while a hide-then-open is under way, whoever took it.
          */
         @JvmStatic
-        fun holding(): Boolean = holdingFor() != null
+        fun holding(): Boolean =
+            holdingFor() != null || (running.get() && Hiding.holdsDebuggingOff())
 
         private val holding = AtomicReference<String?>(null)
 

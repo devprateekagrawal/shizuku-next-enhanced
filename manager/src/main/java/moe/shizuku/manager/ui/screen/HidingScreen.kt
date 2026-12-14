@@ -121,6 +121,7 @@ fun HidingScreen(
 
     var rows by remember { mutableStateOf<List<ModeRow>>(emptyList()) }
     var restartOnOpen by remember { mutableStateOf(false) }
+    var dropComputers by remember { mutableStateOf(true) }
     var paused by remember { mutableStateOf(Hiding.isPaused()) }
     var listedApps by remember { mutableIntStateOf(0) }
     var maxGrace by remember { mutableIntStateOf(0) }
@@ -138,6 +139,7 @@ fun HidingScreen(
 
     LaunchedEffect(refresh) {
         restartOnOpen = Hiding.isRestartOnOpenEnabled()
+        dropComputers = Hiding.isDropComputersEnabled()
         paused = Hiding.isPaused()
         withContext(Dispatchers.IO) {
             // The first screen most people reach hiding from, so the two grants it needs are
@@ -322,6 +324,23 @@ fun HidingScreen(
                                     }) else null,
                                 ) {
                                     ExpressiveSwitch(checked = restartOnOpen, onCheckedChange = null, enabled = running)
+                                }
+                            },
+                            {
+                                ProtoRow(
+                                    label = stringResource(R.string.proto_hiding_drop_computers),
+                                    plain = stringResource(R.string.proto_hiding_drop_computers_plain),
+                                    lead = { ProtoRowIcon(ProtoIcons.display, "computer") },
+                                    onClick = if (running) ({
+                                        val checked = !dropComputers
+                                        dropComputers = checked
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { Hiding.setDropComputers(checked) }
+                                            refresh++
+                                        }
+                                    }) else null,
+                                ) {
+                                    ExpressiveSwitch(checked = dropComputers, onCheckedChange = null, enabled = running)
                                 }
                             },
                             {
