@@ -24,12 +24,7 @@ object ShizukuSystemApis {
         return if (!ShizukuStateMachine.isRunning()) {
             arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
         } else try {
-            val list = UserManagerApis.getUsers(true, true, true)
-            val users: MutableList<UserInfoCompat> = ArrayList<UserInfoCompat>()
-            for (ui in list) {
-                users.add(UserInfoCompat(ui.id, ui.name))
-            }
-            return users
+            readUsersFromShell() ?: arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
         } catch (tr: Throwable) {
             arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
         }
@@ -45,13 +40,41 @@ object ShizukuSystemApis {
         }
     }
 
-    fun getUsersOrNull(): List<UserInfoCompat>? {
+    /**
+     * Every Android user, read as the shell.
+     *
+     * The hidden-compat helper calls `IUserManager.getUsers(boolean, boolean, boolean)` on
+     * Android 11 and later, but Android 17 has the one-boolean spelling again, so that call throws
+     * and the list falls back to the primary user. The method is looked up on the platform
+     * interface by its parameters, so whichever shape the device declares is used.
+     */
+    private fun readUsersFromShell(): List<UserInfoCompat>? {
         if (!ShizukuStateMachine.isRunning()) return null
         return runCatching {
-            UserManagerApis.getUsers(true, true, true).map { ui ->
-                UserInfoCompat(ui.id, ui.name)
+            val services = Class.forName("rikka.hidden.compat.Services")
+            val binder = services.getDeclaredField("userManager").apply { isAccessible = true }
+                .get(null) ?: return null
+            val manager = binder.javaClass.getMethod("get").invoke(binder) ?: return null
+            val iface = Class.forName("android.os.IUserManager")
+            val oneBoolean = arrayOf(Boolean::class.java)
+            val threeBooleans = Array(3) { Boolean::class.java }
+            val method = runCatching { iface.getMethod("getUsers", *oneBoolean) }.getOrNull()
+                ?: runCatching { iface.getMethod("getUsers", *threeBooleans) }.getOrNull()
+                ?: return null
+            val args: Array<Any> = if (method.parameterCount == 1) arrayOf<Any>(true)
+                else arrayOf<Any>(true, true, true)
+            val list = method.invoke(manager, *args) as? List<*> ?: return null
+            list.filterNotNull().map { user ->
+                UserInfoCompat(
+                    user.javaClass.getField("id").getInt(user),
+                    user.javaClass.getField("name").get(user) as? String ?: ""
+                )
             }
         }.getOrNull()
+    }
+
+    fun getUsersOrNull(): List<UserInfoCompat>? {
+        return readUsersFromShell()
     }
 
     fun getUserInfo(userId: Int): UserInfoCompat {
@@ -102,16 +125,15 @@ object ShizukuSystemApis {
      */
     fun getInstalledPackagesAsShell(flags: Long, userId: Int): List<PackageInfo> {
         if (!ShizukuStateMachine.isRunning()) return emptyList()
-        return runCatching {
-            PackageManagerApis.getInstalledPackagesNoThrow(flags, userId)
-        }.getOrElse { emptyList() }
+        // Asked through InstalledPackagesCompat, which resolves the method by its parameters:
+        // Android 17 changed the return type of `getInstalledPackages`, so the compiled call in
+        // hidden-compat throws NoSuchMethodError and its NoThrow wrapper returns an empty list.
+        return InstalledPackagesCompat.getInstalledPackagesFromService(flags, userId) ?: emptyList()
     }
 
     fun getInstalledPackagesAsShellOrNull(flags: Long, userId: Int): List<PackageInfo>? {
         if (!ShizukuStateMachine.isRunning()) return null
-        return runCatching {
-            PackageManagerApis.getInstalledPackages(flags, userId)?.list
-        }.getOrNull()
+        return InstalledPackagesCompat.getInstalledPackagesFromService(flags, userId)
     }
 
     /**
