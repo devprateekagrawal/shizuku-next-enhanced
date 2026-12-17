@@ -117,6 +117,12 @@ fun SetupScreen(onFinish: () -> Unit, initialPage: Int = 0) {
 
     val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, PAGES - 1), pageCount = { PAGES })
 
+    // One UI renders the pages through a when(page) block, not a HorizontalPager, so the
+    // PagerState above is never laid out on that path: animateScrollToPage would suspend
+    // waiting for a layout that never comes, leaving Continue and Back dead while only Skip
+    // (a direct onFinish) works. Drive the One UI page with a plain index instead.
+    var oneUiPage by rememberSaveable { mutableIntStateOf(initialPage.coerceIn(0, PAGES - 1)) }
+
     // The chosen method, so the rest of the pages can tell whether wireless is even on the table.
     // Read from the setting rather than probed: asking for root here would put a superuser
     // prompt in the middle of a welcome screen, and the card says what root needs anyway.
@@ -185,9 +191,10 @@ fun SetupScreen(onFinish: () -> Unit, initialPage: Int = 0) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+            BackHandler(enabled = oneUiPage > 0) { oneUiPage = (oneUiPage - 1).coerceAtLeast(0) }
             SetupOneUi(
-                page = pager.currentPage,
-                onPage = { scope.launch { pager.animateScrollToPage(it) } },
+                page = oneUiPage,
+                onPage = { oneUiPage = it.coerceIn(0, PAGES - 1) },
                 method = method,
                 wirelessSupported = wirelessSupported,
                 onMethod = { method = it },
