@@ -345,7 +345,10 @@ object UpdateHelper {
         }
 
     private fun requestLatestRelease(): Release {
-        val url = "https://api.github.com/repos/rushiranpise/Shizuku-Next/releases"
+        // This fork's OWN releases, not upstream's. Pointing this at another project's repo
+        // (e.g. rushiranpise/Shizuku-Next) made the in-app updater offer that project's build
+        // and the Update button install it over this fork, replacing it.
+        val url = "https://api.github.com/repos/devprateekagrawal/shizuku-next-enhanced/releases"
         val request =
             Request.Builder()
                 .url(url)
