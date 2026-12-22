@@ -69,6 +69,7 @@ import moe.shizuku.manager.manage.FirewallChain
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.manage.PrivateDns
 import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.ui.Detail
@@ -235,6 +236,9 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
     // before the lock, which is a state even while the phone is unlocked.
     if (RingerLock.hasWorkToDo()) add(Detail.RINGER_LOCK)
 
+    // Private DNS is doing something when a hostname is in force.
+    if (PrivateDns.readState(context)?.mode == PrivateDns.Mode.HOSTNAME) add(Detail.PRIVATE_DNS)
+
     // The rotation row is doing something when its switch is on and any app has a mode.
     if (RotationOverride.isSupported() && RotationOverride.hasWorkToDo()) {
         add(Detail.ROTATION)
@@ -279,6 +283,7 @@ internal fun labEntries(
     LabEntry(R.string.tab_display, R.string.labs_plain_display, ProtoIcons.display, Detail.DISPLAY),
     // The platform added this change with Android 16.
     if (RotationOverride.isSupported()) LabEntry(R.string.tab_rotation, R.string.labs_plain_rotation, ProtoIcons.rotate, Detail.ROTATION) else null,
+    if (PrivateDns.isSupported()) LabEntry(R.string.tab_private_dns, R.string.labs_private_dns_plain, ProtoIcons.dns, Detail.PRIVATE_DNS) else null,
     LabEntry(R.string.tab_wifi_passwords, R.string.labs_plain_wifipw, ProtoIcons.wifikey, Detail.WIFI_PASSWORDS),
     LabEntry(R.string.tab_files, R.string.labs_plain_files, ProtoIcons.folder, Detail.FILES),
     LabEntry(R.string.tab_install, R.string.labs_plain_installer, ProtoIcons.download, Detail.INSTALL),

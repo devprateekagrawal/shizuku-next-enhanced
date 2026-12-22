@@ -111,6 +111,7 @@ import moe.shizuku.manager.ui.screen.ActivitiesScreen
 import moe.shizuku.manager.ui.screen.FilesScreen
 import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.GraceScreen
+import moe.shizuku.manager.ui.screen.PrivateDnsScreen
 import moe.shizuku.manager.ui.screen.HidingScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
@@ -184,6 +185,9 @@ enum class Detail(
 
     /** Holds the ringer mode while the keyguard is up, through the audio service's shell command. */
     RINGER_LOCK,
+
+    /** Private DNS mode and saved DNS profiles, with our NextDNS helper; the tile opens it too. */
+    PRIVATE_DNS,
     ACTIVITIES,
 
     /** Reboot, recovery, bootloader, power off and the sleep key, through the shell. */
@@ -247,6 +251,11 @@ enum class Detail(
         /** The detail that opens [feature]'s list. Every feature has exactly one. */
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
     }
+}
+
+/** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
+object OpenDetail {
+    var request by mutableStateOf<Detail?>(null)
 }
 
 /**
@@ -329,6 +338,13 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
                 val debugRequest = DebugNav.request
+                // A screen asked for from outside the app: the Private DNS picker's Manage profiles.
+                val openRequest = OpenDetail.request
+                LaunchedEffect(openRequest) {
+                    val wanted = openRequest ?: return@LaunchedEffect
+                    detail = wanted
+                    OpenDetail.request = null
+                }
                 LaunchedEffect(debugRequest) {
                     val r = debugRequest ?: return@LaunchedEffect
                     if (r.clearDetail) detail = null
@@ -467,6 +483,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.FORCE_DARK -> ForceDarkScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null }
+                            )
+
+                            Detail.PRIVATE_DNS -> PrivateDnsScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = null }
                             )
