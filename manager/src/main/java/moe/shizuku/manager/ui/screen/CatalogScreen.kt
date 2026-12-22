@@ -376,7 +376,7 @@ fun CatalogScreen(
                         icon = ProtoIcons.filter,
                         label = stringResource(R.string.proto_catalog_filter),
                         onClick = { filterSheet = true },
-                        active = sort != CatalogSort.UPDATED || category != null || updatedWithin != UpdatedWithin.ANY
+                        active = sort != CatalogSort.RELEASED || category != null || updatedWithin != UpdatedWithin.ANY
                     )
                 }
             )
@@ -432,7 +432,7 @@ fun CatalogScreen(
                                     if (installing == repo.fullName) R.string.modules_catalog_installing
                                     else R.string.proto_catalog_get
                                 ),
-                                onClick = { apkUrl?.let { installApk(repo, it) } },
+                                onClick = { installApk(repo) },
                                 kind = ProtoBtnKind.TONAL,
                                 small = true,
                                 enabled = apkUrl != null && installing != repo.fullName
