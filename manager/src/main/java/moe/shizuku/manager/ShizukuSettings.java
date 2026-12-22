@@ -78,6 +78,14 @@ public class ShizukuSettings {
         /** Whether quick tiles refuse changes while the device is locked. */
         public static final String KEY_SECURE_QUICK_TILES = "secure_quick_tiles";
 
+        /** The modes the network mode tile steps through, as comma-separated enum names. */
+        public static final String KEY_NETWORK_MODE_CYCLE = "network_mode_cycle";
+
+        /** The SIM the network mode tile targets: 0 auto, 1 SIM 1, 2 SIM 2, 3 both. */
+        public static final String KEY_NETWORK_MODE_TARGET_SIM = "network_mode_target_sim";
+        /** What a tap on the network mode tile does: false = the next mode, true = ask with a list. */
+        public static final String KEY_NETWORK_MODE_TILE_ASK = "network_mode_tile_ask";
+
         /** Whether creating a grant has to be confirmed with device authentication. */
         public static final String KEY_REQUIRE_GRANT_AUTHENTICATION = "require_grant_authentication";
         public static final String KEY_UPDATE_MODE = "update_mode";
@@ -871,5 +879,32 @@ public class ShizukuSettings {
 
     public static int getUpdateMode() {
         return getPreferences().getInt(Keys.KEY_UPDATE_MODE, UpdateMode.STABLE);
+    }
+
+    /** The stored network mode tile cycle, as comma-separated mode names. */
+    public static String getNetworkModeCycle() {
+        return getPreferences().getString(
+                Keys.KEY_NETWORK_MODE_CYCLE, "PREFERRED_5G,PREFERRED_4G");
+    }
+
+    public static void setNetworkModeCycle(String value) {
+        getPreferences().edit().putString(Keys.KEY_NETWORK_MODE_CYCLE, value).apply();
+    }
+
+    /** The stored network mode target SIM value. */
+    public static int getNetworkModeTargetSim() {
+        return getPreferences().getInt(Keys.KEY_NETWORK_MODE_TARGET_SIM, 0);
+    }
+
+    public static void setNetworkModeTargetSim(int value) {
+        getPreferences().edit().putInt(Keys.KEY_NETWORK_MODE_TARGET_SIM, value).apply();
+    }
+
+    public static boolean getNetworkModeTileAsk() {
+        return getPreferences().getBoolean(Keys.KEY_NETWORK_MODE_TILE_ASK, false);
+    }
+
+    public static void setNetworkModeTileAsk(boolean value) {
+        getPreferences().edit().putBoolean(Keys.KEY_NETWORK_MODE_TILE_ASK, value).apply();
     }
 }

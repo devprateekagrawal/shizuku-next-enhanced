@@ -227,6 +227,12 @@ enum class Detail(
     /** What a tap on the Shell tile does: open the Shell, or run one bookmark. */
     SHELL_TILE,
 
+    /** Upstream d3ec5960: step the phone between 4G and 5G from Labs and a quick settings tile. */
+    NETWORK_MODE,
+
+    /** How the Network mode tile reads, opened from Quick tiles. */
+    NETWORK_MODE_TILE,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -250,6 +256,7 @@ enum class Detail(
             HIDE_CUSTOM_KEYBOARD -> HIDING
             // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
             SHELL_TILE -> shellTileParent
+            NETWORK_MODE_TILE -> nmTileParent
             else -> null
         }
 
@@ -261,6 +268,9 @@ enum class Detail(
 
 /** Where Back from the Shell tile screen goes: the screen that opened it, or the grid. */
 var shellTileParent: Detail? = null
+
+/** Where Back from the Network mode tile explainer goes. */
+var nmTileParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -352,6 +362,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 LaunchedEffect(openRequest) {
                     val wanted = openRequest ?: return@LaunchedEffect
                     if (wanted == Detail.SHELL_TILE) shellTileParent = null
+                    if (wanted == Detail.NETWORK_MODE_TILE) nmTileParent = null
                     detail = wanted
                     OpenDetail.request = null
                 }
@@ -527,7 +538,19 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.QUICK_TILES -> QuickTilesScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = null },
-                                onOpenShellTile = { shellTileParent = Detail.QUICK_TILES; detail = Detail.SHELL_TILE }
+                                onOpenShellTile = { shellTileParent = Detail.QUICK_TILES; detail = Detail.SHELL_TILE },
+                                onOpenNetworkModeTile = { nmTileParent = Detail.QUICK_TILES; detail = Detail.NETWORK_MODE_TILE }
+                            )
+
+                            Detail.NETWORK_MODE -> moe.shizuku.manager.ui.screen.NetworkModeScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null }
+                            )
+
+                            Detail.NETWORK_MODE_TILE -> moe.shizuku.manager.ui.screen.NetworkModeTileScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenSettings = { detail = Detail.NETWORK_MODE }
                             )
 
                             Detail.WIFI_PASSWORDS -> WifiPasswordsScreen(

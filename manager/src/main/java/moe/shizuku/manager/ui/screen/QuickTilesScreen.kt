@@ -75,6 +75,7 @@ fun QuickTilesScreen(
     bottomPadding: Dp,
     onBack: () -> Unit,
     onOpenShellTile: (() -> Unit)? = null,
+    onOpenNetworkModeTile: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var tiles by remember { mutableStateOf<List<QuickTiles.Tile>?>(null) }
@@ -90,10 +91,23 @@ fun QuickTilesScreen(
     val shellPlain = shellTarget?.let { stringResource(R.string.shell_tile_qs_runs, it.name) }
         ?: stringResource(R.string.shell_tile_qs_opens)
     val settingsLabel = stringResource(R.string.shell_tile_title)
+    // The Network mode tile has its own explainer too: what a tap does (next mode, or ask first).
+    val nmTileClass = moe.shizuku.manager.service.NetworkModeTileService::class.java.name
+    val nmPlain = stringResource(
+        if (moe.shizuku.manager.ShizukuSettings.getNetworkModeTileAsk()) R.string.network_mode_tap_ask
+        else R.string.network_mode_tap_next
+    )
+    val nmLabel = stringResource(R.string.network_mode_tile_title)
+
+    // The Private DNS profile tile shares its name with the Private DNS hiding-signal tile: a second line tells them apart.
+    val pdnsTileClass = moe.shizuku.manager.service.PrivateDnsTileService::class.java.name
+    val pdnsPlain = stringResource(R.string.labs_private_dns_plain)
 
     /** The settings a tile row opens (if any), with its plain line and gear label; null for a plain switch row. */
     fun extra(tile: QuickTiles.Tile): Triple<(() -> Unit)?, String, String>? = when (tile.component.className) {
         shellTileClass -> onOpenShellTile?.let { Triple(it, shellPlain, settingsLabel) }
+        nmTileClass -> onOpenNetworkModeTile?.let { Triple(it, nmPlain, nmLabel) }
+        pdnsTileClass -> Triple(null, pdnsPlain, "")
         else -> null
     }
 
