@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -145,7 +146,16 @@ private fun BentoButton(
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, fontSize = if (small) 13.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // One line, as the frame's `white-space: nowrap`. A wider system font would cut the end
+        // off ("Start Shizuku now" lost "now"), so the label steps down a little instead.
+        val size = if (small) 13.sp else 14.sp
+        Text(
+            text,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = size, stepSize = 0.5.sp)
+        )
     }
 }
 

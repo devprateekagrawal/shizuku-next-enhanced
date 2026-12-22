@@ -63,8 +63,8 @@ internal fun Modifier.oneUiHomeBleed(): Modifier = layout { m, c ->
 
 /** `.row` with a trailing Start button (the prototype's `btn:` rows). */
 @Composable
-private fun StartRow(label: String, plain: String, icon: androidx.compose.ui.graphics.vector.ImageVector, kind: ProtoBtnKind, enabled: Boolean, onClick: () -> Unit) {
-    ProtoRow(label, plain = plain, lead = { ProtoRowIcon(icon) }) {
+private fun StartRow(label: String, plain: String, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, kind: ProtoBtnKind, enabled: Boolean, onClick: () -> Unit) {
+    ProtoRow(label, plain = plain, lead = { ProtoRowIcon(icon, name) }) {
         ProtoButton(stringResource(R.string.proto_start), onClick = onClick, kind = kind, small = true, enabled = enabled)
     }
 }
@@ -85,16 +85,16 @@ internal fun OneUiStartGroup(
     val can = !running && !starting
     val rows = buildList<@Composable () -> Unit> {
         if (wirelessSupported) add {
-            StartRow(stringResource(R.string.proto_home_wireless), stringResource(R.string.proto_home_wireless_plain), ProtoIcons.wifi, ProtoBtnKind.PRIMARY, can, onWireless)
+            StartRow(stringResource(R.string.proto_home_wireless), stringResource(R.string.proto_home_wireless_plain), ProtoIcons.wifi, "wifi", ProtoBtnKind.PRIMARY, can, onWireless)
         }
         add {
-            StartRow(stringResource(R.string.proto_home_usb), stringResource(R.string.proto_home_usb_plain), ProtoIcons.usb, ProtoBtnKind.TONAL, can, onUsb)
+            StartRow(stringResource(R.string.proto_home_usb), stringResource(R.string.proto_home_usb_plain), ProtoIcons.usb, "usb", ProtoBtnKind.TONAL, can, onUsb)
         }
         add {
             StartRow(
                 stringResource(R.string.proto_home_root),
                 if (rootAvailable) rootPlain else stringResource(R.string.proto_home_root_none),
-                ProtoIcons.key, ProtoBtnKind.TONAL, can && rootAvailable, onRoot
+                ProtoIcons.key, "key", ProtoBtnKind.TONAL, can && rootAvailable, onRoot
             )
         }
         add {
@@ -356,9 +356,9 @@ internal fun OneUiStartMethods(
                     title = stringResource(R.string.proto_setup_switches),
                     plain = stringResource(R.string.proto_setup_switches_plain),
                     rows = buildList<@Composable () -> Unit> {
-                        add { ProtoRow(stringResource(R.string.proto_setup_dev), lead = { ProtoRowIcon(ProtoIcons.dev) }) { ProtoButton(open, onClick = onOpenDeveloper, small = true) } }
-                        add { ProtoRow(stringResource(R.string.proto_home_usb), lead = { ProtoRowIcon(ProtoIcons.usb) }) { ProtoButton(open, onClick = onOpenUsb, small = true) } }
-                        if (wirelessSupported) add { ProtoRow(stringResource(R.string.proto_home_wireless), lead = { ProtoRowIcon(ProtoIcons.wifi) }) { ProtoButton(open, onClick = onOpenWireless, small = true) } }
+                        add { ProtoRow(stringResource(R.string.proto_setup_dev), lead = { ProtoRowIcon(ProtoIcons.dev, "dev") }) { ProtoButton(open, onClick = onOpenDeveloper, small = true) } }
+                        add { ProtoRow(stringResource(R.string.proto_home_usb), lead = { ProtoRowIcon(ProtoIcons.usb, "usb") }) { ProtoButton(open, onClick = onOpenUsb, small = true) } }
+                        if (wirelessSupported) add { ProtoRow(stringResource(R.string.proto_home_wireless), lead = { ProtoRowIcon(ProtoIcons.wifi, "wifi") }) { ProtoButton(open, onClick = onOpenWireless, small = true) } }
                     },
                 )
             }
@@ -367,12 +367,12 @@ internal fun OneUiStartMethods(
                     modifier = Modifier.oneUiHomeBleed(),
                     title = stringResource(R.string.proto_setup_other),
                     rows = listOf(
-                        { StartRow(stringResource(R.string.home_system_title), stringResource(R.string.proto_setup_system_plain), ProtoIcons.shield, ProtoBtnKind.TONAL, can, onSystem) },
+                        { StartRow(stringResource(R.string.home_system_title), stringResource(R.string.proto_setup_system_plain), ProtoIcons.shield, "shield", ProtoBtnKind.TONAL, can, onSystem) },
                         {
                             StartRow(
                                 stringResource(R.string.home_root_title),
                                 if (rootAvailable) rootPlain else stringResource(R.string.proto_setup_root_none),
-                                ProtoIcons.key, ProtoBtnKind.TONAL, can && rootAvailable, onRoot
+                                ProtoIcons.key, "key", ProtoBtnKind.TONAL, can && rootAvailable, onRoot
                             )
                         },
                     ),
@@ -387,7 +387,7 @@ internal fun OneUiStartMethods(
                             ProtoRow(
                                 stringResource(R.string.proto_setup_nowifi_row),
                                 plain = stringResource(R.string.proto_setup_nowifi_plain),
-                                lead = { ProtoRowIcon(ProtoIcons.wifi) },
+                                lead = { ProtoRowIcon(ProtoIcons.wifi, "wifi") },
                                 onClick = if (noWifiEnabled) ({ onNoWifi(!noWifi) }) else null,
                             ) { ExpressiveSwitch(checked = noWifi, onCheckedChange = if (noWifiEnabled) onNoWifi else null) }
                         }
@@ -395,7 +395,7 @@ internal fun OneUiStartMethods(
                             ProtoRow(
                                 stringResource(R.string.settings_tcp_mode),
                                 plain = stringResource(R.string.proto_setup_tcp_plain),
-                                lead = { ProtoRowIcon(ProtoIcons.usb) },
+                                lead = { ProtoRowIcon(ProtoIcons.usb, "usb") },
                                 onClick = { onTcp(!tcpMode) },
                             ) { ExpressiveSwitch(checked = tcpMode, onCheckedChange = onTcp) }
                         }

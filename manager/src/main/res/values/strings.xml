@@ -1712,7 +1712,7 @@
     <string name="home_bento_root_body">Root is here, so no debugging connection is needed.</string>
     <string name="home_bento_root_none">No root here, so starts fall back to wireless.</string>
     <string name="home_bento_pair">Pair &amp; other methods</string>
-    <string name="home_bento_pair_body">Pair with a code, or copy the ADB command for a computer.</string>
+    <string name="home_bento_pair_body">Pair with a code, start via System UID, or copy the ADB command.</string>
     <string name="home_bento_open_arrow">Open ›</string>
     <string name="home_bento_sheet_pair_body">Pair this phone with the code from Wireless debugging.</string>
     <string name="home_bento_allowed_apps">Allowed apps</string>

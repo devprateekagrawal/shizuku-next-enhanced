@@ -391,8 +391,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         (detailDesign == Design.BENTO || detailDesign == Design.APPLE)
                     val phoneTabs = phoneTabsFor(detailDesign)
                     val tabLabels = phoneTabs.map { stringResource(it.label) }
-                    // Apple's back button names where it goes (`.bk` + the previous title).
+                    // Apple's back button names where it goes (`.bk` + the previous title). Home's
+                    // title is "Shizuku", not its tab label, so a screen pushed from Home says that.
+                    val homeTitle = stringResource(R.string.header_home_title)
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
+                        else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalBackLabel provides backLabel) {
