@@ -473,6 +473,8 @@ fun ProtoRow(
     padding: PaddingValues? = null,
     /** Caps the plain line (long catalog descriptions); unlimited by default. */
     plainMaxLines: Int = Int.MAX_VALUE,
+    /** `.dangerrow .rl`: the label in red. */
+    labelColor: Color? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -495,7 +497,7 @@ fun ProtoRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = cs.onSurface, lineHeight = t.label * 1.3f)
+                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f)
                 if (badge != null) ProtoBadge(badge)
             }
             if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -550,21 +552,21 @@ private fun appleIconColor(name: String): Color = when (name) {
 
 /** `.ri`: the leading icon of a row. [name] is the prototype's icon name (for Apple's colours). */
 @Composable
-fun ProtoRowIcon(icon: ImageVector, name: String = "") {
+fun ProtoRowIcon(icon: ImageVector, name: String = "", /** `.dangerrow .ri`: the glyph in red. */ tint: Color? = null) {
     val cs = MaterialTheme.colorScheme
     when (LocalDesign.current) {
         Design.BENTO -> {
             val hiding = name == "hiding" || name == "grace" || name == "restart"
             val dc = moe.shizuku.manager.ui.theme.LocalDesignColors.current
             Box(Modifier.size(34.dp).background(if (hiding) dc.hideSoft else cs.primaryContainer, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(19.dp), tint = if (hiding) dc.hide else cs.primary)
+                Icon(icon, null, Modifier.size(19.dp), tint = tint ?: if (hiding) dc.hide else cs.primary)
             }
         }
-        Design.APPLE -> Box(Modifier.padding(top = 1.dp).size(29.dp).background(appleIconColor(name), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+        Design.APPLE -> Box(Modifier.padding(top = 1.dp).size(29.dp).background(if (tint != null) Color(0xFFFF3B30) else appleIconColor(name), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
         }
         Design.ONEUI -> Box(Modifier.size(38.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = cs.primary)
+            Icon(icon, null, Modifier.size(20.dp), tint = tint ?: cs.primary)
         }
         Design.EXPRESSIVE -> {
             val (bg, fg, shape) = when (name) {
@@ -573,7 +575,7 @@ fun ProtoRowIcon(icon: ImageVector, name: String = "") {
                 else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, RoundedCornerShape(14.dp))
             }
             Box(Modifier.size(40.dp).background(bg, shape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = fg)
+                Icon(icon, null, Modifier.size(22.dp), tint = tint ?: fg)
             }
         }
     }
@@ -621,6 +623,8 @@ fun ProtoHero(
     accent: Color = MaterialTheme.colorScheme.primary,
     control: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** A line under [plain] in the hero's text colour, e.g. Private DNS's hostname (`.pdhost`). */
+    extra: (@Composable (color: Color) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -678,6 +682,7 @@ fun ProtoHero(
             modifier = Modifier.padding(top = when (design) { Design.ONEUI -> 14.dp; Design.EXPRESSIVE -> 16.dp; Design.APPLE -> if (control != null) 16.dp else 12.dp; else -> 12.dp }, bottom = if (design == Design.ONEUI || design == Design.EXPRESSIVE) 4.dp else 2.dp)
         )
         Text(plain, fontSize = plainSize, lineHeight = plainSize * 1.4f, color = plainColor)
+        if (extra != null) extra(fg)
         if (actions != null) {
             Row(Modifier.fillMaxWidth().padding(top = if (design == Design.APPLE) 14.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }

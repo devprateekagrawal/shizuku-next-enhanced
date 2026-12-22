@@ -1,6 +1,8 @@
 package moe.shizuku.manager.ui.component
 
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.BorderStroke
@@ -312,9 +314,12 @@ fun ProtoMenuSheet(
     ) {
         val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
         val base = if (design == Design.ONEUI) 20.dp else 34.dp
+        // `.sheet.menu{max-height:82%}`: a long list (DNS presets) scrolls inside, the scrim stays visible above.
+        val maxH = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
         Column(
             Modifier
                 .padding(outer)
+                .heightIn(max = maxH)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(bg)

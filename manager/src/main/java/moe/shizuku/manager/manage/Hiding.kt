@@ -1671,6 +1671,42 @@ object Hiding {
     /** Puts everything back, which is what anything that stops hiding does. */
     fun restoreAll(): Boolean = Signal.entries.fold(true) { all, signal -> restore(signal) && all }
 
+    private const val PDNS_MODE_ID = "global/private_dns_mode"
+    private const val PDNS_HOST_ID = "global/private_dns_specifier"
+
+    /**
+     * The Private DNS this app will put back - mode to hostname - while Hiding holds it off, or
+     * null when nothing is held. The Private DNS screen shows this instead of the "off" the
+     * hidden app is being shown.
+     */
+    fun heldPrivateDns(): Pair<String?, String?>? {
+        val saved = originals(Signal.PRIVATE_DNS)
+        if (saved.isEmpty()) return null
+        // A mode not written down was "off" (the hidden value is never recorded); one recorded
+        // as unset is Android's default, automatic.
+        val mode = if (saved.containsKey(PDNS_MODE_ID)) saved[PDNS_MODE_ID] ?: "opportunistic" else "off"
+        return mode to saved[PDNS_HOST_ID]
+    }
+
+    /**
+     * Changes what Hiding puts back for Private DNS, so a pick made while it holds is the one that
+     * comes back when the app closes or its grace ends, and the hidden app never sees it. Returns
+     * false when nothing is held, and the caller writes the setting itself.
+     */
+    fun replaceHeldPrivateDns(mode: String, hostname: String?): Boolean {
+        val saved = originals(Signal.PRIVATE_DNS)
+        if (saved.isEmpty()) return false
+        saved[PDNS_MODE_ID] = mode
+        if (!hostname.isNullOrEmpty()) saved[PDNS_HOST_ID] = hostname
+        writeOriginals(Signal.PRIVATE_DNS, saved)
+        return true
+    }
+
+    /** The app Hiding holds Private DNS for: the one in grace, else one on its list; null if none. */
+    fun privateDnsHolder(): String? =
+        if (heldPrivateDns() == null) null
+        else graceAppName() ?: appsFor(Signal.PRIVATE_DNS).firstOrNull()
+
     /**
      * Puts a signal back only when this app recorded hiding it.
      *
