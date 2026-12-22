@@ -37,7 +37,7 @@ import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.ProtoWarnLine
 import moe.shizuku.manager.ui.component.protoAvatarSize
 import moe.shizuku.manager.ui.component.protoGroupItems
-import moe.shizuku.manager.ui.component.protoSheetButtonHeight
+import moe.shizuku.manager.ui.component.protoBulkButtonHeight
 import moe.shizuku.manager.ui.theme.Design
 import moe.shizuku.manager.ui.theme.LocalDesign
 import moe.shizuku.manager.ui.theme.LocalDesignColors
@@ -1723,10 +1723,11 @@ fun LabsToggleScreen(
                     plain = stringResource(R.string.proto_bulk_plain),
                     doneLabel = stringResource(R.string.proto_cancel),
                     doneInStack = true,
+                    protoBody = LocalDesign.current == Design.APPLE || LocalDesign.current == Design.EXPRESSIVE,
                     onDismiss = { bulkSheet = false }
                 ) {
-                    // `.sheet-a` margin-top 16 (One UI; others keep the section's 12 until their pass).
-                    ProtoMenuSection(top = if (LocalDesign.current == Design.ONEUI) 16.dp else 12.dp) {
+                    // `.sheet-a` margin-top 16 (One UI, Apple, Expressive; Bento keeps the section's 12).
+                    ProtoMenuSection(top = if (LocalDesign.current == Design.BENTO) 12.dp else 16.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProtoButton(
                                 stringResource(if (signal != null) R.string.proto_bulk_hide_all else R.string.proto_bulk_block_all),
@@ -1734,7 +1735,7 @@ fun LabsToggleScreen(
                                 Modifier.fillMaxWidth(),
                                 kind = ProtoBtnKind.PRIMARY,
                                 enabled = canBulk,
-                                minHeight = protoSheetButtonHeight(),
+                                minHeight = protoBulkButtonHeight(),
                                 sheet = true
                             )
                             ProtoButton(
@@ -1742,7 +1743,7 @@ fun LabsToggleScreen(
                                 { bulkSheet = false; beginBulk(false) },
                                 Modifier.fillMaxWidth(),
                                 enabled = canBulk,
-                                minHeight = protoSheetButtonHeight(),
+                                minHeight = protoBulkButtonHeight(),
                                 sheet = true
                             )
                             ProtoButton(
@@ -1755,7 +1756,7 @@ fun LabsToggleScreen(
                                 Modifier.fillMaxWidth(),
                                 kind = ProtoBtnKind.TEXT,
                                 enabled = pinned.isNotEmpty(),
-                                minHeight = protoSheetButtonHeight(),
+                                minHeight = protoBulkButtonHeight(),
                                 sheet = true
                             )
                         }

@@ -253,6 +253,10 @@ fun protoSheetButtonHeight(): Dp? = when (LocalDesign.current) {
     else -> null
 }
 
+/** The bulk sheet is a plain `.sheet` (not `.menu`): Apple `.sheet .btn` is 50 tall. */
+@Composable
+fun protoBulkButtonHeight(): Dp? = if (LocalDesign.current == Design.APPLE) 50.dp else protoSheetButtonHeight()
+
 /** Chips in a wrapping row (`.chips`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -273,6 +277,8 @@ fun ProtoMenuSheet(
     closeLabel: String? = null,
     // The bulk sheet's Cancel is the last button of one `.sheet-a` stack (gap 8), not a second one.
     doneInStack: Boolean = false,
+    /** Apple/Expressive bulk sheet matched to the prototype on 2026-12-22: same sizes as One UI's. */
+    protoBody: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -280,7 +286,10 @@ fun ProtoMenuSheet(
     val d = dark()
     // One UI matched to the prototype on 2026-12-12 (h3 and `.sp` at the 1.4 body line height,
     // `.sp` at the 16px body size); the other designs keep their values until their own pass.
-    val oneUi = design == Design.ONEUI
+    val oneUi = design == Design.ONEUI || protoBody
+    // `.sheet h3` and `.sp` inherit `.phone` font-size and letter-spacing (Apple 17px, -.2px).
+    val bodySp = if (design == Design.APPLE) 17f else 16f
+    val track = if (protoBody && design == Design.APPLE) (-0.2).sp else TextUnit.Unspecified
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val (shape, outer, bg) = when (design) {
         Design.BENTO -> Triple(RoundedCornerShape(28.dp) as Shape, PaddingValues(8.dp), cs.surfaceContainer)
@@ -319,7 +328,7 @@ fun ProtoMenuSheet(
             // Existing sheets (no X) keep their title exactly as before; only an X sheet wraps it in a Row.
             if (closeLabel == null) Text(
                 title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
-                color = cs.onSurface, modifier = Modifier.padding(top = if (oneUi) 0.dp else 6.dp, bottom = 4.dp)
+                letterSpacing = track, color = cs.onSurface, modifier = Modifier.padding(top = if (oneUi) 0.dp else 6.dp, bottom = 4.dp)
             ) else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title, fontSize = 18.sp, lineHeight = if (oneUi) 25.2.sp else TextUnit.Unspecified, fontWeight = FontWeight.Bold,
@@ -332,12 +341,12 @@ fun ProtoMenuSheet(
                 ) { Icon(ProtoIcons.x, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant) }
             }
             if (plain != null) Text(
-                plain, fontSize = if (oneUi) 16.sp else 14.sp, lineHeight = if (oneUi) 22.4.sp else 19.sp,
-                color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = if (oneUi) 0.dp else 4.dp)
+                plain, fontSize = if (oneUi) bodySp.sp else 14.sp, lineHeight = if (oneUi) (bodySp * 1.4f).sp else 19.sp,
+                letterSpacing = track, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = if (oneUi) 0.dp else 4.dp)
             )
             content()
             if (doneLabel != null) Column(Modifier.fillMaxWidth().padding(top = if (doneInStack && oneUi) 8.dp else 16.dp)) {
-                ProtoButton(doneLabel, onDismiss, Modifier.fillMaxWidth(), kind = ProtoBtnKind.TEXT, minHeight = protoSheetButtonHeight(), sheet = true)
+                ProtoButton(doneLabel, onDismiss, Modifier.fillMaxWidth(), kind = ProtoBtnKind.TEXT, minHeight = if (protoBody) protoBulkButtonHeight() else protoSheetButtonHeight(), sheet = true)
             }
         }
     }
