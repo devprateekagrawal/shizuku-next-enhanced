@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the ADB port (feature #6, upstream 7df49768 + 9d1e1be3), worded as the prototype f6-adbport.js. -->
+<resources>
+    <string name="adbport_title">Keep the ADB port</string>
+    <string name="adbport_check_again">Check again</string>
+
+    <!-- Hero -->
+    <string name="adbport_hero_busy">Checking ADB settings…</string>
+    <string name="adbport_hero_busy_plain">Reading the kept port. This takes a moment.</string>
+    <string name="adbport_hero_unknown">Setting not confirmed</string>
+    <string name="adbport_hero_unknown_plain">Shizuku could not read the kept port. Check again, or choose how to check it before you change it.</string>
+    <string name="adbport_hero_on">Port %1$d is kept after reboot</string>
+    <string name="adbport_hero_on_plain">ADB opens this port every time the phone starts, so Shizuku can start without Wi-Fi or a new pairing.</string>
+    <string name="adbport_hero_off">No ADB port is kept</string>
+    <string name="adbport_hero_off_plain">After a reboot Shizuku needs wireless debugging, which needs Wi-Fi, or a start over USB.</string>
+    <string name="adbport_hero_off_plain_more">After a reboot Shizuku needs wireless debugging, which needs Wi-Fi, or a start over USB. Keep a port to start offline.</string>
+
+    <!-- Result notes -->
+    <string name="adbport_res_ok">Saved and checked</string>
+    <string name="adbport_res_ok_plain">The phone keeps port %1$d now. Whether adbd opens it is only seen after the next reboot.</string>
+    <string name="adbport_res_offok">Turned off</string>
+    <string name="adbport_res_offok_plain">No port opens by itself after the next reboot. A port open right now stays open until then.</string>
+    <string name="adbport_res_refused">Android refused the change</string>
+    <string name="adbport_res_refused_plain">Nothing was saved. Check that the chosen method has the rights: root, or Shizuku running as the system user.</string>
+    <string name="adbport_res_changed">The setting changed before saving</string>
+    <string name="adbport_res_changed_plain">Something else changed the kept port while you were deciding, so nothing was saved. Check the new value and try again.</string>
+    <string name="adbport_res_unknown">Could not confirm the save</string>
+    <string name="adbport_res_unknown_plain">The write ran, but reading it back failed. Check again before you try another change.</string>
+
+    <!-- Shell-only notes -->
+    <string name="adbport_shell_kept">Turning this off needs more rights</string>
+    <string name="adbport_shell_kept_plain">Shizuku runs as the shell user here, and Android only lets root or the system user change this. Turn it off with root, or start Shizuku through System UID.</string>
+    <string name="adbport_shell">Not available on this phone</string>
+    <string name="adbport_shell_plain">Only root or Shizuku running as the system user can keep a port. Here Shizuku runs as the shell user and SELinux is enforcing, so Android refuses it. TCP mode still opens the port until the next reboot.</string>
+
+    <string name="adbport_warn_network">Reachable from your network</string>
+    <string name="adbport_warn_network_plain">While the port is open, any device on the same Wi-Fi can try to connect to ADB. It still has to be allowed on this phone first.</string>
+
+    <!-- Group: Port -->
+    <string name="adbport_group_port">Port</string>
+    <string name="adbport_kept_after_reboot">Kept after reboot</string>
+    <string name="adbport_kept_unknown_plain">The value could not be read.</string>
+    <string name="adbport_kept_on_plain">adbd opens it on every boot.</string>
+    <string name="adbport_kept_off_plain">Nothing opens by itself on boot.</string>
+    <string name="adbport_value_busy">…</string>
+    <string name="adbport_value_unknown">Unknown</string>
+    <string name="adbport_value_off">Off</string>
+    <string name="adbport_last_confirmed">Last confirmed</string>
+    <string name="adbport_last_confirmed_plain">The last value Shizuku saved and read back.</string>
+    <string name="adbport_open_now">Open right now</string>
+    <string name="adbport_open_now_plain">adbd listens on this port until the next reboot.</string>
+    <string name="adbport_open_none_plain">No classic port is open right now.</string>
+    <string name="adbport_value_no">No</string>
+    <string name="adbport_port_to_keep">Port to keep</string>
+    <string name="adbport_port_diff_plain">Differs from the kept port %1$d. Keep it to switch.</string>
+    <string name="adbport_port_same_plain">The same port TCP mode uses.</string>
+    <string name="adbport_change_with">Can change it with</string>
+    <string name="adbport_change_with_plain">You confirm every change. Nothing is written on boot.</string>
+    <string name="adbport_change_with_shell_plain">Root, or Shizuku as the system user.</string>
+    <string name="adbport_change_with_stopped_plain">Start Shizuku first.</string>
+    <string name="adbport_with_root">Root</string>
+    <string name="adbport_with_shizuku">Shizuku</string>
+    <string name="adbport_with_both">Root or Shizuku</string>
+    <string name="adbport_with_nothing">Nothing now</string>
+
+    <!-- Actions -->
+    <string name="adbport_keep_n">Keep port %1$d</string>
+    <string name="adbport_turn_off">Turn off</string>
+
+    <!-- Group: Details -->
+    <string name="adbport_group_details">Details</string>
+    <string name="adbport_details_plain">The raw values behind this page. Tap one to see what it means.</string>
+    <string name="adbport_detail_kept">Kept port</string>
+    <string name="adbport_detail_open">Open port</string>
+    <string name="adbport_detail_server">Server</string>
+    <string name="adbport_detail_selinux">SELinux</string>
+    <string name="adbport_selinux_enforcing">Enforcing</string>
+    <string name="adbport_selinux_permissive">Permissive</string>
+    <string name="adbport_server_not_running">shizuku_server · not running</string>
+    <string name="adbport_gloss_persist">The system property adbd reads every time it starts. A port number here makes adbd listen on that port after every reboot. 0 or empty means no port is kept.</string>
+    <string name="adbport_gloss_service">The port adbd listens on right now (TCP mode). It is cleared on reboot.</string>
+    <string name="adbport_gloss_uid0">The Linux user ID of root. A Shizuku server started with root runs as it, and may change adbd\'s properties.</string>
+    <string name="adbport_gloss_uid1000">The Linux user ID of the Android system. A Shizuku server started through System UID runs as it, and may change adbd\'s properties, which the shell user may not.</string>
+    <string name="adbport_gloss_uid2000">The Linux user ID of the shell, the user adb runs commands as. A Shizuku server started with wireless debugging or USB runs as it. It may read adbd\'s properties but not change them while SELinux is enforcing.</string>
+    <string name="adbport_gloss_stopped">The Shizuku server process. It is not running, so this page can only read values Android lets any app read.</string>
+    <string name="adbport_gloss_enforcing">SELinux is the policy that decides which user may change which setting. Enforcing means it blocks what the policy does not allow, such as the shell user changing adbd\'s properties.</string>
+    <string name="adbport_gloss_permissive">SELinux is the policy that decides which user may change which setting. Permissive means it only logs, so the shell user may change adbd\'s properties here.</string>
+    <string name="adbport_gloss_close">Close</string>
+
+    <string name="adbport_footer">Turning this off does not close a port that is open now. Settings › Back up keeps the last confirmed port.</string>
+
+    <!-- Method sheet -->
+    <string name="adbport_method_title">Check and change with</string>
+    <string name="adbport_method_plain">Shizuku reads the kept port again with the method you pick, then asks you to confirm.</string>
+    <string name="adbport_method_root">Root</string>
+    <string name="adbport_method_root_plain">Uses su. Your root app may ask you to allow it.</string>
+    <string name="adbport_method_root_none">No root on this device.</string>
+    <string name="adbport_method_shizuku">Shizuku server</string>
+    <string name="adbport_method_shizuku_system">Runs as the system user, so Android allows it.</string>
+    <string name="adbport_method_shizuku_root">Runs as the root user, so Android allows it.</string>
+    <string name="adbport_method_shizuku_permissive">SELinux is permissive here, so Android allows it.</string>
+    <string name="adbport_method_shizuku_shell">Runs as the shell user here, so Android refuses it.</string>
+    <string name="adbport_method_shizuku_stopped">Start Shizuku first.</string>
+    <string name="adbport_method_unavailable">Not available</string>
+
+    <!-- Progress -->
+    <string name="adbport_checking_title">Checking ADB settings</string>
+    <string name="adbport_checking_root">Reading the kept port with root…</string>
+    <string name="adbport_checking_shizuku">Reading the kept port with Shizuku…</string>
+    <string name="adbport_saving_title">Saving</string>
+    <string name="adbport_saving_plain">Writing the port, then reading it back to check it.</string>
+
+    <!-- Confirms -->
+    <string name="adbport_kv_checked_with">Checked with</string>
+    <string name="adbport_kv_kept_now">Kept now</string>
+    <string name="adbport_kv_new">New setting</string>
+    <string name="adbport_kv_port">Port %1$d</string>
+    <string name="adbport_kv_shizuku_system">Shizuku (system)</string>
+    <string name="adbport_kv_shizuku_root">Shizuku (root)</string>
+    <string name="adbport_kv_shizuku_permissive">Shizuku (permissive)</string>
+    <string name="adbport_confirm_unknown">Current setting is unknown</string>
+    <string name="adbport_confirm_unknown_plain">Shizuku could not read the kept port. Saving may replace a port set outside this app.</string>
+    <string name="adbport_save_anyway">Save anyway</string>
+    <string name="adbport_confirm_off">Stop keeping the port?</string>
+    <string name="adbport_confirm_off_plain">After the next reboot, adbd won\'t open a port by itself. A port open right now stays open until then.</string>
+    <string name="adbport_confirm_keep">Keep port %1$d after reboot?</string>
+    <string name="adbport_confirm_keep_plain">Any device on your network can try ADB on this port after every reboot. It still needs your OK on this phone. Undoing it may need root again.</string>
+
+    <!-- Port edit -->
+    <string name="adbport_edit_title">Port to keep</string>
+    <string name="adbport_edit_plain">The port adbd opens on boot once you keep it. Saving here does not change the kept port by itself.</string>
+    <string name="adbport_edit_field">Port</string>
+    <string name="adbport_edit_low">Ports below 1024 may be refused. 5555 is the usual one.</string>
+    <string name="adbport_edit_save">Save</string>
+    <string name="adbport_edit_hint">TCP mode uses this port too.</string>
+    <string name="adbport_edit_saved">TCP port set to %1$s. The kept port is not changed.</string>
+
+    <!-- Rows elsewhere -->
+    <string name="adbport_line_busy">Checking ADB settings…</string>
+    <string name="adbport_line_unknown">Could not read the setting. Tap to check it.</string>
+    <string name="adbport_line_off">No port opens by itself after a reboot.</string>
+    <string name="adbport_line_on">Port %1$d opens on every boot, so Shizuku can start without Wi-Fi.</string>
+    <string name="adbport_not_here">Not here</string>
+    <string name="adbport_not_here_plain">Needs root or Shizuku running as the system user. Not available on this phone, so use TCP mode.</string>
+    <string name="home_kept_adb_port">Kept ADB port</string>
+    <string name="home_kept_adb_port_plain">Starts without Wi-Fi after a reboot.</string>
+    <string name="home_kept_adb_port_tile">Kept ADB port · %1$s</string>
+</resources>

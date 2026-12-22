@@ -236,6 +236,9 @@ enum class Detail(
     /** Upstream 4a170aab: every allow, deny and revoke, from the Apps tab and from Labs. */
     PERMISSION_HISTORY,
 
+    /** Upstream 7df49768: the ADB port kept after reboot, from Settings, Home and Start methods. */
+    ADB_PORT,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -260,6 +263,8 @@ enum class Detail(
             // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
             SHELL_TILE -> shellTileParent
             NETWORK_MODE_TILE -> nmTileParent
+            // Start methods opens it too, and Back returns there.
+            ADB_PORT -> adbPortParent
             else -> null
         }
 
@@ -274,6 +279,9 @@ var shellTileParent: Detail? = null
 
 /** Where Back from the Network mode tile explainer goes. */
 var nmTileParent: Detail? = null
+
+/** Where Back from Keep the ADB port goes: Start methods when opened there, else the grid. */
+var adbPortParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -437,6 +445,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
                         else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
                         else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
+                        else if (current.backParent == Detail.START_METHODS) stringResource(R.string.proto_methods_title)
                         else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
@@ -612,7 +621,17 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
                             Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
                             Detail.CONTRIBUTORS -> ContributorsScreen(onBack = { detail = null })
-                            Detail.START_METHODS -> HomeScreen(bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null })
+                            Detail.START_METHODS -> HomeScreen(
+                                bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null },
+                                onOpenDetail = { d ->
+                                    if (d == Detail.ADB_PORT) adbPortParent = Detail.START_METHODS
+                                    detail = d
+                                }
+                            )
+                            Detail.ADB_PORT -> moe.shizuku.manager.ui.screen.AdbPortScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent }
+                            )
                             Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
                             Detail.ACCESSIBILITY -> AccessibilityScreen(
                                 bottomPadding = 0.dp,
@@ -653,6 +672,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         returnFocus = tvReturn,
                         onOpenDetail = {
                             tvReturn.detail = it
+                            if (it == Detail.ADB_PORT) adbPortParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -666,7 +686,10 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 ShizukuSettings.setAlwaysShowNavigationBar(it)
                                 alwaysShowNavigationBar = it
                             },
-                            onOpenDetail = { detail = it },
+                            onOpenDetail = {
+                                if (it == Detail.ADB_PORT) adbPortParent = null
+                                detail = it
+                            },
                             onRunSetup = onRunSetup,
                             grantedCount = grantedCount,
                             onGrantedCount = { grantedCount = it }

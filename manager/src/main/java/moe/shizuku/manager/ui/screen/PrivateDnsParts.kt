@@ -104,6 +104,8 @@ internal fun PdField(
     placeholder: String,
     hostname: Boolean = false,
     maxLength: Int = Int.MAX_VALUE,
+    /** A number field (the kept ADB port): the number pad, and only digits are taken. */
+    digits: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -111,13 +113,13 @@ internal fun PdField(
         Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 5.dp))
         BasicTextField(
             value = value,
-            onValueChange = { onValueChange(it.take(maxLength)) },
+            onValueChange = { onValueChange((if (digits) it.filter(Char::isDigit) else it).take(maxLength)) },
             singleLine = true,
             textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = cs.onSurface),
             cursorBrush = SolidColor(cs.primary),
             keyboardOptions = if (hostname) KeyboardOptions(
                 capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri
-            ) else KeyboardOptions.Default,
+            ) else if (digits) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 Box(

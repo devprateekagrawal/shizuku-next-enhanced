@@ -22,6 +22,7 @@ import moe.shizuku.manager.ui.component.ProtoGroup
 import moe.shizuku.manager.ui.component.ProtoHero
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoChevron
 import moe.shizuku.manager.ui.component.ProtoTone
 import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -698,6 +699,7 @@ fun HomeScreen(
                     tcpModeOn = checked
                 }
             },
+            onAdbPort = { onOpenDetail(Detail.ADB_PORT) },
             adbCommand = Starter.adbCommand,
             onCopyCommand = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -734,6 +736,9 @@ fun HomeScreen(
         }
     } else
     Column(modifier = Modifier.fillMaxSize()) {
+        // The kept ADB port (feature #6): read only where something can keep one or one is kept.
+        val (adbPortInfo, adbPortLoading) = rememberAdbPortInfo(onlyIfOffered = true)
+        val adbPortShown = adbPortInfo?.offer == true
         TopAppBar(
             title = { Text(stringResource(R.string.header_home_title)) },
             subtitle = stringResource(R.string.header_home_sub),
@@ -1281,6 +1286,14 @@ fun HomeScreen(
                         )
                     }
                 }
+                if (adbPortShown) item {
+                    BentoLinkTile(
+                        icon = ProtoIcons.pin,
+                        title = stringResource(R.string.home_kept_adb_port_tile, adbPortValue(adbPortInfo, adbPortLoading)),
+                        body = adbPortLine(adbPortInfo, adbPortLoading),
+                        onClick = { onOpenDetail(Detail.ADB_PORT) }
+                    )
+                }
                 item { BentoHeading(stringResource(R.string.home_bento_quick_heading)) }
                 item {
                     val colors = LocalDesignColors.current
@@ -1371,6 +1384,17 @@ fun HomeScreen(
                         startingMethodLabelRes = startingMethodLabelRes(startMethod),
                         uid = uid,
                         startMethodLabelRes = startMethodLabelRes(startMethod),
+                        adbPortRow = if (!adbPortShown) null else ({
+                            val keptOn = (adbPortInfo?.kept ?: 0) > 0 && !adbPortLoading
+                            ProtoRow(
+                                stringResource(R.string.home_kept_adb_port),
+                                plain = if (keptOn) stringResource(R.string.home_kept_adb_port_plain) else null,
+                                onClick = { onOpenDetail(Detail.ADB_PORT) }
+                            ) {
+                                ProtoValue(adbPortValue(adbPortInfo, adbPortLoading))
+                                ProtoChevron()
+                            }
+                        }),
                         actions = if (design != Design.APPLE) null else ({
                             val starting = startStatus is StartStatus.Starting
                             if (running) {
@@ -2420,6 +2444,8 @@ private fun OneUiHomeStatus(
     @StringRes startingMethodLabelRes: Int,
     uid: Int,
     @StringRes startMethodLabelRes: Int,
+    /** "Kept ADB port N ›" at the end of Service status, where the kept port is offered. */
+    adbPortRow: (@Composable () -> Unit)? = null,
     /** Apple keeps the server's actions in the hero (`.hero-a`); One UI and Expressive float them. */
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -2457,7 +2483,8 @@ private fun OneUiHomeStatus(
                 layout(c.maxWidth, p.height) { p.place(-side.roundToPx(), 0) }  // undo its side
             },
             title = stringResource(R.string.home_oneui_service_status),
-            rows = rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } },
+            rows = rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } } +
+                listOfNotNull(adbPortRow),
         )
     }
 }

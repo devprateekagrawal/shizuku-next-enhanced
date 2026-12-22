@@ -418,6 +418,24 @@ internal fun BentoOpenTile(
     }
 }
 
+/** A full-width tile that opens a page: icon, title with its value, and one sentence (the kept ADB port). */
+@Composable
+internal fun BentoLinkTile(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    BentoCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+        BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
+        Spacer(Modifier.height(4.dp))
+        BentoTitle(title)
+        BentoSmall(body)
+    }
+}
+
 /** A quick switch: the feature's colour, its switch in the corner, and how many apps it holds. */
 @Composable
 internal fun BentoQuickTile(

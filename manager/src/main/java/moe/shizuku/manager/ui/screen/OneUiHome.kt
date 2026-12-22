@@ -289,6 +289,8 @@ internal fun OneUiStartMethods(
     onNoWifi: (Boolean) -> Unit,
     tcpMode: Boolean,
     onTcp: (Boolean) -> Unit,
+    /** Opens Keep the ADB port, linked under TCP mode. */
+    onAdbPort: () -> Unit,
     adbCommand: String,
     onCopyCommand: () -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
@@ -403,6 +405,8 @@ internal fun OneUiStartMethods(
                                 onClick = { onTcp(!tcpMode) },
                             ) { ExpressiveSwitch(checked = tcpMode, onCheckedChange = onTcp) }
                         }
+                        // The kept port: a link to its page, or why this phone cannot keep one.
+                        add { AdbPortLinkRow(onAdbPort) }
                     },
                 )
             }

@@ -32,6 +32,9 @@ object DebugNav {
     /** `--es sub X`: a page inside a screen (modrepo: Find modules; logview: newest saved recording). */
     var sub by mutableStateOf<String?>(null)
 
+    /** `--es adbport STATE`: Keep the ADB port seeded with a fake state (feature #6, see AdbPortScreen). */
+    var adbPort by mutableStateOf<String?>(null)
+
     /** `--ez alerts true`: show every Home alert (row 44 captures). */
     var alerts by mutableStateOf(false)
 
@@ -51,6 +54,7 @@ object DebugNav {
             }
         }
         sub = intent.getStringExtra("sub")
+        adbPort = intent.getStringExtra("adbport")
         alerts = intent.getBooleanExtra("alerts", false)
         // `--es hold PKG`: hold PKG as if it just left the screen, 6:41 of its grace left (row 6).
         moe.shizuku.manager.manage.Hiding.debugHold(intent.getStringExtra("hold"), 401_000L)
