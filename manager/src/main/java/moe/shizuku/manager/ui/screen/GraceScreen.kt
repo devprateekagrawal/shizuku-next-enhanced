@@ -83,7 +83,7 @@ private data class CustomTarget(val packageName: String, val text: String, val l
  * A grace each, per app, for how long the settings stay hidden after the app leaves the front
  * (the prototype's Recovery grace page): two notes, the hiding notification as it stands, then
  * every app on any hiding list with its chips - Off, 5 min, 10 min, the last custom value (once
- * there is one) and Custom, which asks for any number of minutes. Off is the default.
+ * there is one) and Custom, which asks for any number of minutes. A newly listed app starts at 10 minutes (Hiding.GRACE_DEFAULT_MINUTES).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

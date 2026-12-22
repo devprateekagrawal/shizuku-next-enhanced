@@ -192,6 +192,15 @@ object Hiding {
     /** The two fixed choices the grace picker offers before "last used" and "custom". */
     val GRACE_PRESETS = listOf(5, 10)
 
+    /**
+     * The grace an app gets when it is first put on a list. The user can still pick Off, 5, 10 or
+     * Custom for it afterwards; a value they picked, Off included, is never replaced by this.
+     */
+    const val GRACE_DEFAULT_MINUTES = 10
+
+    /** Set once the apps listed before the default existed have been given it. */
+    private const val PREF_GRACE_DEFAULT_DONE = "hiding_grace_default_done"
+
     const val ACTION_RESTORE_HIDING = "moe.shizuku.manager.action.RESTORE_HIDING"
     const val ACTION_RESUME_HIDING = "moe.shizuku.manager.action.RESUME_HIDING"
 
@@ -456,13 +465,17 @@ object Hiding {
     // ---- recovery grace ----------------------------------------------------------
 
     /**
-     * The whole per-app grace table, package to minutes.
+     * The whole per-app grace table, package to minutes, including apps the user set to Off (0).
      *
-     * A grace of 0 is the same as not being in the table and is stored as absence, so the common
-     * case - no grace anywhere - is an empty set and the behaviour that was there before this
-     * feature: the settings go back the moment the app is no longer in front.
+     * Off is written down as 0 rather than left out, so "the user chose Off" stays apart from
+     * "this app was never given a grace" - only the second gets [GRACE_DEFAULT_MINUTES].
      */
-    private fun graceTable(): Map<String, Int> =
+    private fun graceTable(): Map<String, Int> {
+        giveDefaultGraceOnce()
+        return readGraceTable()
+    }
+
+    private fun readGraceTable(): Map<String, Int> =
         ShizukuSettings.getPreferences().getStringSet(PREF_GRACE_MINUTES, emptySet())
             .orEmpty()
             .mapNotNull { entry ->
@@ -470,23 +483,46 @@ object Hiding {
                 if (at <= 0) return@mapNotNull null
                 val pkg = entry.substring(0, at)
                 val minutes = entry.substring(at + 1).toIntOrNull() ?: return@mapNotNull null
-                if (minutes <= 0) null else pkg to minutes.coerceAtMost(GRACE_MINUTES_MAX)
+                pkg to minutes.coerceIn(0, GRACE_MINUTES_MAX)
             }
             .toMap()
 
-    /** The grace this app is given, in minutes; 0 means the old behaviour of an immediate restore. */
-    fun graceMinutesFor(packageName: String): Int = graceTable()[packageName] ?: 0
-
-    fun setGraceMinutesFor(packageName: String, minutes: Int) {
-        val clamped = minutes.coerceIn(0, GRACE_MINUTES_MAX)
-        val entries = graceTable().toMutableMap()
-        if (clamped <= 0) entries.remove(packageName) else entries[packageName] = clamped
+    private fun writeGraceTable(entries: Map<String, Int>) {
         ShizukuSettings.getPreferences().edit()
             .putStringSet(
                 PREF_GRACE_MINUTES,
                 entries.map { (pkg, m) -> "$pkg$GRACE_SEP$m" }.toSet()
             )
             .apply()
+    }
+
+    /**
+     * One time only: apps that were already listed before the default existed and have no grace
+     * get [GRACE_DEFAULT_MINUTES], as if they had just been added. Before this, Off was stored as
+     * absence, so an app with no entry is treated as never set.
+     */
+    private fun giveDefaultGraceOnce() {
+        val prefs = ShizukuSettings.getPreferences()
+        if (prefs.getBoolean(PREF_GRACE_DEFAULT_DONE, false)) return
+        val entries = readGraceTable().toMutableMap()
+        appsOnAnyList().forEach { pkg -> entries.putIfAbsent(pkg, GRACE_DEFAULT_MINUTES) }
+        writeGraceTable(entries)
+        prefs.edit().putBoolean(PREF_GRACE_DEFAULT_DONE, true).apply()
+    }
+
+    /** The grace this app is given, in minutes; 0 means the old behaviour of an immediate restore. */
+    fun graceMinutesFor(packageName: String): Int = graceTable()[packageName] ?: 0
+
+    fun setGraceMinutesFor(packageName: String, minutes: Int) {
+        val entries = graceTable().toMutableMap()
+        entries[packageName] = minutes.coerceIn(0, GRACE_MINUTES_MAX)
+        writeGraceTable(entries)
+    }
+
+    /** A newly listed app gets the default grace, unless the user already picked one for it. */
+    private fun giveDefaultGraceIfNew(packageName: String) {
+        val entries = graceTable()
+        if (packageName !in entries) setGraceMinutesFor(packageName, GRACE_DEFAULT_MINUTES)
     }
 
     /**
@@ -1138,6 +1174,7 @@ object Hiding {
         val apps = appsFor(signal).toMutableSet()
         if (listed) apps.add(packageName) else apps.remove(packageName)
         ShizukuSettings.getPreferences().edit().putStringSet(appsPref(signal), apps).apply()
+        if (listed) giveDefaultGraceIfNew(packageName)
         // Changing a list is asking for the rule to run, so it also ends a suspension.
         setPaused(false)
         return appsFor(signal).contains(packageName) == listed
