@@ -66,6 +66,18 @@ class PrivateDnsPickerActivity : FragmentActivity() {
         // The preferences action is answered for the whole package. A long press on any of the
         // other Shizuku tiles used to open App Info; it still does, and only the Private DNS
         // tile's long press lands in this chooser.
+        if (isShellTileRequest(intent)) {
+            // Long press on the Shell tile: its settings screen, not App info.
+            runCatching {
+                startActivity(
+                    Intent(this, moe.shizuku.manager.MainActivity::class.java)
+                        .putExtra(moe.shizuku.manager.AppConstants.EXTRA_OPEN_SHELL_TILE, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                )
+            }
+            finish()
+            return
+        }
         if (!isPrivateDnsTileRequest(intent)) {
             openAppInfo()
             return
@@ -91,6 +103,19 @@ class PrivateDnsPickerActivity : FragmentActivity() {
                 PrivateDnsPicker()
             }
         }
+    }
+
+    private fun isShellTileRequest(intent: Intent?): Boolean {
+        intent ?: return false
+        val component = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME)
+        }
+        val className = component?.className ?: intent.getStringExtra(Intent.EXTRA_COMPONENT_NAME) ?: return false
+        val target = ComponentName(this, moe.shizuku.manager.service.ShellTileService::class.java)
+        return className == target.className || className == target.flattenToString()
     }
 
     private fun isPrivateDnsTileRequest(intent: Intent?): Boolean {

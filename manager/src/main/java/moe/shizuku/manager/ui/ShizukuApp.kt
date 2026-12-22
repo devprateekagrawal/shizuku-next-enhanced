@@ -133,6 +133,7 @@ import moe.shizuku.manager.ui.screen.CatalogScreen
 import moe.shizuku.manager.ui.screen.PermissionsScreen
 import moe.shizuku.manager.ui.screen.SettingsScreen
 import moe.shizuku.manager.ui.screen.ShellScreen
+import moe.shizuku.manager.ui.screen.ShellTileScreen
 import moe.shizuku.manager.ui.screen.ModulesScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
@@ -223,6 +224,9 @@ enum class Detail(
     /** Which of the app's quick settings tiles the system's tile picker offers. */
     QUICK_TILES,
 
+    /** What a tap on the Shell tile does: open the Shell, or run one bookmark. */
+    SHELL_TILE,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -244,6 +248,8 @@ enum class Detail(
             HIDE_PRIVATE_DNS,
             HIDE_VPN,
             HIDE_CUSTOM_KEYBOARD -> HIDING
+            // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
+            SHELL_TILE -> shellTileParent
             else -> null
         }
 
@@ -252,6 +258,9 @@ enum class Detail(
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
     }
 }
+
+/** Where Back from the Shell tile screen goes: the screen that opened it, or the grid. */
+var shellTileParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -342,6 +351,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 val openRequest = OpenDetail.request
                 LaunchedEffect(openRequest) {
                     val wanted = openRequest ?: return@LaunchedEffect
+                    if (wanted == Detail.SHELL_TILE) shellTileParent = null
                     detail = wanted
                     OpenDetail.request = null
                 }
@@ -411,6 +421,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     // title is "Shizuku", not its tab label, so a screen pushed from Home says that.
                     val homeTitle = stringResource(R.string.header_home_title)
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
+                        else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
+                        else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
                         else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
@@ -442,7 +454,17 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
-                            Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
+                            Detail.SHELL -> ShellScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null },
+                                onOpenTile = { shellTileParent = Detail.SHELL; detail = Detail.SHELL_TILE }
+                            )
+                            Detail.SHELL_TILE -> ShellTileScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenShell = { detail = Detail.SHELL },
+                                onOpenQuickTiles = { detail = Detail.QUICK_TILES }
+                            )
                             Detail.MODULES -> ModulesScreen(bottomPadding = 0.dp, onBack = { detail = null })
                             // The six hiding modes are one tile in the grid, and this is what
                             // it opens: all of them, what each covers and whether it is on.
@@ -504,7 +526,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
 
                             Detail.QUICK_TILES -> QuickTilesScreen(
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null }
+                                onBack = { detail = null },
+                                onOpenShellTile = { shellTileParent = Detail.QUICK_TILES; detail = Detail.SHELL_TILE }
                             )
 
                             Detail.WIFI_PASSWORDS -> WifiPasswordsScreen(

@@ -17,4 +17,7 @@ public class AppConstants {
     public static final String EXTRA_START_METHOD = "start_method";
     public static final String EXTRA_START_SERVICE_VIA_WADB = "start_service_via_wadb";
     public static final String EXTRA_OPEN_PRIVATE_DNS = "open_private_dns";
+    /** Upstream 7608a953: the Shell tile opens the app on the Shell. */
+    public static final String EXTRA_OPEN_SHELL = "open_shell";
+    public static final String EXTRA_OPEN_SHELL_TILE = "open_shell_tile";
 }

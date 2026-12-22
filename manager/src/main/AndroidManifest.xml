@@ -224,6 +224,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.screen.ShellTileActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.App.DialogHost" />
+        <activity
             android:name=".settings.BugReportDialogActivity"
             android:theme="@style/Theme.App.DialogHost"
             android:taskAffinity=""
@@ -443,6 +450,18 @@
             android:exported="true"
             android:label="@string/tab_autostart"
             android:icon="@drawable/ic_tile_autostart"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.ShellTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/tab_shell"
+            android:icon="@drawable/ic_tile_shell"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

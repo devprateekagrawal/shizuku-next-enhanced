@@ -189,6 +189,8 @@ internal fun PdDialog(
     confirmEnabled: Boolean = true,
     confirmDanger: Boolean = false,
     onConfirm: () -> Unit = {},
+    /** Replaces Cancel / confirm with these, in order (the Shell tile's Copy · Open in Shell · Close). */
+    buttons: List<PdBtn>? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -229,7 +231,8 @@ internal fun PdDialog(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
-                PdDialogButtons(design, dismissLabel, onDismiss, confirmLabel, confirmEnabled, confirmDanger, onConfirm, pad.s)
+                if (buttons != null) PdDialogButtonList(design, buttons, pad.s)
+                else PdDialogButtons(design, dismissLabel, onDismiss, confirmLabel, confirmEnabled, confirmDanger, onConfirm, pad.s)
             }
         }
     }
@@ -271,6 +274,48 @@ private fun PdDialogButtons(
         else -> Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
             ProtoButton(dismissLabel, onDismiss, kind = ProtoBtnKind.TEXT)
             if (confirmLabel != null) ProtoButton(confirmLabel, onConfirm, kind = ProtoBtnKind.TEXT, danger = confirmDanger, enabled = confirmEnabled)
+        }
+    }
+}
+
+/** One dialog button for [PdDialog]'s `buttons`. [strong]: Apple's semibold last button. */
+internal data class PdBtn(val label: String, val strong: Boolean = false, val danger: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * A free list of dialog buttons. Apple: two sit side by side, one or three stack as full-width
+ * 44 dp rows (`.dlg-a.v`); One UI: split text buttons with hairlines; Bento / Expressive: text
+ * buttons at the end.
+ */
+@Composable
+private fun PdDialogButtonList(design: Design, buttons: List<PdBtn>, side: Dp) {
+    val cs = MaterialTheme.colorScheme
+    when (design) {
+        Design.APPLE -> Column(Modifier.padding(top = 16.dp).bleed(side)) {
+            if (buttons.size == 2) {
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(cs.outlineVariant))
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    buttons.forEachIndexed { i, b ->
+                        if (i > 0) Box(Modifier.width(0.5.dp).fillMaxHeight().background(cs.outlineVariant))
+                        AppleDlgBtn(b.label, b.strong, true, b.danger, b.onClick, Modifier.weight(1f))
+                    }
+                }
+            } else buttons.forEach { b ->
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(cs.outlineVariant))
+                AppleDlgBtn(b.label, b.strong, true, b.danger, b.onClick, Modifier.fillMaxWidth())
+            }
+        }
+        Design.ONEUI -> Row(
+            Modifier.padding(top = 16.dp).bleed(12.dp).height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            buttons.forEachIndexed { i, b ->
+                if (i > 0) Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant))
+                // Width follows the label (`.ou-dlg .btns` is flex: auto), so "Open in Shell" keeps one line.
+                ProtoButton(b.label, b.onClick, Modifier.weight(b.label.length.coerceAtLeast(6).toFloat()), kind = ProtoBtnKind.TEXT, danger = b.danger)
+            }
+        }
+        else -> Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+            buttons.forEach { b -> ProtoButton(b.label, b.onClick, kind = ProtoBtnKind.TEXT, danger = b.danger) }
         }
     }
 }

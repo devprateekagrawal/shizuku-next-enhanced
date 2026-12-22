@@ -2,6 +2,8 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoChevron
+
 import moe.shizuku.manager.ui.component.ProtoBlock
 import moe.shizuku.manager.ui.component.ProtoNote
 import moe.shizuku.manager.ui.component.ProtoStopNote
@@ -151,6 +153,7 @@ import moe.shizuku.manager.shell.ShellHostCommands
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.shell.ShellBookmarks
+import moe.shizuku.manager.shell.ShellTile
 import moe.shizuku.manager.shell.ShellContinuity
 import moe.shizuku.manager.shell.ShellCommands
 import moe.shizuku.manager.shell.ShellOutput
@@ -217,7 +220,12 @@ private val BARE_SU = Regex("""^su(?:\s+-\s*)?$""")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
+fun ShellScreen(
+    bottomPadding: Dp = 0.dp,
+    onBack: (() -> Unit)? = null,
+    /** Opens the Shell tile's settings (what a tap on the quick settings tile does). */
+    onOpenTile: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -254,6 +262,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
 
     // Commands worth keeping: the ones that took a while to work out. Read once per screen.
     var bookmarks by remember { mutableStateOf(ShellBookmarks.load(context)) }
+    val tileTarget = remember(bookmarks) { ShellTile.target(context) }
     var sheetOpen by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<NameRequest?>(null) }
     var sortByName by remember { mutableStateOf(false) }
@@ -528,6 +537,8 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     fun deleteBookmark(bookmark: ShellBookmarks.Bookmark) {
         bookmarks = bookmarks.filterNot { it.id == bookmark.id }
         ShellBookmarks.remove(context, bookmark.id)
+        // The tile may have been running this one: it falls back to opening the Shell.
+        ShellTile.refreshTile(context)
         undoable = bookmark
     }
 
@@ -952,12 +963,25 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             ProtoRow(
                                 label = bookmark.name,
                                 plain = bookmark.command,
+                                // The bookmark the Shell tile runs.
+                                badge = if (bookmark.id == tileTarget?.id) stringResource(R.string.shell_tile_badge) else null,
                                 lead = { ProtoRowIcon(ProtoIcons.pin, "shell") },
                                 onClick = { fill(bookmark.command) },
                                 onLongClick = { sheetOpen = true }
                             ) {
                                 ProtoButton(stringResource(R.string.shell_run), { submit(bookmark.command) }, kind = ProtoBtnKind.TONAL, small = true, enabled = !running)
                             }
+                        }
+                    }
+                    if (!expanded && onOpenTile != null) {
+                        protoGroupItems(listOf(Unit), key = { "shell-tile" }) {
+                            ProtoRow(
+                                label = stringResource(R.string.shell_tile_title),
+                                plain = tileTarget?.let { stringResource(R.string.shell_tile_row_runs, it.name) }
+                                    ?: stringResource(R.string.shell_tile_row_opens),
+                                lead = { ProtoRowIcon(ProtoIcons.tile, "shell") },
+                                onClick = onOpenTile
+                            ) { ProtoChevron() }
                         }
                     }
                 }
@@ -1221,6 +1245,19 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             leadingIcon = {
                                 Icon(
                                     Icons.Outlined.LibraryBooks,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+                    }
+                    if (onOpenTile != null) item {
+                        AssistChip(
+                            onClick = onOpenTile,
+                            label = { Text(stringResource(R.string.shell_tile_title)) },
+                            leadingIcon = {
+                                Icon(
+                                    ProtoIcons.tile,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )

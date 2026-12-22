@@ -251,7 +251,12 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                             val ink = if (a.enabled) fg else fg.copy(alpha = alpha).compositeOver(page)
                             if (a.spinner) CircularProgressIndicator(Modifier.size(15.dp), color = ink, strokeWidth = 2.dp)
                             else if (a.icon != null) Icon(a.icon, null, Modifier.size(17.dp), tint = ink)
-                            Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+                            // A wide system font (ColorOS, OneUI Sans) can need more than the row has:
+                            // the label then steps down to 13sp instead of running off the screen.
+                            Text(
+                                a.label, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, softWrap = false,
+                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 16.sp, stepSize = 0.5.sp)
+                            )
                         }
                     }
                 }
@@ -315,6 +320,14 @@ private fun FlexOneRow(modifier: Modifier, gap: Dp, fixedSize: List<Boolean> = e
                 break
             }
             grow.forEach { fixed[it] = true; widths[it] = need[it]; left -= need[it]; free-- }
+        }
+        // Labels wider than the row together (a wide system font): every flexible button gives
+        // back the same share of its width, so none runs off the screen.
+        val over = widths.sum() + g * (ms.size - 1).coerceAtLeast(0) - c.maxWidth
+        if (over > 0) {
+            val flex = ms.indices.filter { !fixedSize.getOrElse(it) { false } }
+            val sum = flex.sumOf { widths[it] }.coerceAtLeast(1)
+            flex.forEach { widths[it] -= (over.toLong() * widths[it] / sum).toInt() + 1 }
         }
         val ps = ms.mapIndexed { i, m -> m.measure(c.copy(minWidth = widths[i], maxWidth = widths[i].coerceAtLeast(0))) }
         val h = ps.maxOfOrNull { it.height } ?: 0
