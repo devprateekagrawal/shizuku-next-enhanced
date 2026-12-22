@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Alignment
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -307,8 +310,9 @@ fun PrivateDnsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         // stack, oneui.js and expressive.js); Bento and Apple keep it inline under the profiles.
         val floatActs = design == Design.ONEUI || design == Design.EXPRESSIVE
         val showActs = PrivateDns.isSupported() && loaded
+        val listState = rememberLazyListState()
         Box(Modifier.fillMaxWidth().weight(1f)) {
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (design == Design.APPLE) 8.dp else 4.dp, bottom = bottomPadding + 16.dp + if (floatActs && showActs) protoFloatActionsInset(2) else 0.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = if (design == Design.APPLE) 8.dp else 4.dp, bottom = bottomPadding + 16.dp + if (floatActs && showActs) protoFloatActionsInset(2) else 0.dp)) {
             if (!PrivateDns.isSupported()) {
                 item("old") {
                     ProtoBlock {
@@ -446,6 +450,7 @@ fun PrivateDnsScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ),
             bottomPadding = bottomPadding
         )
+        ScrollToTopButton(listState, bottomPadding, Modifier.align(Alignment.BottomEnd), extraBottom = if (floatActs && showActs) protoFloatActionsInset(2) else 0.dp)
         }
     }
 

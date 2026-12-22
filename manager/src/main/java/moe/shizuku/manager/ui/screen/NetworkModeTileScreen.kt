@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Alignment
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -105,9 +108,11 @@ fun NetworkModeTileScreen(
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = { IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) } }
         )
+        val listState = rememberLazyListState()
         Box(Modifier.fillMaxWidth().weight(1f)) {
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(
                 top = if (design == Design.APPLE) 8.dp else 4.dp,
                 bottom = bottomPadding + 16.dp + if (floatActs) protoFloatActionsInset(1) else 0.dp
@@ -167,6 +172,7 @@ fun NetworkModeTileScreen(
             actions = listOf(ProtoAction(settingsLabel, ProtoIcons.settings, ProtoBtnKind.TONAL) { onOpenSettings() }),
             bottomPadding = bottomPadding
         )
+        ScrollToTopButton(listState, bottomPadding, Modifier.align(Alignment.BottomEnd), extraBottom = if (floatActs) protoFloatActionsInset(1) else 0.dp)
         }
     }
 }

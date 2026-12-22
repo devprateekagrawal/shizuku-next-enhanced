@@ -918,7 +918,14 @@ fun ProtoButton(
         val a = 1f
         if (spinner) androidx.compose.material3.CircularProgressIndicator(Modifier.size(15.dp), color = fg, strokeWidth = 2.dp)
         else if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = (iconTint ?: fg).let { it.copy(alpha = it.alpha * a) })
-        Text(label, fontSize = size, fontWeight = weight, color = fg.copy(alpha = fg.alpha * a), maxLines = 1)
+        // One line, never cut at a word: a long label on a narrow phone (ColorOS wide font) steps down
+        // in size first, then ends in an ellipsis. "Manage bookmarks" used to show as "Manage".
+        Text(
+            label, fontWeight = weight, color = fg.copy(alpha = fg.alpha * a), maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(fontSize = size),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = size, stepSize = 0.5.sp)
+        )
     }
 }
 
