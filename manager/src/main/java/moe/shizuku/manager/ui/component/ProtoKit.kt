@@ -868,6 +868,8 @@ fun ProtoButton(
     sheet: Boolean = false,
     /** An icon colour of its own, e.g. `.note.stopnote svg{color:var(--warn)}` on the Start button. */
     iconTint: Color? = null,
+    /** `<i class="spin">`: a turning ring in place of the icon, for work still running (Starting via...). */
+    spinner: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -909,7 +911,8 @@ fun ProtoButton(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         val a = 1f
-        if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = (iconTint ?: fg).let { it.copy(alpha = it.alpha * a) })
+        if (spinner) androidx.compose.material3.CircularProgressIndicator(Modifier.size(15.dp), color = fg, strokeWidth = 2.dp)
+        else if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = (iconTint ?: fg).let { it.copy(alpha = it.alpha * a) })
         Text(label, fontSize = size, fontWeight = weight, color = fg.copy(alpha = fg.alpha * a), maxLines = 1)
     }
 }

@@ -54,11 +54,15 @@ import moe.shizuku.manager.ui.component.ProtoSteps
 import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.TopAppBar
 
-/** ProtoGroup pads itself by the page side (12dp); the home list already does, so undo it. */
-internal fun Modifier.oneUiHomeBleed(): Modifier = layout { m, c ->
-    val extra = 24.dp.roundToPx()
-    val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
-    layout(c.maxWidth, p.height) { p.place(-12.dp.roundToPx(), 0) }
+/** ProtoGroup pads itself by the page side (One UI 12dp, Apple/Expressive 16); the home list already does, so undo it. */
+@Composable
+internal fun Modifier.oneUiHomeBleed(): Modifier {
+    val side = moe.shizuku.manager.ui.component.ProtoSpace.side()
+    return layout { m, c ->
+        val extra = (side * 2).roundToPx()
+        val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+        layout(c.maxWidth, p.height) { p.place(-side.roundToPx(), 0) }
+    }
 }
 
 /** `.row` with a trailing Start button (the prototype's `btn:` rows). */

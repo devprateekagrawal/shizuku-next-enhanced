@@ -16,6 +16,8 @@ import moe.shizuku.manager.ui.component.ProtoButton
 import moe.shizuku.manager.ui.component.ProtoNote
 import moe.shizuku.manager.ui.component.ProtoBtnKind
 import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
 import moe.shizuku.manager.ui.component.ProtoGroup
 import moe.shizuku.manager.ui.component.ProtoHero
 import moe.shizuku.manager.ui.component.ProtoIcons
@@ -104,6 +106,12 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -536,6 +544,9 @@ fun HomeScreen(
     }
 
     val design = LocalDesign.current
+    // One UI, Apple and Expressive share the prototype's Home blocks (core.js `SCREENS.home`);
+    // only the shell differs. Bento has its own board.
+    val protoHome = design != Design.BENTO
 
     // The ring counts down once a second, from the grace the watch keeps in this process. Only
     // Bento draws it; nothing runs for the other designs.
@@ -735,22 +746,35 @@ fun HomeScreen(
                 .weight(1f)
         ) {
             val listState = rememberLazyListState()
+            // Expressive floats the server's actions as a FAB stack (`.mx-fab`): Restart + Stop
+            // while running (or the greyed Start + its X while starting), one Start when stopped.
+            val fabCount = if (design != Design.EXPRESSIVE) 0 else if (running || startStatus is StartStatus.Starting) 2 else 1
+            val side = if (protoHome) ProtoSpace.side() else 16.dp
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    // One UI's `.body` side is 12px; the others keep 16.
-                    start = if (design == Design.ONEUI) 12.dp else 16.dp,
-                    top = if (design == Design.ONEUI) 0.dp else 16.dp,
-                    end = if (design == Design.ONEUI) 12.dp else 16.dp,
-                    bottom = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp
+                    // The prototype's `.body` side: One UI 12px, Apple and Expressive 16, Bento 16.
+                    start = side,
+                    top = if (protoHome) 0.dp else 16.dp,
+                    end = side,
+                    bottom = bottomPadding + when (design) {
+                        Design.ONEUI -> OneUiActionsHeight
+                        Design.EXPRESSIVE -> protoFloatActionsInset(fabCount)
+                        else -> 0.dp
+                    }
                 ),
-                verticalArrangement = Arrangement.spacedBy(if (design == Design.BENTO) BentoGap else 13.dp)
+                // `.body>section{margin-bottom}`: Apple 24, Expressive 16; One UI as matched.
+                verticalArrangement = Arrangement.spacedBy(when (design) {
+                    Design.BENTO -> BentoGap
+                    Design.ONEUI -> 13.dp
+                    else -> ProtoSpace.gap()
+                })
             ) {
             // A warning about where Android says Shizuku's permission lives, and nothing more:
             // every part of the app works with it wrong, but other apps look Shizuku up by that
             // permission, so finding out what they find is worth saying - once, and out of the way.
             // One UI: the start failure first, as the prototype orders its alerts.
-            (startStatus as? StartStatus.Failed)?.takeIf { design == Design.ONEUI }?.let { failed ->
+            (startStatus as? StartStatus.Failed)?.takeIf { protoHome }?.let { failed ->
                 item {
                     val needsDeveloperOptions =
                         failed.kind == StartFailureKind.SETTINGS || failed.kind == StartFailureKind.PAIRING
@@ -825,7 +849,7 @@ fun HomeScreen(
             // Debug builds only: every Home alert at once, for the row 44 captures.
             val debugAlerts = BuildConfig.DEBUG && moe.shizuku.manager.ui.DebugNav.alerts
             val ownership = if (debugAlerts) PermissionOwnership.Other("moe.shizuku.privileged.api") else permissionOwner
-            if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed && design == Design.ONEUI) {
+            if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed && protoHome) {
                 item {
                     ProtoNote(
                         title = stringResource(
@@ -886,7 +910,7 @@ fun HomeScreen(
                 }
             }
 
-            if ((updateAvailable || debugAlerts) && design == Design.ONEUI) {
+            if ((updateAvailable || debugAlerts) && protoHome) {
                 item {
                     val latest = remember(updateAvailable) { UpdateHelper.latestVersionName() }
                     ProtoNote(
@@ -944,7 +968,7 @@ fun HomeScreen(
                 }
             }
 
-            (startStatus as? StartStatus.Failed)?.takeIf { design != Design.ONEUI }?.let { failed ->
+            (startStatus as? StartStatus.Failed)?.takeIf { !protoHome }?.let { failed ->
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1084,7 +1108,7 @@ fun HomeScreen(
                 }
             }
 
-            if (!batteryIgnored && design == Design.ONEUI) {
+            if (!batteryIgnored && protoHome) {
                 item {
                     ProtoNote(
                         text = stringResource(R.string.home_battery_warning),
@@ -1136,29 +1160,6 @@ fun HomeScreen(
                                 ) { Text(stringResource(R.string.snackbar_action_fix)) }
                             }
                         }
-                    }
-                }
-            }
-
-            // Said here rather than only on the lists, because this is the screen somebody
-            // looks at when Shizuku is not running and they want to know why. While hiding is
-            // live, a server that dies on its own, and comes back on its own, is the expected
-            // behaviour - and an app that hides the connection it runs on cannot avoid it.
-            if (hidingActive && design != Design.BENTO && design != Design.ONEUI) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        // The summary alone: the sentence already says what is happening and why,
-                        // and a heading over one line of text read as a label for itself.
-                        Text(
-                            text = stringResource(R.string.home_hiding_active_note),
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
                     }
                 }
             }
@@ -1362,14 +1363,43 @@ fun HomeScreen(
                     )
                 }
             } else {
-            if (design == Design.ONEUI) {
+            if (protoHome) {
                 item {
                     OneUiHomeStatus(
                         running = running,
                         starting = !running && startStatus is StartStatus.Starting,
                         startingMethodLabelRes = startingMethodLabelRes(startMethod),
                         uid = uid,
-                        startMethodLabelRes = startMethodLabelRes(startMethod)
+                        startMethodLabelRes = startMethodLabelRes(startMethod),
+                        actions = if (design != Design.APPLE) null else ({
+                            val starting = startStatus is StartStatus.Starting
+                            if (running) {
+                                ProtoButton(stringResource(R.string.home_oneui_restart), { restartServer() }, Modifier.weight(1f), icon = ProtoIcons.restart, enabled = !starting)
+                                ProtoButton(stringResource(R.string.home_oneui_stop), { stopShizuku(context) }, Modifier.weight(1f), kind = ProtoBtnKind.DANGER, icon = ProtoIcons.stop)
+                            } else if (starting) {
+                                ProtoButton(
+                                    stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                                    {}, Modifier.weight(1f), kind = ProtoBtnKind.PRIMARY, enabled = false, spinner = true
+                                )
+                                // The X that calls a start off, so another way can go.
+                                val cancelLabel = stringResource(R.string.home_oneui_cancel_start)
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < .5f) .2f else .12f))
+                                        .clickable(onClickLabel = cancelLabel) {
+                                            cancelStart(context, "cancelled from Home")
+                                            AppToast.makeText(context, R.string.home_oneui_start_cancelled, Toast.LENGTH_SHORT).show()
+                                        }
+                                        .semantics { contentDescription = cancelLabel; role = androidx.compose.ui.semantics.Role.Button },
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(ProtoIcons.x, null, Modifier.size(20.dp), tint = LocalDesignColors.current.bad) }
+                            } else {
+                                ProtoButton(
+                                    stringResource(R.string.home_oneui_start_via, stringResource(startMethodLabelRes(startMethod))),
+                                    { startServer() }, Modifier.weight(1f), kind = ProtoBtnKind.PRIMARY, icon = ProtoIcons.play
+                                )
+                            }
+                        })
                     )
                 }
                 // The live hiding card, as on the Hiding and Grace pages: the countdown while a
@@ -1424,7 +1454,7 @@ fun HomeScreen(
             }
 
             // One UI keeps them in a bar above the navigation instead, within thumb reach.
-            if (design != Design.ONEUI) item {
+            if (!protoHome) item {
                 // The actions sit outside the status card and stay on screen in the
                 // same place, so the buttons don't move around as the state changes.
                 ServerActionButtons(
@@ -1442,7 +1472,7 @@ fun HomeScreen(
                     onRestart = { restartServer() }
                 )
             }
-            if (design != Design.ONEUI) item {
+            if (!protoHome) item {
                 // The three debugging switches, under the server's own, because they are what
                 // starting needs and what a person turns off when they are done. Blue is on and
                 // the quiet surface is off, the same blue the Restart button uses for "this does
@@ -1465,7 +1495,7 @@ fun HomeScreen(
                     }
                 )
             }
-            if (design != Design.ONEUI) item {
+            if (!protoHome) item {
                 // The ways to start, as cards rather than rows: each one is a decision with
                 // a reason attached, so it gets an icon to be recognised by and a body that
                 // says the trade. The start options are disabled while Shizuku is running,
@@ -1578,7 +1608,7 @@ fun HomeScreen(
                     }
                 }
             }
-            if (design != Design.ONEUI) item {
+            if (!protoHome) item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     // Same rows KernelSU's manager shows, so the device is described the
                     // same way in both apps.
@@ -1642,7 +1672,7 @@ fun HomeScreen(
                             )
                             AppToast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
                     }
-                    if (design == Design.ONEUI) OneUiDiagnostics(diagnostics, onCopy = copyDiagnostics)
+                    if (protoHome) OneUiDiagnostics(diagnostics, onCopy = copyDiagnostics)
                     else DiagnosticsCard(
                         text = diagnostics,
                         onCopy = {
@@ -1669,7 +1699,7 @@ fun HomeScreen(
                 // rather than the top: nobody opens this app to be asked, and the person who
                 // has scrolled past the device details is the one who has got something out
                 // of it. Same page, same way of opening it.
-                if (design == Design.ONEUI) OneUiCoffee(onClick = {
+                if (protoHome) OneUiCoffee(onClick = {
                     CustomTabsHelper.launchUrlOrCopy(context, context.getString(R.string.buymeacoffee_url))
                 }) else ExpressiveCard(
                     icon = Icons.Rounded.Coffee,
@@ -1686,12 +1716,12 @@ fun HomeScreen(
             if (design == Design.BENTO) {
                 item { BentoNote(stringResource(R.string.home_bento_footer)) }
             }
-            if (design == Design.ONEUI) {
+            if (protoHome) {
                 item { ProtoNote(stringResource(R.string.proto_home_foot)) }
             }
             }
 
-            if (design == Design.ONEUI) {
+            if (design == Design.ONEUI || design == Design.EXPRESSIVE) {
                 // One UI's bottom-reachable actions (`.ou-foot .ou-acts`): Restart and Stop while
                 // running, one Start while stopped, so the bar only offers what can happen now.
                 val starting = startStatus is StartStatus.Starting
@@ -1720,13 +1750,18 @@ fun HomeScreen(
                         ) { startServer() },
                     ),
                     // Tab pages' bottomPadding already clears the bar with a gap of its own.
-                    bottomPadding = bottomPadding - 13.dp
+                    // Expressive's stack sits 24 above it, as on Hiding.
+                    bottomPadding = if (design == Design.ONEUI) bottomPadding - 13.dp else bottomPadding
                 )
             }
 
             ScrollToTopButton(
                 listState = listState,
-                bottomPadding = bottomPadding + if (design == Design.ONEUI) OneUiActionsHeight else 0.dp,
+                bottomPadding = bottomPadding + when (design) {
+                    Design.ONEUI -> OneUiActionsHeight
+                    Design.EXPRESSIVE -> protoFloatActionsInset(fabCount)
+                    else -> 0.dp
+                },
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
@@ -2384,10 +2419,13 @@ private fun OneUiHomeStatus(
     starting: Boolean,
     @StringRes startingMethodLabelRes: Int,
     uid: Int,
-    @StringRes startMethodLabelRes: Int
+    @StringRes startMethodLabelRes: Int,
+    /** Apple keeps the server's actions in the hero (`.hero-a`); One UI and Expressive float them. */
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val none = stringResource(R.string.status_value_none)
+    val side = ProtoSpace.side()
     Column(Modifier.fillMaxWidth()) {
         ProtoHero(
             icon = ProtoIcons.bolt,
@@ -2402,20 +2440,21 @@ private fun OneUiHomeStatus(
                 starting -> stringResource(R.string.home_oneui_starting_plain, stringResource(startingMethodLabelRes))
                 else -> stringResource(R.string.home_oneui_stopped_plain)
             },
+            actions = actions,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(ProtoSpace.gap()))
         val rows = buildList<Pair<String, String>> {
             add(stringResource(R.string.home_status_started_with) to (if (running) startedWithLabel(context, uid) else none))
             add(stringResource(R.string.home_status_started_default) to stringResource(startMethodLabelRes))
             add(stringResource(R.string.home_status_transport_label) to (if (running) transportLabel(context, uid) else none))
             add(stringResource(R.string.uid_label) to (if (uid < 0) none else listOfNotNull(uid.toString(), uidName(context, uid)).joinToString(" ")))
         }
-        // ProtoGroup pads itself by the page side (12dp); the home list already does.
+        // ProtoGroup pads itself by the page side; the home list already does.
         ProtoGroup(
             modifier = Modifier.layout { m, c ->
-                val extra = 24.dp.roundToPx()
+                val extra = (side * 2).roundToPx()
                 val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
-                layout(c.maxWidth, p.height) { p.place(-12.dp.roundToPx(), 0) }  // undo its 12dp side
+                layout(c.maxWidth, p.height) { p.place(-side.roundToPx(), 0) }  // undo its side
             },
             title = stringResource(R.string.home_oneui_service_status),
             rows = rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } },

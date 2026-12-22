@@ -410,8 +410,9 @@ internal fun HidingNotifBlock(running: Boolean, idle: Boolean, inBlock: Boolean 
                 stringResource(R.string.hiding_grace_start_now) to { sendHidingAction(context, Hiding.ACTION_GRACE_START_NOW) },
                 stringResource(R.string.hiding_grace_extend) to { sendHidingAction(context, Hiding.ACTION_GRACE_EXTEND) },
             ),
-            // One UI keeps them live when stopped, as the prototype does: both work without the server.
-            actionsEnabled = running || LocalDesign.current == Design.ONEUI
+            // One UI, Apple and Expressive keep them live when stopped, as the prototype does:
+            // both work without the server.
+            actionsEnabled = running || LocalDesign.current != Design.BENTO
         ) else ProtoNotifCard(
             channel = stringResource(R.string.proto_hiding_channel),
             title = stringResource(R.string.hiding_notification_idle_title),
