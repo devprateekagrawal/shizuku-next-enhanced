@@ -161,6 +161,12 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_PRIVATE_DNS, false)) {
             moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.PRIVATE_DNS
         }
+        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_SHELL, false)) {
+            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.SHELL
+        }
+        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_SHELL_TILE, false)) {
+            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.SHELL_TILE
+        }
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, false)) {
             // Asked for by the pairing accessibility service as it connects. A throw here would

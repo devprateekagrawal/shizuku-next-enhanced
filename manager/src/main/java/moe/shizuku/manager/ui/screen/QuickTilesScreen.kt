@@ -1,5 +1,9 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.service.ShellTileService
+import moe.shizuku.manager.shell.ShellTile
+import moe.shizuku.manager.ui.component.ProtoIconButton
+
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.theme.LocalDesign
 import moe.shizuku.manager.ui.theme.LocalWatch
@@ -67,13 +71,30 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
+fun QuickTilesScreen(
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+    onOpenShellTile: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var tiles by remember { mutableStateOf<List<QuickTiles.Tile>?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         tiles = withContext(Dispatchers.IO) { QuickTiles.all(context) }
+    }
+
+    // The Shell tile has settings of its own: what a tap does, which the row says in plain words.
+    val shellTileClass = ShellTileService::class.java.name
+    val shellTarget = remember { ShellTile.target(context) }
+    val shellPlain = shellTarget?.let { stringResource(R.string.shell_tile_qs_runs, it.name) }
+        ?: stringResource(R.string.shell_tile_qs_opens)
+    val settingsLabel = stringResource(R.string.shell_tile_title)
+
+    /** The settings a tile row opens (if any), with its plain line and gear label; null for a plain switch row. */
+    fun extra(tile: QuickTiles.Tile): Triple<(() -> Unit)?, String, String>? = when (tile.component.className) {
+        shellTileClass -> onOpenShellTile?.let { Triple(it, shellPlain, settingsLabel) }
+        else -> null
     }
 
     /** Moves the row with the tap, then writes the component state that is the real record. */
@@ -107,11 +128,14 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     item("tiles") {
                         ProtoGroup(rows = list.map { tile ->
                             {
+                                val x = extra(tile)
                                 ProtoRow(
                                     label = tile.label,
+                                    plain = x?.second,
                                     lead = { ProtoRowIcon(ProtoIcons.tile, "tile") },
-                                    onClick = { setEnabled(tile, !tile.enabled) }
+                                    onClick = x?.first ?: ({ setEnabled(tile, !tile.enabled) })
                                 ) {
+                                    x?.first?.let { open -> ProtoIconButton(ProtoIcons.settings, x.third, open) }
                                     ExpressiveSwitch(checked = tile.enabled, onCheckedChange = { setEnabled(tile, it) })
                                 }
                             }
@@ -173,6 +197,8 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     }
                                 },
                                 headlineContent = { Text(tile.label) },
+                                supportingContent = extra(tile)?.let { x -> { Text(x.second) } },
+                                onClick = extra(tile)?.first,
                                 switchState = tile.enabled,
                                 onSwitchChange = { setEnabled(tile, it) }
                             )

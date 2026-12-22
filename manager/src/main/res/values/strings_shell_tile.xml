@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- #4 Shell quick settings tile (upstream 7608a953, plus our run-a-bookmark mode) -->
+    <string name="shell_tile_title">Shell tile</string>
+    <string name="shell_tile_badge">Tile</string>
+    <string name="shell_tile_row_runs">Runs %1$s from the quick settings shade</string>
+    <string name="shell_tile_row_opens">Opens the Shell from the quick settings shade</string>
+    <string name="shell_tile_qs_runs">Runs %1$s</string>
+    <string name="shell_tile_qs_opens">Opens the Shell</string>
+
+    <string name="shell_tile_face_open">Opens the Shell</string>
+    <string name="shell_tile_face_ready">Tap to run</string>
+    <string name="shell_tile_face_running">Running…</string>
+    <string name="shell_tile_face_done">Done · exit code %1$d</string>
+    <string name="shell_tile_face_failed">Failed · exit code %1$d</string>
+    <string name="shell_tile_face_stopped">Shizuku stopped</string>
+    <string name="shell_tile_face_locked">Unlock to run</string>
+    <string name="shell_tile_toast">%1$s · exit code %2$d</string>
+
+    <string name="shell_tile_ask_title">Run %1$s?</string>
+    <string name="shell_tile_ask_text">This command runs as the shell user (uid 2000).</string>
+    <string name="shell_tile_running_title">Running %1$s</string>
+    <string name="shell_tile_running_text">Shizuku is running the command. You can close this dialog; the command keeps running.</string>
+    <string name="shell_tile_stop">Stop</string>
+    <string name="shell_tile_stopped_toast">Command stopped</string>
+    <string name="shell_tile_timeout_title">Command timed out</string>
+    <string name="shell_tile_timeout_sub">%1$s · stopped after %2$d s</string>
+    <string name="shell_tile_timeout_text">Stopped after %1$d seconds. The command did not finish.</string>
+    <string name="shell_tile_failed_title">Command failed</string>
+    <string name="shell_tile_failed_sub">%1$s · exit code %2$d · %3$s</string>
+    <string name="shell_tile_done_sub">Exit code %1$d · %2$s</string>
+    <string name="shell_tile_copied">Output copied</string>
+    <string name="shell_tile_open_shell">Open in Shell</string>
+    <string name="shell_tile_close">Close</string>
+    <string name="shell_tile_run_again">Run again</string>
+    <string name="shell_tile_no_output">No output.</string>
+    <string name="shell_tile_stopped_title">Shizuku is stopped</string>
+    <string name="shell_tile_stopped_text">%1$s needs Shizuku to run. Start it, then tap the tile again.</string>
+    <string name="shell_tile_start_shizuku">Start Shizuku</string>
+
+    <string name="shell_tile_mock_wifi">Prateek\'s Home</string>
+    <string name="shell_tile_mock_connected">Connected</string>
+    <string name="shell_tile_mock_bt">Bluetooth</string>
+    <string name="shell_tile_mock_off">Off</string>
+    <string name="shell_tile_mock_caption">Tap the Shell tile</string>
+    <string name="shell_tile_mock_caption_stopped">Tap the Shell tile</string>
+    <string name="shell_tile_stopped_note">The tile is greyed out until Shizuku starts. A tap offers to start it.</string>
+    <string name="shell_tile_gone_title">The bookmark was deleted</string>
+    <string name="shell_tile_gone_plain">The tile opens the Shell until you pick another bookmark.</string>
+    <string name="shell_tile_mode_title">When you tap the tile</string>
+    <string name="shell_tile_mode_open">Open the Shell</string>
+    <string name="shell_tile_mode_open_plain">Opens this app on the Shell screen. Works while Shizuku is stopped.</string>
+    <string name="shell_tile_mode_run">Run a bookmark</string>
+    <string name="shell_tile_mode_run_plain">Runs one saved command right from the shade.</string>
+    <string name="shell_tile_mode_run_none">Save a command as a bookmark in the Shell first.</string>
+    <string name="shell_tile_save_first">Save a bookmark in the Shell first</string>
+    <string name="shell_tile_bm_title">Bookmark to run</string>
+    <string name="shell_tile_bm_plain">Bookmarks are the commands you saved in the Shell.</string>
+    <string name="shell_tile_bm_empty">No bookmarks yet. Save a command in the Shell first.</string>
+    <string name="shell_tile_picked">Tile runs %1$s</string>
+    <string name="shell_tile_empty_plain">You have no Shell bookmarks yet, so the tile can only open the Shell. Save a command there with the bookmark button.</string>
+    <string name="shell_tile_open_shell_btn">Open Shell</string>
+    <string name="shell_tile_running_group">Running</string>
+    <string name="shell_tile_ask">Ask before running</string>
+    <string name="shell_tile_ask_plain">Shows the command and waits for Run, so a stray tap does nothing.</string>
+    <string name="shell_tile_output">Show the output</string>
+    <string name="shell_tile_output_plain">Opens a dialog with the result. Off shows a short message instead.</string>
+    <string name="shell_tile_limit">Time limit</string>
+    <string name="shell_tile_limit_plain">A command that runs longer is stopped.</string>
+    <string name="shell_tile_limit_value">%1$d s</string>
+    <string name="shell_tile_reads_title">How the tile reads</string>
+    <string name="shell_tile_reads_ready">Ready. The label is the bookmark name.</string>
+    <string name="shell_tile_reads_running">Tile is lit while the command runs.</string>
+    <string name="shell_tile_reads_done_label">Done · exit code 0</string>
+    <string name="shell_tile_reads_done">Shown until the shade closes.</string>
+    <string name="shell_tile_reads_failed_label">Failed · exit code 1</string>
+    <string name="shell_tile_reads_failed">Tap again to see the error.</string>
+    <string name="shell_tile_reads_stopped">Tile is greyed out. A tap offers to start Shizuku.</string>
+    <string name="shell_tile_reads_locked_label">Phone locked</string>
+    <string name="shell_tile_reads_locked_secure">Asks you to unlock first, then runs.</string>
+    <string name="shell_tile_reads_locked_open">Runs on the lock screen. Secure quick tiles is off.</string>
+    <string name="shell_tile_reads_open">The shade closes and the app opens on the Shell.</string>
+    <string name="shell_tile_reads_open_locked">Android asks you to unlock before the app opens.</string>
+    <string name="shell_tile_manage">Manage bookmarks</string>
+    <string name="shell_tile_foot">In the shade, tap Edit and drag Shell in.</string>
+</resources>
