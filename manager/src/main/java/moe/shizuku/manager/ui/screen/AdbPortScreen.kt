@@ -339,9 +339,8 @@ fun AdbPortScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val stopped = i != null && !i.running
     val tcp = i?.tcp ?: ShizukuSettings.getTcpPort()
     val canAct = i != null && i.canChange && !inFlight
-    // Actions: none on a phone where nothing can write and nothing is kept; greyed while shell-only
-    // keeps a port, so it shows what would turn it off.
-    val noActions = shell && (i?.last ?: 0) <= 0 && (kept ?: 0) <= 0
+    // Actions: none while only the shell user runs Shizuku; the note says what would turn it off.
+    val noActions = shell
     val keepLabel = stringResource(R.string.adbport_keep_n, tcp)
     val offLabel = stringResource(R.string.adbport_turn_off)
     val actions = buildList {
@@ -441,7 +440,7 @@ fun AdbPortScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             title = stringResource(R.string.adbport_shell_kept), icon = ProtoIcons.warn
                         ) else ProtoNote(
                             stringResource(R.string.adbport_shell_plain),
-                            title = stringResource(R.string.adbport_shell), icon = ProtoIcons.info
+                            title = stringResource(R.string.adbport_shell), icon = ProtoIcons.warn
                         )
                     }
                 }
