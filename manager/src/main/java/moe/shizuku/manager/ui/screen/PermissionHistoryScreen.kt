@@ -63,7 +63,6 @@ import moe.shizuku.manager.authorization.PermissionAction
 import moe.shizuku.manager.authorization.PermissionEvent
 import moe.shizuku.manager.authorization.PermissionHistoryLog
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.ProtoAlert
 import moe.shizuku.manager.ui.component.ProtoAvatar
 import moe.shizuku.manager.ui.component.ProtoBlock
 import moe.shizuku.manager.ui.component.ProtoBtnKind
@@ -351,9 +350,8 @@ fun PermissionHistoryScreen(bottomPadding: Dp, onBack: () -> Unit, onOpenApps: (
         }
     }
 
-    if (confirmClear) ProtoAlert(
+    if (confirmClear) PdDialog(
         title = stringResource(R.string.permission_history_clear_title),
-        text = stringResource(R.string.permission_history_clear_message),
         confirmLabel = stringResource(R.string.permission_history_clear_action),
         onConfirm = {
             confirmClear = false
@@ -368,8 +366,10 @@ fun PermissionHistoryScreen(bottomPadding: Dp, onBack: () -> Unit, onOpenApps: (
         },
         dismissLabel = stringResource(android.R.string.cancel),
         onDismiss = { confirmClear = false },
-        danger = true
-    )
+        confirmDanger = true,
+    ) {
+        PdDialogText(stringResource(R.string.permission_history_clear_message))
+    }
 }
 
 @Composable
@@ -404,6 +404,8 @@ private fun PhEventRow(line: PhLine, onClick: () -> Unit) {
     )
     ProtoRow(
         label = line.name,
+        // A bare package name ends with "�"; a real app name may take two lines.
+        labelMaxLines = if (line.label == null) 1 else 2,
         plain = permissionHistoryWhen(line.event.timeMillis) + " · " + line.event.packageName,
         badge = badges.takeIf { it.isNotEmpty() }?.joinToString(" · "),
         lead = {

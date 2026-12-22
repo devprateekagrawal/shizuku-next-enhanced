@@ -475,6 +475,8 @@ fun ProtoRow(
     plainMaxLines: Int = Int.MAX_VALUE,
     /** `.dangerrow .rl`: the label in red. */
     labelColor: Color? = null,
+    /** Caps the label (a long package name ends with "…" instead of breaking mid-word). */
+    labelMaxLines: Int = Int.MAX_VALUE,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -497,7 +499,7 @@ fun ProtoRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f)
+                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f, maxLines = labelMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (badge != null) ProtoBadge(badge)
             }
             if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
