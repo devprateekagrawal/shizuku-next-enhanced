@@ -314,7 +314,8 @@ private fun CustomGraceDialog(
             Column {
                 Text(
                     text = stringResource(
-                        R.string.hiding_grace_custom_message,
+                        R.string.proto_grace_custom_message,
+                        target.label,
                         Hiding.GRACE_MINUTES_MAX
                     ),
                     style = MaterialTheme.typography.bodyMedium,
