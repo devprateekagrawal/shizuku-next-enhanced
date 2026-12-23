@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -283,13 +285,16 @@ internal fun BentoStatusTile(
                         modifier = Modifier.weight(1f)
                     )
                     if (starting) {
-                        BentoButton(
-                            text = stringResource(R.string.action_stop),
-                            onClick = onStop,
-                            container = scheme.error.copy(alpha = 0.12f),
-                            content = scheme.error,
-                            icon = Icons.Rounded.Stop
-                        )
+                        // The prototype's tonal X that calls the start off, as in every design.
+                        val cancelLabel = stringResource(R.string.home_oneui_cancel_start)
+                        Box(
+                            Modifier.size(42.dp).clip(BentoButtonShape)
+                                .background(scheme.primary.copy(alpha = if (dark) 0.2f else 0.12f))
+                                .clickable(onClickLabel = cancelLabel, onClick = onStop),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = cancelLabel, tint = scheme.primary, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }

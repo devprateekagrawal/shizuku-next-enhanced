@@ -796,11 +796,12 @@ fun HomeScreen(
                     title = stringResource(if (rejected) R.string.nw_rejected_title else R.string.nw_gaveup_title),
                     icon = ProtoIcons.warn
                 ) {
-                    ProtoButton(stringResource(R.string.nw_home_details), { onOpenDetail(Detail.NOWIFI) }, small = true, icon = ProtoIcons.link)
+                    // The prototype: filled Details, then a text Dismiss, like the start failure card below.
+                    ProtoButton(stringResource(R.string.nw_home_details), { onOpenDetail(Detail.NOWIFI) }, kind = ProtoBtnKind.PRIMARY, small = true)
                     ProtoButton(stringResource(R.string.nw_home_dismiss), {
                         NoWifiStart.dismiss()
                         StartStatusReporter.clear()
-                    }, small = true)
+                    }, kind = ProtoBtnKind.TEXT, small = true)
                 }
             }
             (startStatus as? StartStatus.Failed)?.takeIf { protoHome && !nwAlert }?.let { failed ->
