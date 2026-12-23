@@ -239,6 +239,9 @@ enum class Detail(
     /** Upstream 7df49768: the ADB port kept after reboot, from Settings, Home and Start methods. */
     ADB_PORT,
 
+    /** Upstream ab2f18ff: Start without Wi-Fi, an option of Wireless debugging (feature #8). */
+    NOWIFI,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -265,6 +268,7 @@ enum class Detail(
             NETWORK_MODE_TILE -> nmTileParent
             // Start methods opens it too, and Back returns there.
             ADB_PORT -> adbPortParent
+            NOWIFI -> noWifiParent
             else -> null
         }
 
@@ -282,6 +286,9 @@ var nmTileParent: Detail? = null
 
 /** Where Back from Keep the ADB port goes: Start methods when opened there, else the grid. */
 var adbPortParent: Detail? = null
+
+/** Where Back from Start without Wi-Fi goes: Start methods when opened there, else the grid. */
+var noWifiParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -625,12 +632,21 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null },
                                 onOpenDetail = { d ->
                                     if (d == Detail.ADB_PORT) adbPortParent = Detail.START_METHODS
+                                    if (d == Detail.NOWIFI) noWifiParent = Detail.START_METHODS
                                     detail = d
                                 }
                             )
                             Detail.ADB_PORT -> moe.shizuku.manager.ui.screen.AdbPortScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = current.backParent }
+                            )
+                            Detail.NOWIFI -> moe.shizuku.manager.ui.screen.NoWifiStartScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenDetail = { d ->
+                                    if (d == Detail.START_METHODS) noWifiParent = null
+                                    detail = d
+                                }
                             )
                             Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
                             Detail.ACCESSIBILITY -> AccessibilityScreen(
@@ -673,6 +689,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         onOpenDetail = {
                             tvReturn.detail = it
                             if (it == Detail.ADB_PORT) adbPortParent = null
+                            if (it == Detail.NOWIFI) noWifiParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -688,6 +705,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             },
                             onOpenDetail = {
                                 if (it == Detail.ADB_PORT) adbPortParent = null
+                                if (it == Detail.NOWIFI) noWifiParent = null
                                 detail = it
                             },
                             onRunSetup = onRunSetup,

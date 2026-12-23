@@ -160,6 +160,13 @@ import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.start.StartFailureKind
 import moe.shizuku.manager.start.StartStatus
+import moe.shizuku.manager.start.NoWifiLive
+import moe.shizuku.manager.start.NoWifiPhase
+import moe.shizuku.manager.start.NoWifiStart
+import moe.shizuku.manager.ktx.ensureWorkManager
+import moe.shizuku.manager.worker.AdbStartWorker
+import androidx.compose.runtime.produceState
+import androidx.work.WorkManager
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.start.stillInTheWay
 import moe.shizuku.manager.utils.Diag
@@ -266,6 +273,33 @@ fun HomeScreen(
     var seccompRes by remember { mutableStateOf<Int?>(null) }
     var diagnostics by remember { mutableStateOf("") }
     val startStatus by StartStatusReporter.status.collectAsState()
+    // Start without Wi-Fi (#8): a start the worker runs, which can retry for minutes after the
+    // first try failed, reads as starting too - not only the first try the reporter tracks.
+    val nwLiveReal by NoWifiStart.live.collectAsState()
+    val nwHomeSeed = noWifiSeed()?.takeIf { it.startsWith("home-") }
+    val nwLive = when (nwHomeSeed) {
+        "home-starting" -> NoWifiLive(NoWifiPhase.STARTING, attempt = 1, step = 2)
+        "home-fallback" -> NoWifiLive(NoWifiPhase.FALLBACK, attempt = 3, step = 3)
+        "home-fail" -> NoWifiLive(NoWifiPhase.GAVE_UP, attempt = 3, step = 3)
+        else -> nwLiveReal
+    }
+    val pendingAdbStart by produceState(false) {
+        if (nwHomeSeed == null) runCatching {
+            if (context.ensureWorkManager()) {
+                WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWorkFlow(AdbStartWorker.UNIQUE_WORK_NAME)
+                    .collect { infos -> value = infos.any { !it.state.isFinished } }
+            }
+        }
+    }
+    val startAny = startStatus is StartStatus.Starting || (!running && pendingAdbStart) ||
+        (nwHomeSeed != null && nwLive.busy)
+    val nwShow = nwLive.busy && !running
+    val nwFallback = nwLive.phase == NoWifiPhase.FALLBACK
+    val nwStartingBtn = if (!nwShow) null else
+        stringResource(if (nwFallback) R.string.nw_home_waiting_btn else R.string.nw_home_starting_btn)
+    val nwAlert = !running && (nwLive.phase == NoWifiPhase.REJECTED || nwLive.phase == NoWifiPhase.GAVE_UP)
+    val nwOn = remember { ShizukuSettings.getForceWirelessDebugging() }
 
     // A wireless start with no pairing behind it fails at the handshake, and that failure is the
     // only reliable way to learn the device is not paired: a pairing is a connection, not a flag.
@@ -615,7 +649,7 @@ fun HomeScreen(
         ).stripHtmlTags()
         OneUiStartMethods(
             running = running,
-            starting = startStatus is StartStatus.Starting,
+            starting = startAny,
             wirelessSupported = wirelessSupported,
             developerOptionsOn = developerOptionsOn,
             wirelessDebuggingOn = wirelessDebugging,
@@ -664,33 +698,7 @@ fun HomeScreen(
             onSystem = { startWith(ShizukuSettings.StartMethod.SYSTEM, "setup-system") },
             onRoot = { startWith(ShizukuSettings.StartMethod.ROOT, "setup-root") },
             noWifi = forceWirelessOn,
-            noWifiEnabled = forceWirelessOn || context.hasWriteSecureSettings(),
-            onNoWifi = { checked ->
-                // The same steps as the switch in Settings › Startup.
-                scope.launch {
-                    if (checked) {
-                        ShizukuSettings.setWaitForWifi(false)
-                        ShizukuSettings.getPreferences().edit()
-                            .putBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING, false).apply()
-                        val fallback = withContext(Dispatchers.IO) {
-                            runCatching { AdbPortPersistence.needsClassicPortFallback(context) }.getOrDefault(false)
-                        }
-                        if (EnvironmentUtils.isAdbWifiOverhauled() || fallback) {
-                            ShizukuSettings.setTcpMode(true)
-                            tcpModeOn = true
-                        }
-                    }
-                    ShizukuSettings.setForceWirelessDebugging(checked)
-                    forceWirelessOn = checked
-                    if (checked) {
-                        ShizukuSettings.setStartMethod(ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK)
-                        startMethod = ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
-                    } else if (ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) {
-                        ShizukuSettings.setStartMethod(ShizukuSettings.StartMethod.WIRELESS)
-                        startMethod = ShizukuSettings.StartMethod.WIRELESS
-                    }
-                }
-            },
+            onNoWifi = { onOpenDetail(Detail.NOWIFI) },
             tcpMode = tcpModeOn,
             onTcp = { checked ->
                 if (!checked && EnvironmentUtils.getAdbTcpPort() > 0) closeTcpAsk = true
@@ -753,7 +761,7 @@ fun HomeScreen(
             val listState = rememberLazyListState()
             // Expressive floats the server's actions as a FAB stack (`.mx-fab`): Restart + Stop
             // while running (or the greyed Start + its X while starting), one Start when stopped.
-            val fabCount = if (design != Design.EXPRESSIVE) 0 else if (running || startStatus is StartStatus.Starting) 2 else 1
+            val fabCount = if (design != Design.EXPRESSIVE) 0 else if (running || startAny) 2 else 1
             val side = if (protoHome) ProtoSpace.side() else 16.dp
             LazyColumn(
                 state = listState,
@@ -779,7 +787,23 @@ fun HomeScreen(
             // every part of the app works with it wrong, but other apps look Shizuku up by that
             // permission, so finding out what they find is worth saying - once, and out of the way.
             // One UI: the start failure first, as the prototype orders its alerts.
-            (startStatus as? StartStatus.Failed)?.takeIf { protoHome }?.let { failed ->
+            // Start without Wi-Fi gave up or was rejected (#8): one alert that leads to its page,
+            // in place of the generic failure card below.
+            if (nwAlert) item {
+                val rejected = nwLive.phase == NoWifiPhase.REJECTED
+                ProtoNote(
+                    stringResource(if (rejected) R.string.nw_home_rejected_plain else R.string.nw_home_gaveup_plain),
+                    title = stringResource(if (rejected) R.string.nw_rejected_title else R.string.nw_gaveup_title),
+                    icon = ProtoIcons.warn
+                ) {
+                    ProtoButton(stringResource(R.string.nw_home_details), { onOpenDetail(Detail.NOWIFI) }, small = true, icon = ProtoIcons.link)
+                    ProtoButton(stringResource(R.string.nw_home_dismiss), {
+                        NoWifiStart.dismiss()
+                        StartStatusReporter.clear()
+                    }, small = true)
+                }
+            }
+            (startStatus as? StartStatus.Failed)?.takeIf { protoHome && !nwAlert }?.let { failed ->
                 item {
                     val needsDeveloperOptions =
                         failed.kind == StartFailureKind.SETTINGS || failed.kind == StartFailureKind.PAIRING
@@ -973,7 +997,7 @@ fun HomeScreen(
                 }
             }
 
-            (startStatus as? StartStatus.Failed)?.takeIf { !protoHome }?.let { failed ->
+            (startStatus as? StartStatus.Failed)?.takeIf { !protoHome && !nwAlert }?.let { failed ->
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1176,7 +1200,7 @@ fun HomeScreen(
                 item {
                     BentoStatusTile(
                         running = running,
-                        starting = startStatus is StartStatus.Starting,
+                        starting = startAny,
                         version = "v${BuildConfig.VERSION_NAME} · API ${Shizuku.getLatestServiceVersion()}",
                         startLabel = stringResource(
                             when (startMethod) {
@@ -1188,7 +1212,14 @@ fun HomeScreen(
                         ),
                         onStart = { startServer() },
                         onRestart = { restartServer() },
-                        onStop = { stopShizuku(context) }
+                        onStop = { stopShizuku(context) },
+                        noWifi = if (!nwShow) null else BentoNoWifi(
+                            state = stringResource(if (nwFallback) R.string.nw_home_state_waiting else R.string.nw_home_state_starting),
+                            title = stringResource(if (nwFallback) R.string.nw_fallback_title else R.string.nw_home_starting_title),
+                            body = if (nwFallback) stringResource(R.string.nw_home_fallback_plain)
+                                else stringResource(R.string.nw_home_starting_plain, nwLive.attempt),
+                            button = nwStartingBtn ?: ""
+                        )
                     )
                 }
                 item {
@@ -1234,13 +1265,14 @@ fun HomeScreen(
                                 BentoStartTile(
                                     icon = Icons.Rounded.Wifi,
                                     title = stringResource(R.string.home_bento_wireless),
-                                    body = stringResource(R.string.home_bento_wireless_body),
+                                    body = stringResource(if (nwOn) R.string.nw_home_wireless_plain else R.string.home_bento_wireless_body),
                                     button = stringResource(R.string.action_start),
                                     primary = true,
                                     available = wirelessSupported,
                                     buttonEnabled = !running,
                                     onClick = { startWireless() },
-                                    modifier = m
+                                    modifier = m,
+                                    badge = if (nwOn) stringResource(R.string.nw_home_badge) else null
                                 )
                             },
                             right = { m ->
@@ -1380,8 +1412,12 @@ fun HomeScreen(
                 item {
                     OneUiHomeStatus(
                         running = running,
-                        starting = !running && startStatus is StartStatus.Starting,
+                        starting = !running && startAny,
                         startingMethodLabelRes = startingMethodLabelRes(startMethod),
+                        startingTitle = if (!nwShow) null else
+                            stringResource(if (nwFallback) R.string.nw_fallback_title else R.string.nw_home_starting_title),
+                        startingPlain = if (!nwShow) null else if (nwFallback) stringResource(R.string.nw_home_fallback_plain)
+                            else stringResource(R.string.nw_home_starting_plain, nwLive.attempt),
                         uid = uid,
                         startMethodLabelRes = startMethodLabelRes(startMethod),
                         adbPortRow = if (!adbPortShown) null else ({
@@ -1396,13 +1432,13 @@ fun HomeScreen(
                             }
                         }),
                         actions = if (design != Design.APPLE) null else ({
-                            val starting = startStatus is StartStatus.Starting
+                            val starting = startAny
                             if (running) {
                                 ProtoButton(stringResource(R.string.home_oneui_restart), { restartServer() }, Modifier.weight(1f), icon = ProtoIcons.restart, enabled = !starting)
                                 ProtoButton(stringResource(R.string.home_oneui_stop), { stopShizuku(context) }, Modifier.weight(1f), kind = ProtoBtnKind.DANGER, icon = ProtoIcons.stop)
                             } else if (starting) {
                                 ProtoButton(
-                                    stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                                    nwStartingBtn ?: stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
                                     {}, Modifier.weight(1f), kind = ProtoBtnKind.PRIMARY, enabled = false, spinner = true
                                 )
                                 // The X that calls a start off, so another way can go.
@@ -1432,8 +1468,9 @@ fun HomeScreen(
                 if (hidingActive) item { ProtoNote(stringResource(R.string.proto_home_hiding_note)) }
                 item {
                     OneUiStartGroup(
+                        noWifi = nwOn,
                         running = running,
-                        starting = startStatus is StartStatus.Starting,
+                        starting = startAny,
                         wirelessSupported = wirelessSupported,
                         rootAvailable = rooted || (adbRootSupported && ShizukuSettings.getAdbFallback()),
                         rootPlain = stringResource(
@@ -1483,7 +1520,7 @@ fun HomeScreen(
                 // same place, so the buttons don't move around as the state changes.
                 ServerActionButtons(
                     running = running,
-                    starting = startStatus is StartStatus.Starting,
+                    starting = startAny,
                     // Uses whichever method is set in Settings; never guesses from the
                     // last one that happened to work.
                     onStart = { startServer() },
@@ -1556,7 +1593,7 @@ fun HomeScreen(
                                 // A start with the experiment on can spend two minutes asking before it
                                 // either starts or gives up, and a card that only spins for that long
                                 // reads as stuck.
-                                body = if (startStatus is StartStatus.Starting &&
+                                body = if (startAny &&
                                     ShizukuSettings.getForceWirelessDebugging()
                                 ) {
                                     stringResource(R.string.home_wireless_adb_starting_without_wifi)
@@ -1748,7 +1785,7 @@ fun HomeScreen(
             if (design == Design.ONEUI || design == Design.EXPRESSIVE) {
                 // One UI's bottom-reachable actions (`.ou-foot .ou-acts`): Restart and Stop while
                 // running, one Start while stopped, so the bar only offers what can happen now.
-                val starting = startStatus is StartStatus.Starting
+                val starting = startAny
                 ProtoFloatActions(
                     actions = if (running) listOf(
                         ProtoAction(stringResource(R.string.home_oneui_restart), ProtoIcons.restart, enabled = !starting) { restartServer() },
@@ -1757,7 +1794,7 @@ fun HomeScreen(
                         // A start still running (`S.starting`): say so with a turning ring on the
                         // greyed Start, and offer the X that calls it off so another way can go.
                         ProtoAction(
-                            stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                            nwStartingBtn ?: stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
                             null, ProtoBtnKind.PRIMARY, enabled = false, spinner = true
                         ) {},
                         ProtoAction(
@@ -2448,6 +2485,9 @@ private fun OneUiHomeStatus(
     adbPortRow: (@Composable () -> Unit)? = null,
     /** Apple keeps the server's actions in the hero (`.hero-a`); One UI and Expressive float them. */
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** A start without Wi-Fi in flight says so in its own words (feature #8). */
+    startingTitle: String? = null,
+    startingPlain: String? = null,
 ) {
     val context = LocalContext.current
     val none = stringResource(R.string.status_value_none)
@@ -2456,13 +2496,14 @@ private fun OneUiHomeStatus(
         ProtoHero(
             icon = ProtoIcons.bolt,
             tone = if (running) ProtoTone.OK else ProtoTone.OFF,
-            title = stringResource(when {
+            title = if (!running && starting && startingTitle != null) startingTitle else stringResource(when {
                 running -> R.string.home_oneui_running
                 starting -> R.string.home_oneui_starting
                 else -> R.string.home_oneui_stopped
             }),
             plain = when {
                 running -> stringResource(R.string.home_oneui_running_plain)
+                starting && startingPlain != null -> startingPlain
                 starting -> stringResource(R.string.home_oneui_starting_plain, stringResource(startingMethodLabelRes))
                 else -> stringResource(R.string.home_oneui_stopped_plain)
             },

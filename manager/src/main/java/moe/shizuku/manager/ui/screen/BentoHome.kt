@@ -195,10 +195,13 @@ internal fun BentoStatusTile(
     startLabel: String,
     onStart: () -> Unit,
     onRestart: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    /** A start without Wi-Fi in flight (feature #8): its state word, title, line and button label. */
+    noWifi: BentoNoWifi? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDesignColors.current.techBackground.luminanceIsDark()
+    val nw = noWifi?.takeIf { starting && !running }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = BentoTileShape,
@@ -226,7 +229,7 @@ internal fun BentoStatusTile(
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped).uppercase(),
+                    (nw?.state ?: stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped)).uppercase(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     letterSpacing = 0.6.sp
@@ -236,7 +239,7 @@ internal fun BentoStatusTile(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                stringResource(if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title),
+                nw?.title ?: stringResource(if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title),
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -244,7 +247,7 @@ internal fun BentoStatusTile(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                stringResource(if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body),
+                nw?.body ?: stringResource(if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier.alpha(0.9f)
@@ -270,7 +273,7 @@ internal fun BentoStatusTile(
                     )
                 } else {
                     BentoButton(
-                        text = startLabel,
+                        text = nw?.button ?: startLabel,
                         onClick = onStart,
                         enabled = !starting,
                         loading = starting,
@@ -293,6 +296,9 @@ internal fun BentoStatusTile(
         }
     }
 }
+
+/** What the status tile says while a start without Wi-Fi runs (feature #8). */
+internal class BentoNoWifi(val state: String, val title: String, val body: String, val button: String)
 
 private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
 
@@ -371,13 +377,16 @@ internal fun BentoStartTile(
     available: Boolean,
     buttonEnabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A small pill after the title: "No Wi-Fi first" while Start without Wi-Fi is on. */
+    badge: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     BentoCard(modifier = modifier.alpha(if (available) 1f else 0.62f)) {
         BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
         Spacer(Modifier.height(4.dp))
         BentoTitle(title)
+        if (badge != null) moe.shizuku.manager.ui.component.ProtoBadge(badge)
         BentoSmall(body)
         Spacer(Modifier.height(6.dp))
         BentoButton(

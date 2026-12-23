@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start without Wi-Fi (feature #8, upstream ab2f18ff): the page, its rows elsewhere and Home. -->
+    <string name="nw_title">Start without Wi-Fi</string>
+    <string name="nw_badge">experimental</string>
+    <string name="nw_value_na">Not available</string>
+
+    <!-- Hero -->
+    <string name="nw_on_title">Start without Wi-Fi is on</string>
+    <string name="nw_on_plain">Wireless debugging starts even with no Wi-Fi network. After three failed tries, Shizuku uses normal wireless debugging instead.</string>
+    <string name="nw_on_running_plain">Shizuku is running. The next start, restart or boot start will try without Wi-Fi first.</string>
+    <string name="nw_off_title">Start without Wi-Fi is off</string>
+    <string name="nw_off_plain">Wireless debugging needs a Wi-Fi network to start. Turn this on to try without one.</string>
+    <string name="nw_starting_title">Starting without Wi-Fi</string>
+    <string name="nw_starting_plain">Attempt %1$d of 3. This can take up to two minutes before Shizuku starts or tries again.</string>
+    <string name="nw_fallback_title">Waiting for Wi-Fi</string>
+    <string name="nw_fallback_plain">Three tries without Wi-Fi did not work. Shizuku now uses normal wireless debugging and starts when Wi-Fi connects. Your setting stays on.</string>
+    <string name="nw_ok_title">Shizuku started without Wi-Fi</string>
+    <string name="nw_ok_plain">The private hotspot is closed. Wi-Fi and mobile data are as they were.</string>
+    <string name="nw_ok_displaced_plain">The hotspot is closed. This phone cannot keep Wi-Fi on during a hotspot, so Wi-Fi was off for a few seconds and is back on.</string>
+    <string name="nw_ok_a17_plain">Shizuku started on the classic port. USB debugging stays on while it runs.</string>
+    <string name="nw_rejected_title">Pairing was rejected</string>
+    <string name="nw_rejected_plain">This phone no longer trusts Shizuku\'s pairing key, so trying again cannot work. Pair again on Wi-Fi, then start.</string>
+    <string name="nw_gaveup_title">Could not start without Wi-Fi</string>
+    <string name="nw_gaveup_plain">Three tries without Wi-Fi and the normal wireless debugging start after them did not work. Connect to Wi-Fi, or start with USB debugging.</string>
+    <string name="nw_old_title">Not on this Android version</string>
+    <string name="nw_old_plain">Starting without Wi-Fi uses wireless debugging, which needs Android 11 or later. This phone runs Android %1$s.</string>
+    <string name="nw_old_note">Start Shizuku with USB debugging and a computer once. After that, TCP mode lets it restart without Wi-Fi until the phone reboots.</string>
+
+    <!-- Hero actions -->
+    <string name="nw_start">Start without Wi-Fi</string>
+    <string name="nw_start_a17">Start on the classic port</string>
+    <string name="nw_starting_btn">Starting…</string>
+    <string name="nw_cancel">Cancel start</string>
+    <string name="nw_stop">Stop</string>
+    <string name="nw_pair_again">Pair again</string>
+    <string name="nw_try_again">Try again</string>
+    <string name="nw_start_usb">Start via USB</string>
+    <string name="nw_methods">Start methods</string>
+
+    <!-- Toasts -->
+    <string name="nw_toast_on">Start without Wi-Fi is on</string>
+    <string name="nw_toast_off">Start without Wi-Fi is off</string>
+    <string name="nw_toast_busy">Wait for this start to finish, or cancel it</string>
+    <string name="nw_toast_cancelled">Start stopped · the hotspot is closed</string>
+
+    <!-- Notes -->
+    <string name="nw_nowss_title">Start Shizuku once first</string>
+    <string name="nw_nowss_plain">The switch unlocks after Shizuku has started once over Wi-Fi or USB and given itself permission to change secure settings.</string>
+    <string name="nw_displace_title">Wi-Fi and hotspot cannot run together here</string>
+    <string name="nw_displace_plain">This phone drops Wi-Fi while any hotspot is open. Shizuku remembers that and turns Wi-Fi back on after each start.</string>
+    <string name="nw_a17_title">Android 17 starts on the classic port</string>
+    <string name="nw_a17_plain">Android 17 refuses wireless debugging without a Wi-Fi network, and a private hotspot does not count. Shizuku uses USB debugging and TCP mode instead.</string>
+
+    <!-- How a start works -->
+    <string name="nw_steps_title">How a start works</string>
+    <string name="nw_steps_plain">Every start with this on goes through these steps. Boot starts and the Start Shizuku tile do too.</string>
+    <string name="nw_step1">Ask for wireless debugging</string>
+    <string name="nw_step1_plain">Android turns wireless debugging off when there is no Wi-Fi. Shizuku switches it on many times in a row until it stays on.</string>
+    <string name="nw_step2">Open a private hotspot</string>
+    <string name="nw_step2_plain">A hotspot that only this phone can see gives Shizuku a network to find the debugging port on. Nothing can join it.</string>
+    <string name="nw_step3">Connect and start</string>
+    <string name="nw_step3_plain">Shizuku connects with its saved pairing key and starts. The hotspot closes right after.</string>
+    <string name="nw_step1_a17">Turn on USB debugging</string>
+    <string name="nw_step1_a17_plain">Android 17 needs a Wi-Fi network for wireless debugging, so Shizuku starts the ADB service through USB debugging instead. No cable is needed.</string>
+    <string name="nw_step2_a17">Connect on the classic port</string>
+    <string name="nw_step2_a17_plain">Shizuku connects to port %1$d on this phone, which TCP mode keeps open.</string>
+    <string name="nw_step3_a17">Start Shizuku</string>
+    <string name="nw_step3_a17_plain">If the start fails, USB debugging is switched off again when it was off before.</string>
+    <string name="nw_step_done">Done</string>
+    <string name="nw_step_now">Now</string>
+
+    <!-- This attempt -->
+    <string name="nw_log_title">This attempt</string>
+    <string name="nw_log_empty">Nothing logged for this attempt yet.</string>
+
+    <!-- Before you start -->
+    <string name="nw_req_title">Before you start</string>
+    <string name="nw_req_paired">Paired once</string>
+    <string name="nw_req_paired_plain">Pairing needs Wi-Fi the first time only.</string>
+    <string name="nw_req_yes">Yes</string>
+    <string name="nw_req_not_yet">Not yet</string>
+    <string name="nw_req_rejected">Rejected</string>
+    <string name="nw_req_wss">Change secure settings</string>
+    <string name="nw_req_wss_ok_plain">Shizuku gave itself this permission on its first start.</string>
+    <string name="nw_req_wss_missing_plain">Shizuku gives itself this permission the first time it starts over Wi-Fi or USB.</string>
+    <string name="nw_req_granted">Granted</string>
+    <string name="nw_req_missing">Missing</string>
+    <string name="nw_req_local">Local network</string>
+    <string name="nw_req_local_plain">Android 17 asks before an app connects to this phone\'s own ports.</string>
+    <string name="nw_req_nearby">Nearby devices</string>
+    <string name="nw_req_nearby_plain">Android asks for it before Shizuku opens the private hotspot.</string>
+    <string name="nw_req_allowed">Allowed</string>
+    <string name="nw_req_asks">Asks on start</string>
+    <string name="nw_req_android">Android version</string>
+    <string name="nw_req_android_plain">Works on Android 11 to 16 through the private hotspot.</string>
+    <string name="nw_req_android_a17_plain">Android 17 starts on the classic ADB port instead of the hotspot.</string>
+
+    <!-- What it changes -->
+    <string name="nw_chg_title">What it changes</string>
+    <string name="nw_chg_wait">Wait for Wi-Fi</string>
+    <string name="nw_chg_wait_plain">Turned off, so boot starts do not wait for a network.</string>
+    <string name="nw_chg_auto">Disable wireless debugging</string>
+    <string name="nw_chg_auto_plain">Turned off, so wireless debugging stays on for the next start.</string>
+    <string name="nw_chg_tcp">TCP mode</string>
+    <string name="nw_chg_tcp_plain">Turned on. The classic port is the only way to start here.</string>
+    <string name="nw_chg_wifi">Wi-Fi</string>
+    <string name="nw_chg_wifi_plain">Left alone. The private hotspot runs beside it.</string>
+    <string name="nw_chg_wifi_displaced_plain">This phone cannot keep Wi-Fi on during a hotspot. Wi-Fi goes off for a few seconds and Shizuku turns it back on.</string>
+    <string name="nw_chg_untouched">Untouched</string>
+    <string name="nw_chg_paused">Paused</string>
+    <string name="nw_chg_data">Mobile data</string>
+    <string name="nw_chg_data_plain">Never switched on or off.</string>
+    <string name="nw_chg_foot">If three tries fail, the start goes on with normal wireless debugging and waits for Wi-Fi. It stops at once when the phone rejects the pairing key.</string>
+
+    <!-- Dialogs -->
+    <string name="nw_enable_title">Turn on start without Wi-Fi?</string>
+    <string name="nw_enable_plain">This is experimental. To start with no network, Shizuku also changes these settings. You can switch them back in Settings.</string>
+    <string name="nw_enable_ok">Turn on</string>
+    <string name="nw_enable_wait_plain">Boot starts stop waiting for a network.</string>
+    <string name="nw_enable_auto_plain">It stays on, so the next start can use it.</string>
+    <string name="nw_enable_tcp_plain">Android 17 starts on the classic ADB port.</string>
+    <string name="nw_enable_tcp_fallback_plain">This phone starts on the classic ADB port.</string>
+    <string name="nw_wss_dialog_plain">This needs permission to change secure settings. Shizuku gives it to itself the first time it starts over Wi-Fi or USB. Then come back here.</string>
+    <string name="nw_perm_title">Allow nearby devices</string>
+    <string name="nw_perm_plain">Shizuku opens a hotspot that only this phone can see, so it can find the wireless debugging port. Android asks for the Nearby devices permission for that. Nothing can join the hotspot.</string>
+    <string name="nw_perm_ok">Continue</string>
+    <string name="nw_ok">OK</string>
+
+    <!-- Rows elsewhere: Start methods and Settings -->
+    <string name="nw_row_plain">Starts wireless debugging with no Wi-Fi network. Falls back to normal wireless debugging after three tries.</string>
+    <string name="nw_row_old_plain">Needs Android 11 or later.</string>
+    <string name="nw_settings_plain">Wireless debugging tries with no Wi-Fi network first.</string>
+
+    <!-- Home -->
+    <string name="nw_home_badge">No Wi-Fi first</string>
+    <string name="nw_home_wireless_plain">Tries without Wi-Fi first, then normal wireless debugging.</string>
+    <string name="nw_home_starting_title">Shizuku is starting</string>
+    <string name="nw_home_starting_plain">Starting without Wi-Fi, attempt %1$d of 3. This can take up to two minutes before Shizuku starts or tries again.</string>
+    <string name="nw_home_fallback_plain">Three tries without Wi-Fi did not work. Shizuku starts with normal wireless debugging when Wi-Fi connects.</string>
+    <string name="nw_home_starting_btn">Starting without Wi-Fi…</string>
+    <string name="nw_home_waiting_btn">Waiting for Wi-Fi…</string>
+    <string name="nw_home_rejected_plain">The phone no longer trusts Shizuku\'s key. Pair again on Wi-Fi.</string>
+    <string name="nw_home_gaveup_plain">Three tries failed and no Wi-Fi came. Connect to Wi-Fi or use USB.</string>
+    <string name="nw_home_state_starting">Starting</string>
+    <string name="nw_home_state_waiting">Waiting</string>
+    <string name="nw_home_details">Details</string>
+    <string name="nw_home_dismiss">Dismiss</string>
+</resources>

@@ -41,6 +41,13 @@ object DebugNav {
     /** `--es adbport STATE`: Keep the ADB port seeded with a fake state (feature #6, see AdbPortScreen). */
     var adbPort by mutableStateOf<String?>(null)
 
+    /**
+     * `--es nowifi STATE`: Start without Wi-Fi seeded with a fake state (feature #8, see NoWifiStartScreen).
+     * Page states: nowifi, off, enable, nowss, perm, starting, fallback, ok, rejected, gaveup, a17, displace, old.
+     * Home states: home-starting, home-fallback, home-fail. Nothing real runs while a seed shows.
+     */
+    var noWifi by mutableStateOf<String?>(null)
+
     /** `--ez alerts true`: show every Home alert (row 44 captures). */
     var alerts by mutableStateOf(false)
 
@@ -61,6 +68,7 @@ object DebugNav {
         }
         sub = intent.getStringExtra("sub")
         adbPort = intent.getStringExtra("adbport")
+        noWifi = intent.getStringExtra("nowifi")
         alerts = intent.getBooleanExtra("alerts", false)
         when (intent.getStringExtra("wp")) {
             null -> Unit
