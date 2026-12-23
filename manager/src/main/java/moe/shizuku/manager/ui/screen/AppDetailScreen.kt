@@ -773,6 +773,23 @@ fun AppDetailScreen(
                     }
                 }
 
+                // A work copy: the same note the One UI layout shows, so no design hides
+                // which copy these switches change.
+                if (work) item("wpnote") {
+                    ProtoBlock {
+                        if (paused) moe.shizuku.manager.ui.component.ProtoNote(
+                            stringResource(R.string.wp_detail_paused),
+                            title = stringResource(R.string.wp_paused_title),
+                            icon = moe.shizuku.manager.ui.component.WorkIcons.work,
+                            iconTint = moe.shizuku.manager.ui.component.protoWarn()
+                        ) else moe.shizuku.manager.ui.component.ProtoNote(
+                            stringResource(R.string.wp_detail_note, app.label),
+                            title = stringResource(R.string.wp_detail_note_title),
+                            icon = moe.shizuku.manager.ui.component.WorkIcons.work
+                        )
+                    }
+                }
+
                 // ---- permissions ------------------------------------------------------
                 item { SectionHeader(R.string.app_section_permissions) }
 
@@ -1001,7 +1018,7 @@ fun AppDetailScreen(
                                 ) {
                                     confirm = PendingConfirm(
                                         title = R.string.app_confirm_title,
-                                        message = R.string.app_confirm_clear_data,
+                                        message = if (work) R.string.wp_clear_data_text else R.string.app_confirm_clear_data,
                                         name = app.label,
                                         done = R.string.app_action_clear_data
                                     ) {
@@ -1016,8 +1033,8 @@ fun AppDetailScreen(
                                     enabled = running && !busy
                                 ) {
                                     confirm = PendingConfirm(
-                                        title = R.string.app_confirm_title,
-                                        message = R.string.app_confirm_uninstall,
+                                        title = if (work) R.string.wp_uninstall_title else R.string.app_confirm_title,
+                                        message = if (work) R.string.wp_uninstall_text else R.string.app_confirm_uninstall,
                                         name = app.label,
                                         done = R.string.app_action_uninstall
                                     ) {
@@ -1267,22 +1284,22 @@ fun AppDetailScreen(
     }
 
     confirm?.let { pending ->
-        AppAlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(stringResource(pending.title)) },
-            text = { Text(stringResource(pending.message, pending.name)) },
-            confirmButton = {
-                PillButton(onClick = {
-                    confirm = null
-                    runAction(pending.done, pending.action)
-                }) { Text(stringResource(android.R.string.ok)) }
-            },
-            dismissButton = {
-                PillButtonQuiet(onClick = { confirm = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+        // The shared dialog: the button names the action and is red, as every destructive
+        // confirm in the prototype is (Uninstall, Clear data), in all four designs.
+        PdDialog(
+            title = stringResource(pending.title),
+            onDismiss = { confirm = null },
+            dismissLabel = stringResource(android.R.string.cancel),
+            // "Uninstall for this user" names the toast; the button only needs the verb.
+            confirmLabel = stringResource(if (pending.done == R.string.app_action_uninstall) R.string.un_uninstall else pending.done),
+            confirmDanger = true,
+            onConfirm = {
+                confirm = null
+                runAction(pending.done, pending.action)
             }
-        )
+        ) {
+            PdDialogText(stringResource(pending.message, pending.name))
+        }
     }
 
     pendingImport?.let { uri ->

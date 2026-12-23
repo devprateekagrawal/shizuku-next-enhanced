@@ -61,6 +61,9 @@ object InstalledPackages {
         return runCatching { context.packageManager.getInstalledPackages(flags) }
             .onFailure { Diag.warn(TAG, "this app could not list the packages either") }
             .getOrDefault(emptyList())
+            // Debug seed only: a big flag set (GET_ACTIVITIES) can fail through the shell and land
+            // here, and the seeded work copies should still show while Shizuku runs.
+            .let { if (ShizukuStateMachine.isRunning()) WorkProfiles.withSeed(it) else it }
     }
 
     /** Kept for the firewall, which asked for every user before the rest of the screens did. */
@@ -109,6 +112,12 @@ object InstalledPackages {
             packageName, flags.toLong(), userId
         )
         if (fromShell != null) return fromShell
+
+        // Debug seed: the seeded work copy (user 10) does not exist on the device, so it reads
+        // as the personal copy, the same way the seeded lists are built.
+        if (userId == WorkProfiles.SEED_USER && WorkProfiles.seed != null) {
+            return one(context, packageName, flags, UserHandleCompat.myUserId())
+        }
 
         // The local package manager only knows the user this process runs as.
         if (userId != UserHandleCompat.myUserId()) return null

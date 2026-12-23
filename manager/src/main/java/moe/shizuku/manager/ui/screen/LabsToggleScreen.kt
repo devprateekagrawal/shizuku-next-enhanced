@@ -1692,7 +1692,7 @@ fun LabsToggleScreen(
                                         ProtoButton(stringResource(R.string.labs_try_again), {
                                             WorkProfiles.seed = WorkProfiles.seed?.copy(autostart = null)
                                             version++
-                                        }, small = true)
+                                        }, kind = ProtoBtnKind.PRIMARY, small = true)
                                     }
                                 )
                             }
@@ -2044,54 +2044,26 @@ private fun BulkResultDialog(
     onDismiss: () -> Unit
 ) {
     val changed = state.request.packages.size - state.failed
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.labs_bulk_result_title)) },
-        text = {
-            Column {
-                Text(
-                    if (feature == AppToggleFeature.AUTOSTART) stringResource(
-                        R.string.labs_bulk_result_summary_skips, changed, state.failed,
-                        state.request.pinnedSkipped, state.request.uidSkipped
-                    ) else stringResource(R.string.labs_bulk_result_summary, changed, state.failed),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(
-                        R.string.labs_bulk_confirm_state,
-                        stringResource(
-                            if (state.request.block) feature.onLabelRes else feature.offLabelRes
-                        )
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                if (state.request.pinnedSkipped > 0) {
-                    Text(
-                        stringResource(
-                            R.string.labs_bulk_confirm_pinned,
-                            state.request.pinnedSkipped
-                        ),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (state.failed > 0) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        if (state.failedLabels.size == 1) stringResource(R.string.labs_bulk_result_failed_one, state.failedLabels[0])
-                        else stringResource(R.string.labs_bulk_failed_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            PillButton(onClick = onDismiss) {
-                Text(stringResource(R.string.labs_bulk_done))
-            }
+    // The prototype's per-design dialog (`.dialog`): the counts, then the one app that failed.
+    PdDialog(
+        title = stringResource(R.string.labs_bulk_result_title),
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(R.string.labs_bulk_done),
+    ) {
+        PdDialogText(
+            if (feature == AppToggleFeature.AUTOSTART) stringResource(
+                R.string.labs_bulk_result_summary_skips, changed, state.failed,
+                state.request.pinnedSkipped, state.request.uidSkipped
+            ) else stringResource(R.string.labs_bulk_result_summary, changed, state.failed) +
+                if (state.request.pinnedSkipped > 0) " " + stringResource(R.string.labs_bulk_confirm_pinned, state.request.pinnedSkipped) else ""
+        )
+        if (state.failed > 0) {
+            PdDialogText(
+                if (state.failedLabels.size == 1) stringResource(R.string.labs_bulk_result_failed_one, state.failedLabels[0])
+                else stringResource(R.string.labs_bulk_failed_hint)
+            )
         }
-    )
+    }
 }
 
 /** The state this feature is about: which apps are blocked, according to its own source. */

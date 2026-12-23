@@ -431,6 +431,8 @@ fun appStatusChips(
         hidden -> chips += R.string.manage_status_hidden to ChipEmphasis.HIDDEN
     }
     if (oneTime) chips += R.string.apps_status_one_time to ChipEmphasis.SOFT
+    // A work copy says so first, the same "Work" the prototype rows carry beside the name (#5).
+    if (moe.shizuku.manager.manage.WorkProfiles.isWork(pi)) chips.add(0, R.string.wp_badge to ChipEmphasis.SOFT)
     return chips
 }
 
