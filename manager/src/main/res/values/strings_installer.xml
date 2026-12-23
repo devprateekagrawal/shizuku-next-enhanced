@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App installer, "Install with Shizuku" and App uninstaller (feature #7, upstream 14cd6649 +
+     2a45e79e + 8fbe626f), worded as the prototype f7-installer.js. -->
+<resources>
+    <!-- Settings, Stealth, Labs -->
+    <string name="settings_use_default_package_handler">Use default installer &amp; uninstaller</string>
+    <string name="settings_use_default_package_handler_summary">Single APKs open in Android\'s installer, and Stealth mode\'s remove buttons use Android\'s uninstall dialog. Install options still use Shizuku.</string>
+    <string name="settings_use_default_handler_for_splits">Also for split packages</string>
+    <string name="settings_use_default_handler_for_splits_summary">APKS, APKM and XAPK open in an installer that can read them. If none can, Shizuku installs them.</string>
+    <string name="stealth_default_uninstall_foot">Uninstall opens Android\'s uninstall dialog (Settings › Use default installer &amp; uninstaller).</string>
+    <string name="tab_uninstaller">App uninstaller</string>
+    <string name="labs_plain_uninstaller">Keep data, or remove for one user</string>
+
+    <!-- App installer: actions and the result -->
+    <string name="install_action_default">Open with default installer</string>
+    <string name="install_action_shizuku">Install with Shizuku</string>
+    <string name="inst_installing_title">Installing %1$s…</string>
+    <string name="inst_installing_plain">Shizuku is running the install. Big apps take a few seconds.</string>
+    <string name="inst_installing_parts">Writing all %1$d parts in one session. Big apps take a few seconds.</string>
+    <string name="inst_installing_part">Writing part %1$d of %2$d. Big apps take a few seconds.</string>
+    <string name="inst_done_title">%1$s installed</string>
+    <string name="inst_done_updated">Updated from %1$s to %2$s. Its data is kept.</string>
+    <string name="inst_done_new">Installed version %1$s.</string>
+    <string name="inst_install_another">Install another</string>
+    <string name="inst_fail_title">Install failed</string>
+    <string name="inst_fail_uninstall">Uninstall installed app</string>
+    <string name="inst_handoff_title">Opened in Android\'s installer</string>
+    <string name="inst_handoff_plain">Finish there, then come back. This page reads the installed version again when you return.</string>
+    <string name="inst_handoff_again">Open installer again</string>
+    <string name="inst_handoff_none">No installer on this phone can open this file.</string>
+    <string name="inst_applied">What was applied</string>
+    <string name="inst_skipped">skipped</string>
+    <string name="inst_output">Output</string>
+    <string name="inst_command">The command Shizuku runs</string>
+    <string name="inst_wait">Wait for the install to finish</string>
+
+    <!-- Failure reasons, from pm's INSTALL_FAILED_* codes -->
+    <string name="inst_why_signature">The installed %1$s was signed by a different developer, so Android won\'t update it. Uninstall the installed app first (its data goes), then install again.</string>
+    <string name="inst_why_downgrade">This is older than the installed %1$s. Turn on Allow a downgrade, then install again.</string>
+    <string name="inst_why_storage">There is not enough free space on the phone for this app. Free some space, then install again.</string>
+    <string name="inst_why_sdk">This app needs a newer version of Android than this phone has.</string>
+    <string name="inst_why_old_target">This app targets an Android version too old to install here. Turn on Bypass the target SDK block, then install again.</string>
+    <string name="inst_why_abi">This package has no code for this phone\'s processor.</string>
+    <string name="inst_why_test">This is a test build. Turn on Allow test packages, then install again.</string>
+    <string name="inst_why_split">A part this app needs is missing from the package. Get the full package, then install again.</string>
+    <string name="inst_why_invalid">Android could not read this package. The file may be damaged or incomplete.</string>
+    <string name="inst_why_verify">Android\'s package check refused this app. Turn on Skip verification, then install again.</string>
+    <string name="inst_why_restricted">This user is not allowed to install apps.</string>
+    <string name="inst_why_aborted">The install was cancelled before it finished.</string>
+    <string name="inst_why_permission">This app declares a permission another installed app already owns, so Android refuses it.</string>
+    <string name="inst_why_other">Android refused the install. The output below says why.</string>
+
+    <!-- App installer: the file and its details -->
+    <string name="inst_intro">Installs APK, APKS, APKM and XAPK files with options only ADB can set.</string>
+    <string name="inst_package">Package</string>
+    <string name="inst_change">Change</string>
+    <string name="inst_from">%1$s · from %2$s</string>
+    <string name="inst_bad_title">This file is not a valid app package</string>
+    <string name="inst_bad_plain">%1$s has no app inside it. Pick an APK, APKS, APKM or XAPK file.</string>
+    <string name="inst_cmp_downgrade">Older than the installed %1$s. Allow a downgrade to install it.</string>
+    <string name="inst_cmp_update">Newer than the installed version. Its data is kept.</string>
+    <string name="inst_target_value">%1$d · %2$s</string>
+    <string name="inst_min_sdk">Runs on %1$s and later</string>
+    <string name="inst_split">Split APK</string>
+    <string name="inst_split_plain">All parts install together, in one session.</string>
+    <string name="inst_split_parts">%1$d parts</string>
+    <string name="inst_part_base">The app itself</string>
+    <string name="inst_part_abi">Code for this phone\'s processor</string>
+    <string name="inst_part_dpi">Images for this screen</string>
+    <string name="inst_part_language">%1$s text</string>
+    <string name="inst_part_other">Extra part</string>
+    <string name="inst_perms_more">%1$s and %2$d more</string>
+    <string name="inst_perms_none">This app asks for no permissions.</string>
+    <string name="inst_view">View</string>
+    <string name="install_details_unknown">Unknown</string>
+    <string name="install_details_unknown_note">Shizuku could not check the installed version.</string>
+
+    <!-- App installer: which installer runs it -->
+    <string name="inst_which_default_title">Opens in Android\'s installer</string>
+    <string name="inst_which_default_plain">You turned on the default installer in Settings. Change any option below and Shizuku installs it instead.</string>
+    <string name="inst_which_shizuku_title">Shizuku installs this one</string>
+    <string name="inst_which_split_plain">Split packages use Shizuku. You can send them to the default installer too in Settings.</string>
+    <string name="inst_which_option_plain">You changed an install option, and only Shizuku can apply it.</string>
+    <string name="inst_which_fallback_plain">Android\'s installer could not open this file, so Shizuku installs it.</string>
+    <string name="inst_settings">Settings</string>
+
+    <!-- App installer: options -->
+    <string name="inst_bypass_skipped">Needs Android 14 or later. This phone runs Android %1$s, so it is skipped.</string>
+    <string name="inst_where_group">Where it goes</string>
+    <string name="inst_advanced">Advanced</string>
+    <string name="inst_dexopt_plain">How much of the app is compiled ahead of time.</string>
+    <string name="inst_none">None</string>
+    <string name="inst_footer">Packages you pick are copied to /data/local/tmp so the shell can read them, and removed when you leave. Installing needs Shizuku running; Android\'s installer does not.</string>
+
+    <!-- App installer: sheets -->
+    <string name="inst_perms_sheet_plain">What %1$s asks for. Grant every permission turns the runtime ones on at install.</string>
+    <string name="inst_user_this_plain">User %1$d, the one using the phone now</string>
+    <string name="inst_user_all_plain">Every user and work profile on this phone</string>
+    <string name="inst_user_work">Work profile (%1$d)</string>
+    <string name="inst_user_work_plain">Only the work profile</string>
+    <string name="inst_loc_auto_plain">Android decides</string>
+    <string name="inst_loc_internal_plain">Always on the phone</string>
+    <string name="inst_loc_shared_plain">On adoptable storage, if the app allows it</string>
+    <string name="inst_src_plain">Common install sources. Some apps only run when they think the Play Store installed them.</string>
+    <string name="inst_src_none_plain">Android records the real installer</string>
+    <string name="inst_src_other">Other package…</string>
+    <string name="inst_src_field">Package name</string>
+    <string name="inst_dexopt_sheet_plain">More compiling makes the app start faster and the install slower.</string>
+    <string name="inst_referrer_field">Referrer URI</string>
+    <string name="inst_save">Save</string>
+    <string name="inst_clear">Clear</string>
+
+    <!-- Install with Shizuku (another app opened a package) -->
+    <string name="inst_intent_title">Install with Shizuku</string>
+    <string name="inst_intent_bad_title">Can\'t install this file</string>
+    <string name="inst_kv_file">File</string>
+    <string name="inst_kv_size">Size</string>
+    <string name="inst_kv_permissions">Permissions</string>
+    <string name="inst_kv_split">%1$d parts · %2$s</string>
+    <string name="inst_intent_new">A new app.</string>
+    <string name="inst_intent_new_split">A new app. All %1$d parts install together.</string>
+    <string name="inst_intent_same">The same version as the installed app. It installs over it and keeps its data.</string>
+    <string name="inst_intent_running">Installing… Shizuku is running the install.</string>
+    <string name="inst_intent_done">Installed. Updated from %1$s to %2$s.</string>
+    <string name="inst_intent_done_new">Installed.</string>
+    <string name="inst_intent_fail">Install failed: %1$s</string>
+    <string name="inst_intent_fail_signature">the installed app is signed by a different developer. Uninstall it first, then try again.</string>
+    <string name="inst_intent_stopped">Shizuku is stopped, so it can\'t install. Start it, or let Android\'s installer do it.</string>
+    <string name="inst_intent_bad">%1$s is not a valid app package. Pick an APK, APKS, APKM or XAPK file.</string>
+    <string name="inst_intent_reading">Reading the package…</string>
+    <string name="inst_more_options">More options</string>
+    <string name="inst_hide">Hide</string>
+    <string name="inst_done_button">Done</string>
+    <string name="inst_close">Close</string>
+    <string name="inst_details">Details</string>
+    <string name="inst_android_installer">Android\'s installer</string>
+    <string name="inst_start_shizuku">Start Shizuku</string>
+    <string name="inst_no_android_installer">No other installer on this phone can open this file.</string>
+    <string name="inst_result_done">%1$s installed</string>
+    <string name="inst_result_failed">%1$s did not install</string>
+
+    <!-- App uninstaller -->
+    <string name="un_intro">Removes apps with choices Android\'s own uninstall does not give: keep the data, remove for one user, or take a system app off this user and put it back later.</string>
+    <string name="un_search">Search apps</string>
+    <string name="un_tab_user">User</string>
+    <string name="un_tab_system">System</string>
+    <string name="un_tab_removed">Removed</string>
+    <plurals name="un_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="un_system_plain">System apps come back with a factory reset, or with Restore here.</string>
+    <string name="un_removed_plain">Apps removed for this user whose copy is still on the phone.</string>
+    <string name="un_removed_empty">Nothing removed. Apps you uninstall for this user show up here.</string>
+    <string name="un_empty_search">No app matches.</string>
+    <string name="un_badge_calls">needed for calls and data</string>
+    <string name="un_badge_android">needed by Android</string>
+    <string name="un_data_kept">Data kept</string>
+    <string name="un_restore">Restore</string>
+    <string name="un_footer">Uninstalling needs Shizuku running. Stealth mode\'s remove buttons can use Android\'s uninstall dialog instead: Settings › Use default installer &amp; uninstaller.</string>
+    <string name="un_done_title">%1$s uninstalled for this user</string>
+    <string name="un_done_title_all">%1$s uninstalled</string>
+    <string name="un_done_kept">Its data is kept. Install it again, or restore it from Removed, and you are still signed in.</string>
+    <string name="un_done_gone">Its data was removed with it.</string>
+    <string name="un_done_restorable">Its data is gone. Restore it from Removed to get the app back.</string>
+    <string name="un_restored">%1$s restored for this user</string>
+    <string name="un_restore_failed">Could not restore %1$s</string>
+    <string name="un_sort_title">Sort apps</string>
+    <string name="un_sort_name">Name</string>
+    <string name="un_sort_size">Size</string>
+    <string name="un_sort_used">Last used</string>
+    <string name="un_sort_installed">Installed</string>
+
+    <!-- Uninstall dialog -->
+    <string name="un_dialog_title">Uninstall %1$s?</string>
+    <string name="un_critical_calls">%1$s runs calls and mobile data. Removing it can cut this phone\'s network until you restore it.</string>
+    <string name="un_critical_android">%1$s is part of how Android itself runs. Removing it can leave the phone unusable until you restore it.</string>
+    <string name="un_keep">Keep data and cache</string>
+    <string name="un_keep_plain">Reinstall later and you are still signed in.</string>
+    <string name="un_this_user">For this user</string>
+    <string name="un_this_user_sys">The factory copy stays. Restore it any time.</string>
+    <string name="un_this_user_app">Other users and the work profile keep it.</string>
+    <string name="un_all_users">For all users</string>
+    <string name="un_all_users_app">Removed everywhere on this phone.</string>
+    <string name="un_all_users_sys">Not possible for a system app without root.</string>
+    <string name="un_this_runs">This runs</string>
+    <string name="un_uninstall">Uninstall</string>
+    <string name="un_removing">Removing %1$s…</string>
+    <string name="un_fail_title">Could not uninstall</string>
+    <string name="un_fail_admin">%1$s is a device admin app, so Android refuses to remove it. Turn off its admin access in Settings › Security › Device admin apps, then try again.</string>
+    <string name="un_fail_protected">Android protects %1$s from being removed.</string>
+    <string name="un_fail_owner">Only the phone\'s owner can remove %1$s.</string>
+    <string name="un_fail_other">Android refused to remove %1$s. The output below says why.</string>
+    <string name="un_open_admin">Open admin settings</string>
+    <string name="un_refused_shell">Shizuku runs as this app, so it cannot remove it.</string>
+    <string name="un_confirm_title">Remove %1$s anyway?</string>
+    <string name="un_confirm_go">Remove</string>
+</resources>

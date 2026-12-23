@@ -349,6 +349,14 @@ fun SettingsScreen(
     var requireGrantAuthentication by remember {
         mutableStateOf(ShizukuSettings.getRequireGrantAuthentication())
     }
+    // Upstream 14cd6649 (feature #7): hand single APKs (and optionally split packages) to Android's
+    // installer, and Stealth's remove buttons to its uninstall dialog.
+    var useDefaultPackageHandler by remember {
+        mutableStateOf(ShizukuSettings.getUseDefaultPackageHandler())
+    }
+    var useDefaultHandlerForSplits by remember {
+        mutableStateOf(ShizukuSettings.getUseDefaultHandlerForSplits())
+    }
     var adbWithoutDeveloperOptions by remember {
         mutableStateOf(ShizukuSettings.getAdbWithoutDeveloperOptions())
     }
@@ -1302,6 +1310,38 @@ fun SettingsScreen(
                             }
                         )
                     }
+                    item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { SettingsIcon(ProtoIcons.download) },
+                            headlineContent = { Text(stringResource(R.string.settings_use_default_package_handler)) },
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_use_default_package_handler_summary))
+                            },
+                            switchState = useDefaultPackageHandler,
+                            onSwitchChange = {
+                                ShizukuSettings.setUseDefaultPackageHandler(it)
+                                useDefaultPackageHandler = it
+                            }
+                        )
+                    }
+                    // The prototype's `.row.sub`: shown only while the switch above is on, indented
+                    // past the icon column so it reads as part of that setting.
+                    if (useDefaultPackageHandler) item {
+                        SegmentedListItem(
+                            centerSlots = true,
+                            leadingContent = { Spacer(Modifier.size(24.dp)) },
+                            headlineContent = { Text(stringResource(R.string.settings_use_default_handler_for_splits)) },
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_use_default_handler_for_splits_summary))
+                            },
+                            switchState = useDefaultHandlerForSplits,
+                            onSwitchChange = {
+                                ShizukuSettings.setUseDefaultHandlerForSplits(it)
+                                useDefaultHandlerForSplits = it
+                            }
+                        )
+                    }
                     // Battery optimisation moved onto the permissions page: it answers the
                     // same question as the rest of that page (may this app do its job?)
                     item {
@@ -1730,6 +1770,9 @@ fun SettingsScreen(
                         val count = withContext(Dispatchers.IO) {
                             SettingsBackup.apply(context, backup)
                         }
+                        // Main preferences can commit before a later part of the restore fails.
+                        useDefaultPackageHandler = ShizukuSettings.getUseDefaultPackageHandler()
+                        useDefaultHandlerForSplits = ShizukuSettings.getUseDefaultHandlerForSplits()
                         if (count == null) {
                             AppToast.makeText(
                                 context,

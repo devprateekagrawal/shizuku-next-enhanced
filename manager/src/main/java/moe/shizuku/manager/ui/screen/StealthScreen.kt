@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.width
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.component.AppToast
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
@@ -62,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -76,7 +80,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import moe.shizuku.manager.ktx.registerNotExportedReceiver
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -95,7 +102,7 @@ import moe.shizuku.manager.utils.ApkUtils.ORIGINAL_PACKAGE_NAME
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ApkUtils.buildApkFilename
 import moe.shizuku.manager.utils.ApkUtils.installPackage
-import moe.shizuku.manager.utils.ApkUtils.uninstallPackage
+import moe.shizuku.manager.utils.ApkUtils.requestPackageUninstall
 import moe.shizuku.manager.utils.ApkUtils.wakeStub
 import rikka.core.util.ClipboardUtils
 import java.io.File
@@ -128,6 +135,37 @@ fun StealthScreen(onBack: () -> Unit) {
     var outDir by remember { mutableStateOf<Uri?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingUninstall by remember { mutableStateOf(false) }
+
+    fun refreshIfIdle() {
+        if (vm.uiState.value is UiState.Idle) vm.refresh()
+    }
+
+    // An uninstall handler can finish without reporting a result. Recheck on return and
+    // re-entry, but never replace a pending APK export when the document picker returns.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshIfIdle() }
+
+    // The uninstall confirmation can return to this screen before asynchronous package removal
+    // finishes, so also refresh when the system broadcasts removal of the original package.
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context, intent: Intent) {
+                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                if (intent.data?.schemeSpecificPart == ORIGINAL_PACKAGE_NAME) refreshIfIdle()
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply { addDataScheme("package") }
+        context.registerNotExportedReceiver(receiver, filter)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    fun uninstallOriginalPackage() {
+        try {
+            context.requestPackageUninstall(ORIGINAL_PACKAGE_NAME, ::refreshIfIdle)
+        } catch (e: Exception) {
+            Diag.error("Stealth", "Could not start package uninstall", e)
+            error = e.message ?: e.javaClass.simpleName
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) {
@@ -285,6 +323,11 @@ fun StealthScreen(onBack: () -> Unit) {
                         }
                     )
                 }
+                // Prototype `stealth-defon`: with the default uninstaller on, removing the installed
+                // copy goes through Android's own uninstall dialog (upstream 2a45e79e).
+                if (action == Action.REHIDE && moe.shizuku.manager.ShizukuSettings.getUseDefaultPackageHandler()) item("defon") {
+                    moe.shizuku.manager.ui.component.ProtoGroupFoot(stringResource(R.string.stealth_default_uninstall_foot))
+                }
             }
             ProtoFloatActions(
                 actions = listOf(
@@ -307,7 +350,7 @@ fun StealthScreen(onBack: () -> Unit) {
                                 picker.launch(null)
                             }
                             Action.UNHIDE -> vm.createApk(ApkType.STUB)
-                            Action.REHIDE -> context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ -> vm.refresh() }
+                            Action.REHIDE -> uninstallOriginalPackage()
                         }
                     }
                 ),
@@ -483,9 +526,7 @@ fun StealthScreen(onBack: () -> Unit) {
 
                             Action.UNHIDE -> vm.createApk(ApkType.STUB)
 
-                            Action.REHIDE -> context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ ->
-                                vm.refresh()
-                            }
+                            Action.REHIDE -> uninstallOriginalPackage()
                         }
                     },
                     enabled = !busy && (
@@ -518,11 +559,18 @@ fun StealthScreen(onBack: () -> Unit) {
         AppAlertDialog(
             onDismissRequest = { pendingUninstall = false },
             title = { Text(stringResource(R.string.stealth_uninstall_required)) },
-            text = { Text(stringResource(R.string.stealth_uninstall_message)) },
+            text = {
+                Text(
+                    stringResource(R.string.stealth_uninstall_message) +
+                        if (moe.shizuku.manager.ShizukuSettings.getUseDefaultPackageHandler()) {
+                            "\n\n" + stringResource(R.string.stealth_default_uninstall_foot)
+                        } else ""
+                )
+            },
             confirmButton = {
                 PillButton(onClick = {
                     pendingUninstall = false
-                    context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ -> vm.refresh() }
+                    uninstallOriginalPackage()
                 }) { Text(stringResource(R.string.stealth_uninstall)) }
             },
             dismissButton = {

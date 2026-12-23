@@ -241,6 +241,8 @@ enum class Detail(
 
     /** Upstream ab2f18ff: Start without Wi-Fi, an option of Wireless debugging (feature #8). */
     NOWIFI,
+    /** Feature #7: removing apps, system apps for this user too, from Labs and the App installer. */
+    UNINSTALLER,
 
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
@@ -269,6 +271,8 @@ enum class Detail(
             // Start methods opens it too, and Back returns there.
             ADB_PORT -> adbPortParent
             NOWIFI -> noWifiParent
+            // The App installer's trash button opens it; Back returns there.
+            UNINSTALLER -> uninstallerParent
             else -> null
         }
 
@@ -289,6 +293,8 @@ var adbPortParent: Detail? = null
 
 /** Where Back from Start without Wi-Fi goes: Start methods when opened there, else the grid. */
 var noWifiParent: Detail? = null
+/** Where Back from the App uninstaller goes: the App installer when opened there, else the grid. */
+var uninstallerParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -453,6 +459,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
                         else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
                         else if (current.backParent == Detail.START_METHODS) stringResource(R.string.proto_methods_title)
+                        else if (current.backParent == Detail.INSTALL) stringResource(R.string.tab_install)
                         else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
@@ -589,9 +596,18 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.INSTALL -> InstallerScreen(
-                                path = null,
+                                initial = null,
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null }
+                                onBack = { detail = null },
+                                onOpenUninstaller = { uninstallerParent = Detail.INSTALL; detail = Detail.UNINSTALLER },
+                                onOpenSettings = { detail = null; jumpScope.launch { pagerState.scrollToPage(4.coerceAtMost(tabs.size - 1)) } },
+                                takeHandoff = true
+                            )
+
+                            Detail.UNINSTALLER -> moe.shizuku.manager.ui.screen.UninstallerScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenInstaller = { detail = Detail.INSTALL }
                             )
 
 
@@ -690,6 +706,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             tvReturn.detail = it
                             if (it == Detail.ADB_PORT) adbPortParent = null
                             if (it == Detail.NOWIFI) noWifiParent = null
+                            if (it == Detail.UNINSTALLER) uninstallerParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -706,6 +723,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             onOpenDetail = {
                                 if (it == Detail.ADB_PORT) adbPortParent = null
                                 if (it == Detail.NOWIFI) noWifiParent = null
+                                if (it == Detail.UNINSTALLER) uninstallerParent = null
                                 detail = it
                             },
                             onRunSetup = onRunSetup,

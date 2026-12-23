@@ -23,4 +23,6 @@ public class AppConstants {
     /** Upstream d3ec5960: the Network mode screen and its tile explainer. */
     public static final String EXTRA_OPEN_NETWORK_MODE = "open_network_mode";
     public static final String EXTRA_OPEN_NETWORK_MODE_TILE = "open_network_mode_tile";
+    /** Feature #7: the Install with Shizuku dialog passes its package to the App installer. */
+    public static final String EXTRA_OPEN_INSTALLER = "open_installer";
 }

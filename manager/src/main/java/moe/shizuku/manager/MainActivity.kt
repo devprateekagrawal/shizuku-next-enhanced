@@ -16,6 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import moe.shizuku.manager.adb.AdbPairingService
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import moe.shizuku.manager.home.showAccessibilityDialog
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.ManualStartReceiver
@@ -27,6 +30,7 @@ import moe.shizuku.manager.ui.theme.ShizukuTheme
 import moe.shizuku.manager.utils.AppLocale
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
+import moe.shizuku.manager.utils.ExternalApkInstaller
 
 class MainActivity : FragmentActivity() {
 
@@ -67,6 +71,13 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppLocale.reconcile(this)
+        ExternalApkInstaller.setResumed(this, true)
+        lifecycleScope.launch(Dispatchers.IO) { ExternalApkInstaller.pruneStaleHandoffs(applicationContext) }
+    }
+
+    override fun onPause() {
+        ExternalApkInstaller.setResumed(this, false)
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,6 +183,9 @@ class MainActivity : FragmentActivity() {
         }
         if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_NETWORK_MODE_TILE, false)) {
             moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.NETWORK_MODE_TILE
+        }
+        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_INSTALLER, false)) {
+            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.INSTALL
         }
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, false)) {
