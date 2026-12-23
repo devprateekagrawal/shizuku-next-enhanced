@@ -145,16 +145,6 @@ import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.manage.SmartForegroundFirewall
 import moe.shizuku.manager.manage.firewallKey
-import moe.shizuku.manager.manage.WorkProfiles
-import moe.shizuku.manager.ui.component.ProfileFilter
-import moe.shizuku.manager.ui.component.ProfileFilterSection
-import moe.shizuku.manager.ui.component.WorkAvatar
-import moe.shizuku.manager.ui.component.WorkIcons
-import moe.shizuku.manager.ui.component.WorkListNotes
-import moe.shizuku.manager.ui.component.profileEmptyText
-import moe.shizuku.manager.ui.component.rememberWorkState
-import moe.shizuku.manager.ui.component.workBadge
-import moe.shizuku.manager.ui.component.protoWarn
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.SmartForegroundFirewallService
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -286,9 +276,7 @@ private enum class ToggleFilter { ALL, ALLOWED, BLOCKED }
 private data class BulkToggleRequest(
     val block: Boolean,
     val packages: List<String>,
-    val pinnedSkipped: Int,
-    /** Apps under a UID rule, which bulk changes leave alone (Autostart). */
-    val uidSkipped: Int = 0
+    val pinnedSkipped: Int
 )
 
 private sealed interface BulkToggleState {
@@ -299,12 +287,7 @@ private sealed interface BulkToggleState {
         val failed: Int
     ) : BulkToggleState
 
-    data class Finished(
-        val request: BulkToggleRequest,
-        val failed: Int,
-        /** The names of the apps that would not change, when they could be read back. */
-        val failedLabels: List<String> = emptyList()
-    ) : BulkToggleState
+    data class Finished(val request: BulkToggleRequest, val failed: Int) : BulkToggleState
 }
 
 /**
@@ -325,22 +308,6 @@ fun LabsToggleScreen(
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
-    // Autostart (upstream 228b0014): the list is the effective app-op modes, read per user, and a
-    // change is confirmed by reading it back. While one is being applied every switch waits.
-    val autostart = feature == AppToggleFeature.AUTOSTART
-    val wpSeed = WorkProfiles.seed
-    val supported = !autostart || (AutoStartGate.supported && wpSeed?.autostart != "old")
-    val revision by AutoStartGate.revision.collectAsState()
-    var busy by remember { mutableStateOf(false) }
-    // Debug seed `--es wpauto busy`: the applying state held still, for a capture.
-    val seedBusy = autostart && wpSeed?.autostart == "busy"
-    val locked = autostart && (busy || seedBusy)
-    var busyProgress by remember { mutableStateOf<Pair<Int, Int>?>(if (seedBusy) 3 to 7 else null) }
-    var readFailed by remember { mutableStateOf(false) }
-    var uidWide by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // Firewall and Autostart are kept per user, so a work copy is its own row with its own switch.
-    val perUser = feature == AppToggleFeature.FIREWALL || autostart
-    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
 
     var apps by remember { mutableStateOf<List<PackageInfo>>(emptyList()) }
     var blocked by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -411,60 +378,32 @@ fun LabsToggleScreen(
         ShizukuStateMachine.addListener(listener)
         onDispose { ShizukuStateMachine.removeListener(listener) }
     }
-    val workState = rememberWorkState(version, running)
 
     /** The key one row's state is kept under: a package, or a package under another user. */
     fun slotKey(pi: PackageInfo): String =
-        if (perUser) pi.firewallKey() else pi.packageName
-
-    /** Bulk changes leave pinned apps and apps under a UID rule as they are. */
-    fun canBulkEdit(pi: PackageInfo) = pi.firewallKey() !in pinned && slotKey(pi) !in uidWide
+        if (feature == AppToggleFeature.FIREWALL) pi.firewallKey() else pi.packageName
 
     /** What putting one app on or off this list writes, whichever kind of list it is. */
     suspend fun writeBlocked(packageName: String, shouldBlock: Boolean): Boolean = when {
         feature.signal != null -> Hiding.setOnList(feature.signal, packageName, shouldBlock)
-        autostart -> AutoStartGate.setExplicitChanges(listOf(packageName), shouldBlock) == 0
+        feature == AppToggleFeature.AUTOSTART ->
+            PackageTools.setOpBlocked(context, packageName, feature.op, shouldBlock)
 
         else -> PackageTools.setNetworkBlocked(context, packageName, shouldBlock)
     }
 
-    LaunchedEffect(version, if (autostart) revision else null, busy) {
-        if (busy) return@LaunchedEffect
-        // A re-read after a change keeps the rows on screen rather than blinking to a spinner.
-        if (!autostart || apps.isEmpty()) loading = true
+    LaunchedEffect(version) {
+        loading = true
         Log.d(AppConstants.TAG, "${feature.name}: reading the apps and their state")
 
-        val installed = withContext(Dispatchers.IO) {
-            if (perUser) {
+        apps = withContext(Dispatchers.IO) {
+            if (feature == AppToggleFeature.FIREWALL) {
                 InstalledPackages.allUsers(context, 0)
             } else {
-                // The hiding lists are this app's own record, one per package: the other users'
-                // copies would be the same switch twice.
-                InstalledPackages.all(context, 0).filterNot { WorkProfiles.isWork(it) }
+                InstalledPackages.all(context, 0)
             }
         }
-        if (autostart && supported) {
-            val restrictions = withContext(Dispatchers.IO) {
-                if (wpSeed?.autostart == "fail") null else AutoStartGate.restrictions()
-            }
-            readFailed = restrictions == null
-            apps = if (readFailed) emptyList() else installed
-            uidWide = restrictions?.uidWide.orEmpty() + seedUidRule(installed)
-            blocked = if (!BlockedGates.isEnabled(feature.name)) BlockedGates.kept(feature.name)
-                else restrictions?.blocked.orEmpty() + seedUidRule(installed)
-            if (wpSeed?.autostart == "result" && bulkToggle == null) {
-                val work = installed.firstOrNull { WorkProfiles.isWork(it) }
-                bulkToggle = BulkToggleState.Finished(
-                    BulkToggleRequest(block = true, packages = List(6) { "" }, pinnedSkipped = 1, uidSkipped = 1),
-                    failed = 1,
-                    failedLabels = listOfNotNull(work?.let { context.getString(R.string.wp_app_work_suffix, appLabel(pm, it)) })
-                )
-                WorkProfiles.seed = wpSeed.copy(autostart = null)
-            }
-        } else {
-            apps = if (autostart) emptyList() else installed
-            blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
-        }
+        blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
         mobileOnly = withContext(Dispatchers.IO) {
             if (feature == AppToggleFeature.FIREWALL) {
                 PackageTools.readFirewallMobileOnly(context)
@@ -502,13 +441,7 @@ fun LabsToggleScreen(
      * which is the same trade the app-ops dialog makes.
      */
     fun toggle(packageName: String, shouldBlock: Boolean) {
-        if (locked) return
-        if (autostart) {
-            busy = true
-            busyProgress = 0 to 1
-        }
         scope.launch {
-          try {
             val applied = withContext(Dispatchers.IO) {
                 when {
                     // A hiding list is a rule about an app and not a state: what it writes down
@@ -539,10 +472,6 @@ fun LabsToggleScreen(
                 withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
             }
             blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
-          } finally {
-            busy = false
-            busyProgress = null
-          }
         }
     }
 
@@ -556,17 +485,17 @@ fun LabsToggleScreen(
     // read rather than per keystroke.
     val systemPackages = remember(apps) {
         apps.filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-            .map { it.firewallKey() }.toSet()
+            .map { it.packageName }.toSet()
     }
     val userPackages = remember(apps, systemPackages) {
-        apps.filter { it.applicationInfo != null && it.firewallKey() !in systemPackages }
-            .map { it.firewallKey() }.toSet()
+        apps.filter { it.applicationInfo != null && it.packageName !in systemPackages }
+            .map { it.packageName }.toSet()
     }
     val disabledPackages = remember(apps) {
         apps.filter {
             val ai = it.applicationInfo ?: return@filter false
             !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-        }.map { it.firewallKey() }.toSet()
+        }.map { it.packageName }.toSet()
     }
     var launcherless by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(apps) {
@@ -581,40 +510,39 @@ fun LabsToggleScreen(
 
     val shown = remember(
         apps, blocked, launcherless, systemPackages, userPackages, disabledPackages,
-        query, filter, kind, show, pinned, sort.order, sort.keepInPlace, profile, workState.live, running
+        query, filter, kind, show, pinned, sort.order, sort.keepInPlace
     ) {
         val byKind = if (feature.userAppsOnly) {
-            apps.filter { it.firewallKey() in userPackages }
+            apps.filter { it.packageName in userPackages }
         } else if (show.isNotEmpty()) {
             apps.filter { pi ->
                 show.any { k ->
                     when (k) {
                         ManageFilter.ALL -> true
-                        ManageFilter.USER -> pi.firewallKey() in userPackages
-                        ManageFilter.SYSTEM -> pi.firewallKey() in systemPackages
-                        ManageFilter.DISABLED -> pi.firewallKey() in disabledPackages
-                        ManageFilter.HIDDEN -> pi.firewallKey() in launcherless
+                        ManageFilter.USER -> pi.packageName in userPackages
+                        ManageFilter.SYSTEM -> pi.packageName in systemPackages
+                        ManageFilter.DISABLED -> pi.packageName in disabledPackages
+                        ManageFilter.HIDDEN -> pi.packageName in launcherless
                     }
                 }
             }
         } else when (kind) {
             ManageFilter.ALL -> apps
-            ManageFilter.USER -> apps.filter { it.firewallKey() in userPackages }
-            ManageFilter.SYSTEM -> apps.filter { it.firewallKey() in systemPackages }
-            ManageFilter.DISABLED -> apps.filter { it.firewallKey() in disabledPackages }
-            ManageFilter.HIDDEN -> apps.filter { it.firewallKey() in launcherless }
+            ManageFilter.USER -> apps.filter { it.packageName in userPackages }
+            ManageFilter.SYSTEM -> apps.filter { it.packageName in systemPackages }
+            ManageFilter.DISABLED -> apps.filter { it.packageName in disabledPackages }
+            ManageFilter.HIDDEN -> apps.filter { it.packageName in launcherless }
         }
         val byState = when (filter) {
             ToggleFilter.ALL -> byKind
             ToggleFilter.BLOCKED -> byKind.filter { slotKey(it) in blocked }
             ToggleFilter.ALLOWED -> byKind.filter { slotKey(it) !in blocked }
         }
-        val byProfile = if (perUser && workState.live && running) byState.filter { profile.keeps(it) } else byState
         val trimmed = query.trim()
         val searched = if (trimmed.isBlank()) {
-            byProfile
+            byState
         } else {
-            byProfile.filter {
+            byState.filter {
                 appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
                     it.packageName.contains(trimmed, ignoreCase = true)
             }
@@ -624,7 +552,7 @@ fun LabsToggleScreen(
         // unless the list was asked to keep them in place. A stable sort leaves the order within
         // each group alone, so nothing moves except across those lines.
         val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-        val pinnedFirst = ordered.sortedBy { it.firewallKey() !in pinned }
+        val pinnedFirst = ordered.sortedBy { it.packageName !in pinned }
         if (sort.keepInPlace) pinnedFirst
         else pinnedFirst.sortedBy { slotKey(it) !in blocked }
     }
@@ -712,11 +640,8 @@ fun LabsToggleScreen(
     // the header: the setting, what the list applies, the screen's own state and telling the watch
     // to look again are four things that must not drift apart.
     fun setGate(checked: Boolean) {
-        if (locked) return
         gateOn = checked
-        if (autostart) busy = true
         scope.launch {
-          try {
             // Whether the platform refused to put something back, which is the one outcome the
             // switch is not allowed to hide.
             var refused = false
@@ -728,7 +653,7 @@ fun LabsToggleScreen(
                     // The one gate that also exists outside this screen, on a tile and a widget: the
                     // same code answers both, so a list disarmed from one place is disarmed in all
                     // of them and a refusal reads the same wherever it was asked for.
-                    refused = !AutoStartGate.setOn(checked)
+                    refused = !AutoStartGate.setOn(context, checked)
                 } else {
                     // The firewall's list is about an app op and has no rule of its own, so the
                     // gate keeps the list itself; FirewallGate holds that rule, shared with the
@@ -742,19 +667,9 @@ fun LabsToggleScreen(
             }
             blocked = now
             if (refused) {
-                val message = when {
-                    // A UID rule cannot be changed per app, so the list could not be put back.
-                    autostart && !checked && uidWide.any { it in now } -> R.string.labs_autostart_uid_rule_note
-                    autostart && checked -> R.string.labs_bulk_failed_hint
-                    else -> R.string.labs_gate_stays_on
-                }
-                AppToast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
             }
-            if (autostart) gateOn = AutoStartGate.isOn()
             version++
-          } finally {
-            busy = false
-          }
         }
     }
 
@@ -762,51 +677,22 @@ fun LabsToggleScreen(
     // a subset. Pinned apps are deliberately left out: a pin is the answer to "do not change
     // this one when I change everything else".
     fun beginBulk(block: Boolean) {
-        if (locked) return
-        val packages = shown.filter(::canBulkEdit).map { slotKey(it) }
+        val packages = shown.map { slotKey(it) }.filterNot { it in pinned }
         if (packages.isEmpty()) return
         bulkMenu = false
         bulkToggle = BulkToggleState.Confirm(
             BulkToggleRequest(
                 block = block,
                 packages = packages,
-                pinnedSkipped = shown.count { it.firewallKey() in pinned },
-                uidSkipped = shown.count { it.firewallKey() !in pinned && slotKey(it) in uidWide }
+                pinnedSkipped = shown.count { it.packageName in pinned }
             )
         )
     }
 
     fun applyBulk(request: BulkToggleRequest) {
-        if (locked) return
         bulkToggle = BulkToggleState.Running(request, 0, 0)
-        val live = autostart && BlockedGates.isEnabled(feature.name)
-        if (live) {
-            busy = true
-            busyProgress = 0 to request.packages.size
-        }
         scope.launch {
-          try {
             var failed = 0
-            var failedLabels = emptyList<String>()
-            if (live) {
-                // One app at a time, each confirmed by reading the modes back (upstream 228b0014).
-                failed = withContext(Dispatchers.IO) {
-                    AutoStartGate.setExplicitChanges(request.packages, request.block) { done ->
-                        scope.launch(Dispatchers.Main) {
-                            bulkToggle = BulkToggleState.Running(request, done, 0)
-                            busyProgress = done to request.packages.size
-                        }
-                    }
-                }
-                val now = withContext(Dispatchers.IO) { AutoStartGate.restrictions() }
-                if (now != null) {
-                    val missed = request.packages.filter { (it in now.blocked) != request.block }
-                    failedLabels = apps.filter { slotKey(it) in missed }.map {
-                        val label = appLabel(pm, it)
-                        if (WorkProfiles.isWork(it)) context.getString(R.string.wp_app_work_suffix, label) else label
-                    }
-                }
-            } else
             // A list whose gate is off is being kept rather than applied. The whole kept set can
             // be written once, so a bulk edit there is as cheap as one row's switch.
             if (feature.signal == null && !BlockedGates.isEnabled(feature.name)) {
@@ -833,11 +719,7 @@ fun LabsToggleScreen(
                 }
             }
             blocked = withContext(Dispatchers.IO) { readBlocked(feature, context) }
-            bulkToggle = BulkToggleState.Finished(request, failed, failedLabels)
-          } finally {
-            busy = false
-            busyProgress = null
-          }
+            bulkToggle = BulkToggleState.Finished(request, failed)
         }
     }
 
@@ -860,7 +742,7 @@ fun LabsToggleScreen(
             ) {
                 val canBulk = gateOn && !carriesSession &&
                     (!feature.needsShell || running) &&
-                    !locked && shown.any(::canBulkEdit)
+                    shown.any { it.packageName !in pinned }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -1286,7 +1168,7 @@ fun LabsToggleScreen(
                                             pi,
                                             hidden = FirewallKey.userIdOf(slot) ==
                                                 UserHandleCompat.myUserId() &&
-                                                pi.firewallKey() in launcherless
+                                                pi.packageName in launcherless
                                         )
                                     }
                                     if (!LocalWatch.current &&
@@ -1341,21 +1223,21 @@ fun LabsToggleScreen(
                                     if (!LocalWatch.current) {
                                         IconButton(
                                             onClick = {
-                                                val nowPinned = PinnedApps.toggle(pi.firewallKey())
+                                                val nowPinned = PinnedApps.toggle(pi.packageName)
                                                 pinned = if (nowPinned) {
-                                                    pinned + pi.firewallKey()
+                                                    pinned + pi.packageName
                                                 } else {
-                                                    pinned - pi.firewallKey()
+                                                    pinned - pi.packageName
                                                 }
                                             }
                                         ) {
                                             Icon(
                                                 Icons.Outlined.PushPin,
                                                 contentDescription = stringResource(
-                                                    if (pi.firewallKey() in pinned) R.string.labs_unpin_app
+                                                    if (pi.packageName in pinned) R.string.labs_unpin_app
                                                     else R.string.labs_pin_app
                                                 ),
-                                                tint = if (pi.firewallKey() in pinned) {
+                                                tint = if (pi.packageName in pinned) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -1444,7 +1326,7 @@ fun LabsToggleScreen(
             else -> dc.autostart to dc.autostartSoft
         }
         val canAct = !feature.needsShell || running
-        val canBulk = gateOn && !carriesSession && canAct && !locked && !readFailed && shown.any(::canBulkEdit)
+        val canBulk = gateOn && !carriesSession && canAct && shown.any { it.packageName !in pinned }
         val mobileOnlyOffered = feature == AppToggleFeature.FIREWALL && PackageTools.supportsMobileOnly()
 
         // One app: avatar, what the list does to it in a plain line, then the row's own buttons
@@ -1468,24 +1350,14 @@ fun LabsToggleScreen(
                 }
                 else -> stringResource(if (isBlocked) R.string.proto_auto_row_blocked else R.string.proto_auto_row_allowed)
             }
-            val statusHidden = FirewallKey.userIdOf(slot) == UserHandleCompat.myUserId() && pi.firewallKey() in launcherless
-            val work = perUser && WorkProfiles.isWork(pi)
-            // A UID rule (upstream 228b0014) is not a per-app mode: the row says so and its switch waits.
-            val uidRule = autostart && slot in uidWide
+            val statusHidden = FirewallKey.userIdOf(slot) == UserHandleCompat.myUserId() && pi.packageName in launcherless
             ProtoRow(
                 label = label,
-                plain = if (uidRule && isBlocked) stringResource(R.string.labs_autostart_uid_rule) else plain,
-                badge = if (work) workBadge(workState.paused) else null,
-                badgeIcon = if (work) WorkIcons.work else null,
+                plain = plain,
                 lead = {
-                    WorkAvatar(work) {
-                        Box(if (uidRule) Modifier.alpha(0.55f) else Modifier) {
-                            ProtoAvatar(label, MaterialTheme.colorScheme.primary) { AppIcon(pi, size = protoAvatarSize()) }
-                        }
-                    }
+                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) { AppIcon(pi, size = protoAvatarSize()) }
                 },
                 below = {
-                    if (uidRule) ProtoWarnLine(stringResource(R.string.labs_autostart_uid_rule_note))
                     AppStatusChips(pi, hidden = statusHidden, modifier = Modifier.padding(top = 4.dp))
                     if (appMode != null) {
                         Spacer(Modifier.height(9.dp))
@@ -1546,20 +1418,19 @@ fun LabsToggleScreen(
                         enabled = gateOn && canAct
                     )
                 }
-                val isPinned = pi.firewallKey() in pinned
-                // A UID rule row has nothing to pin: bulk changes skip it anyway.
-                if (!uidRule) ProtoIconButton(
+                val isPinned = pi.packageName in pinned
+                ProtoIconButton(
                     ProtoIcons.pin,
                     stringResource(if (isPinned) R.string.labs_unpin_app else R.string.labs_pin_app),
                     {
-                        val nowPinned = PinnedApps.toggle(pi.firewallKey())
-                        pinned = if (nowPinned) pinned + pi.firewallKey() else pinned - pi.firewallKey()
+                        val nowPinned = PinnedApps.toggle(pi.packageName)
+                        pinned = if (nowPinned) pinned + pi.packageName else pinned - pi.packageName
                     },
                     dim = !isPinned
                 )
                 ExpressiveSwitch(
                     checked = isBlocked,
-                    enabled = canAct && !carriesSession && gateOn && !uidRule && !locked,
+                    enabled = canAct && !carriesSession && gateOn,
                     onCheckedChange = { checked ->
                         blocked = if (checked) blocked + slot else blocked - slot
                         toggle(slot, checked)
@@ -1614,11 +1485,11 @@ fun LabsToggleScreen(
                         }
                         // The user's stopped look: every page's main switch is greyed while Shizuku is
                         // stopped, Firewall's too (its rules are applied through Shizuku).
-                        val gateCanAct = canAct && running && supported && !locked && !readFailed
+                        val gateCanAct = canAct && running
                         if (design == Design.ONEUI) item("master") {
                             ProtoMasterBar(
-                                on = gateOn && supported,
-                                label = stringResource(if (gateOn && supported) R.string.proto_on else R.string.proto_off),
+                                on = gateOn,
+                                label = stringResource(if (gateOn) R.string.proto_on else R.string.proto_off),
                                 onToggle = { setGate(it) },
                                 enabled = gateCanAct
                             )
@@ -1638,19 +1509,9 @@ fun LabsToggleScreen(
                                     plain = if (gateOn) pluralStringResource(R.plurals.proto_fw_on_plain, count, count)
                                         else stringResource(R.string.proto_fw_off_plain, count)
                                 }
-                                !supported -> {
-                                    title = stringResource(R.string.labs_autostart_title)
-                                    plain = stringResource(R.string.labs_autostart_unsupported_hero)
-                                }
                                 else -> {
                                     title = stringResource(if (gateOn) R.string.proto_auto_on else R.string.proto_auto_off)
-                                    plain = when {
-                                        locked -> (busyProgress ?: (0 to 0)).let { (done, total) ->
-                                            stringResource(R.string.labs_autostart_busy, done, total)
-                                        }
-                                        readFailed && running -> stringResource(R.string.labs_read_failed_hero)
-                                        else -> stringResource(if (gateOn) R.string.proto_auto_on_plain else R.string.proto_auto_off_plain, count)
-                                    }
+                                    plain = stringResource(if (gateOn) R.string.proto_auto_on_plain else R.string.proto_auto_off_plain, count)
                                 }
                             }
                             ProtoBlock {
@@ -1659,11 +1520,11 @@ fun LabsToggleScreen(
                                         ?: if (feature == AppToggleFeature.FIREWALL) ProtoIcons.firewall else ProtoIcons.autostart,
                                     title = title,
                                     plain = plain,
-                                    tone = if (gateOn && supported) ProtoTone.OK else ProtoTone.OFF,
+                                    tone = if (gateOn) ProtoTone.OK else ProtoTone.OFF,
                                     accent = accent,
                                     control = {
                                         ExpressiveSwitch(
-                                            checked = gateOn && supported,
+                                            checked = gateOn,
                                             onCheckedChange = { setGate(it) },
                                             enabled = gateCanAct,
                                             onAccent = design == Design.BENTO && gateOn
@@ -1672,32 +1533,6 @@ fun LabsToggleScreen(
                                 )
                             }
                         }
-                        if (!supported) item("old") {
-                            ProtoBlock {
-                                ProtoNote(
-                                    stringResource(R.string.labs_autostart_unsupported_text, android.os.Build.VERSION.RELEASE),
-                                    title = stringResource(R.string.labs_autostart_unsupported),
-                                    icon = ProtoIcons.warn, iconTint = protoWarn()
-                                )
-                            }
-                        }
-                        val readFailShown = autostart && supported && readFailed && running && !loading
-                        if (readFailShown) item("readfail") {
-                            ProtoBlock {
-                                ProtoNote(
-                                    stringResource(R.string.labs_read_failed_text),
-                                    title = stringResource(R.string.labs_read_failed),
-                                    icon = ProtoIcons.warn, iconTint = protoWarn(),
-                                    actions = {
-                                        ProtoButton(stringResource(R.string.labs_try_again), {
-                                            WorkProfiles.seed = WorkProfiles.seed?.copy(autostart = null)
-                                            version++
-                                        }, kind = ProtoBtnKind.PRIMARY, small = true)
-                                    }
-                                )
-                            }
-                        }
-                        if (supported) {
                         if (feature == AppToggleFeature.FIREWALL && FirewallChain.canReadRule()) item("mode") {
                             FirewallModeGroup(mode = firewallMode, enabled = gateOn && running)
                         }
@@ -1766,13 +1601,12 @@ fun LabsToggleScreen(
                                 )
                             }
                         }
-                        if (perUser) item("wpnotes") { WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL } }
-                        if (!readFailShown) item("search") {
+                        item("search") {
                             ProtoBlock {
                                 ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
                             }
                         }
-                        if (!readFailShown) item("seg") {
+                        item("seg") {
                             val on = feature.onLabelRes
                             val off = feature.offLabelRes
                             val opts = if (signal != null) {
@@ -1793,17 +1627,14 @@ fun LabsToggleScreen(
                         val foot = when {
                             signal != null -> null
                             feature == AppToggleFeature.FIREWALL -> R.string.proto_fw_foot
-                            readFailShown -> null
-                            else -> R.string.labs_autostart_foot
+                            else -> R.string.proto_pinned_foot
                         }
                         when {
                             loading -> item("loading") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
                             }
                             shown.isEmpty() -> item("empty") {
-                                val wpEmpty = if (perUser && workState.live && running) profileEmptyText(profile) else null
                                 val text = when {
-                                    readFailShown -> R.string.labs_read_failed_empty
                                     // Only where the list itself needs Shizuku to be read (Autostart with its
                                     // gate on); the hiding lists are this app's own record, so the prototype's
                                     // wording holds while stopped too.
@@ -1813,8 +1644,7 @@ fun LabsToggleScreen(
                                     filter == ToggleFilter.BLOCKED -> if (signal != null) R.string.proto_empty_hidden else R.string.proto_empty_blocked
                                     else -> if (signal != null) R.string.proto_empty_all_hidden else R.string.proto_empty_all_blocked
                                 }
-                                val emptyLine = if (wpEmpty != null && !readFailShown && query.isBlank()) wpEmpty else stringResource(text)
-                                ProtoGroupSegment(first = true, last = true, gapAfter = foot == null) { ProtoEmpty(emptyLine) }
+                                ProtoGroupSegment(first = true, last = true, gapAfter = foot == null) { ProtoEmpty(stringResource(text)) }
                                 if (foot != null) ProtoGroupFoot(stringResource(foot))
                             }
                             else -> protoGroupItems(
@@ -1826,7 +1656,6 @@ fun LabsToggleScreen(
                         if (!loading && shown.isNotEmpty() && foot != null) item("foot") { ProtoGroupFoot(stringResource(foot)) }
                         if (signal != null) item("note") {
                             ProtoBlock { ProtoNote(stringResource(R.string.proto_sig_note)) }
-                        }
                         }
                     }
 
@@ -1859,7 +1688,6 @@ fun LabsToggleScreen(
                             }
                         }
                     }
-                    if (perUser && workState.live && running) ProfileFilterSection(profile, apps) { profile = it }
                     ProtoMenuSection(stringResource(R.string.proto_sort)) {
                         ProtoChips {
                             listOf(
@@ -2044,26 +1872,50 @@ private fun BulkResultDialog(
     onDismiss: () -> Unit
 ) {
     val changed = state.request.packages.size - state.failed
-    // The prototype's per-design dialog (`.dialog`): the counts, then the one app that failed.
-    PdDialog(
-        title = stringResource(R.string.labs_bulk_result_title),
-        onDismiss = onDismiss,
-        dismissLabel = stringResource(R.string.labs_bulk_done),
-    ) {
-        PdDialogText(
-            if (feature == AppToggleFeature.AUTOSTART) stringResource(
-                R.string.labs_bulk_result_summary_skips, changed, state.failed,
-                state.request.pinnedSkipped, state.request.uidSkipped
-            ) else stringResource(R.string.labs_bulk_result_summary, changed, state.failed) +
-                if (state.request.pinnedSkipped > 0) " " + stringResource(R.string.labs_bulk_confirm_pinned, state.request.pinnedSkipped) else ""
-        )
-        if (state.failed > 0) {
-            PdDialogText(
-                if (state.failedLabels.size == 1) stringResource(R.string.labs_bulk_result_failed_one, state.failedLabels[0])
-                else stringResource(R.string.labs_bulk_failed_hint)
-            )
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.labs_bulk_result_title)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.labs_bulk_result_summary, changed, state.failed),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(
+                        R.string.labs_bulk_confirm_state,
+                        stringResource(
+                            if (state.request.block) feature.onLabelRes else feature.offLabelRes
+                        )
+                    ),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (state.request.pinnedSkipped > 0) {
+                    Text(
+                        stringResource(
+                            R.string.labs_bulk_confirm_pinned,
+                            state.request.pinnedSkipped
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (state.failed > 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.labs_bulk_failed_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            PillButton(onClick = onDismiss) {
+                Text(stringResource(R.string.labs_bulk_done))
+            }
         }
-    }
+    )
 }
 
 /** The state this feature is about: which apps are blocked, according to its own source. */
@@ -2080,8 +1932,7 @@ private suspend fun readBlocked(
     !BlockedGates.isEnabled(feature.name) -> BlockedGates.kept(feature.name)
 
     // One command for every app in the mode.
-    // The effective modes, per user (upstream 228b0014); empty when they cannot be read.
-    feature == AppToggleFeature.AUTOSTART -> AutoStartGate.restrictions()?.blocked.orEmpty()
+    feature == AppToggleFeature.AUTOSTART -> PackageTools.readOpDeniedInstalled(feature.op)
 
     // This app's own record; the platform cannot be asked for the list.
     else -> PackageTools.readFirewallBlockedInstalled(context)
@@ -2295,8 +2146,3 @@ private fun Signal.protoRowPlain(): Int = when (this) {
     Signal.VPN -> R.string.proto_sig_row_vpn
     Signal.CUSTOM_KEYBOARD -> R.string.proto_sig_row_kbd
 }
-
-/** Debug seed: the last seeded work copy stands in for an app under a UID rule. */
-private fun seedUidRule(apps: List<PackageInfo>): Set<String> =
-    if (WorkProfiles.seed == null) emptySet()
-    else apps.lastOrNull { WorkProfiles.isWork(it) && it.applicationInfo != null }?.let { setOf(it.firewallKey()) }.orEmpty()

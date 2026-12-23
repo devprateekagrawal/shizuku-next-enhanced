@@ -27,11 +27,9 @@ import org.json.JSONObject
  * The two pieces of an app's data that the shell can reach, as one archive.
  *
  * Android/data holds an app's external files and Android/obb its expansion files. Both are
- * readable and writable by the adb shell, which is the uid [PrivilegedFiles] runs under. External
- * storage is per Android user, so both roots are taken under the app's own user: a work profile
- * app keeps its files in the work profile's storage, not in the personal one. Internal app data is
- * deliberately absent: the shell is denied on /data/user/0, so an archive that claimed to contain
- * it would be lying.
+ * readable and writable by the adb shell, which is the uid [PrivilegedFiles] runs under. Internal
+ * app data is deliberately absent: the shell is denied on /data/user/0, so an archive that claimed
+ * to contain it would be lying.
  *
  * The archive has a manifest, then one top-level directory per section. Import only replaces the
  * sections the manifest names: an archive made when an app had no OBB does not delete an OBB that
@@ -52,12 +50,9 @@ object AppDataArchive {
 
     private data class Section(val key: String, val root: String)
 
-    /** External storage is mounted per Android user, and /sdcard is only the owner's. */
-    private fun storageRoot(userId: Int): String = "/storage/emulated/$userId"
-
     private val SECTIONS = listOf(
-        Section(DATA, "Android/data"),
-        Section(OBB, "Android/obb")
+        Section(DATA, "/sdcard/Android/data"),
+        Section(OBB, "/sdcard/Android/obb")
     )
     private val KEYS = SECTIONS.map { it.key }.toSet()
 
@@ -83,9 +78,8 @@ object AppDataArchive {
     }
 
     /** The sections this app has right now. Empty when Shizuku is not available. */
-    fun availableSections(packageName: String, userId: Int): List<String> = runCatching {
-        SECTIONS.filter { PrivilegedFiles.exists(pathFor(userId, packageName, it)) }
-            .map { it.key }
+    fun availableSections(packageName: String): List<String> = runCatching {
+        SECTIONS.filter { PrivilegedFiles.exists(pathFor(packageName, it)) }.map { it.key }
     }.getOrDefault(emptyList())
 
     /**
@@ -98,14 +92,13 @@ object AppDataArchive {
     suspend fun export(
         context: Context,
         packageName: String,
-        userId: Int,
         uri: Uri,
         onProgress: (FileOperations.Progress) -> Unit,
         cancelled: () -> Boolean
     ): Outcome = withContext(Dispatchers.IO) {
         var keep = false
         try {
-            val result = exportNow(context, packageName, userId, uri, onProgress, cancelled)
+            val result = exportNow(context, packageName, uri, onProgress, cancelled)
             keep = result is Outcome.Done
             result
         } catch (e: CancellationException) {
@@ -120,26 +113,23 @@ object AppDataArchive {
     private fun exportNow(
         context: Context,
         packageName: String,
-        userId: Int,
         uri: Uri,
         onProgress: (FileOperations.Progress) -> Unit,
         cancelled: () -> Boolean
     ): Outcome {
         if (cancelled()) return Outcome.Cancelled
 
-        val present = SECTIONS.filter {
-            PrivilegedFiles.exists(pathFor(userId, packageName, it))
-        }
+        val present = SECTIONS.filter { PrivilegedFiles.exists(pathFor(packageName, it)) }
         if (present.isEmpty()) {
             return Outcome.Failed("this app has no OBB or external data")
         }
 
-        if (!PackageTools.forceStop(context, packageName, userId)) {
+        if (!PackageTools.forceStop(context, packageName)) {
             return Outcome.Failed("could not stop the app")
         }
 
         val total = present.fold(0L) { sum, section ->
-            sum + weigh(pathFor(userId, packageName, section), cancelled).bytes
+            sum + weigh(pathFor(packageName, section), cancelled).bytes
         }
         if (cancelled()) return Outcome.Cancelled
 
@@ -153,7 +143,7 @@ object AppDataArchive {
 
                 var done = 0L
                 for (section in present) {
-                    val root = pathFor(userId, packageName, section)
+                    val root = pathFor(packageName, section)
                     zip.putNextEntry(ZipEntry("${section.key}/"))
                     zip.closeEntry()
 
@@ -208,7 +198,6 @@ object AppDataArchive {
     suspend fun import(
         context: Context,
         packageName: String,
-        userId: Int,
         uri: Uri,
         onProgress: (FileOperations.Progress) -> Unit,
         cancelled: () -> Boolean
@@ -247,12 +236,12 @@ object AppDataArchive {
                 }
             }
 
-            if (!PackageTools.forceStop(context, packageName, userId)) {
+            if (!PackageTools.forceStop(context, packageName)) {
                 return@withContext Outcome.Failed("could not stop the app")
             }
 
             val targetList = manifest.sections.mapTo(ArrayList()) { key ->
-                Target(key, targetFor(userId, packageName, key))
+                Target(key, targetFor(packageName, key))
             }
             targets = targetList
 
@@ -455,16 +444,16 @@ object AppDataArchive {
         runCatching { context.contentResolver.delete(uri, null, null) }
     }
 
-    private fun pathFor(userId: Int, packageName: String, section: Section): String {
+    private fun pathFor(packageName: String, section: Section): String {
         if (packageName.isBlank() || packageName.contains('/') || packageName.contains('\\')) {
             throw IllegalArgumentException("invalid package name")
         }
-        return "${storageRoot(userId)}/${section.root}/$packageName"
+        return "${section.root}/$packageName"
     }
 
-    private fun targetFor(userId: Int, packageName: String, key: String): String {
+    private fun targetFor(packageName: String, key: String): String {
         val section = SECTIONS.first { it.key == key }
-        return pathFor(userId, packageName, section)
+        return pathFor(packageName, section)
     }
 
     private fun join(parent: String, child: String): String =

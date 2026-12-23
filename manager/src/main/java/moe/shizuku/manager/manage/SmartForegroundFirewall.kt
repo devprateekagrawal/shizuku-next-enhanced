@@ -162,14 +162,6 @@ object SmartForegroundFirewall {
         }
     }
 
-    /** True while a recorded exception may still be open, or when the record cannot be read. */
-    fun hasOpenException(context: Context): Boolean = try {
-        read(journal(context)).isNotEmpty()
-    } catch (e: IOException) {
-        Diag.warn("Firewall", "Could not read the firewall recovery record", e)
-        true
-    }
-
     /** Must be called under the firewall lock when invoked immediately before a static edit. */
     fun restoreBlock(context: Context, key: String? = null): Boolean =
         synchronized(PackageTools.firewallBlockedLock) {
@@ -220,16 +212,7 @@ object SmartForegroundFirewall {
         } catch (_: FileNotFoundException) {
             return emptySet()
         }
-        return try {
-            decodeRules(fields)
-        } catch (e: Throwable) {
-            // A record written by an older build, or one torn by a crash, must not fail every
-            // pass: the service would stay in "restoring" forever and never block anything.
-            // It names no rule that can be trusted, so it is dropped.
-            Diag.warn("Firewall", "Dropping a damaged recovery record", e)
-            journal.delete()
-            emptySet()
-        }
+        return decodeRules(fields)
     }
 
     // Keep reading multiple records so upgrades can restore exceptions from older Hybrid sessions.

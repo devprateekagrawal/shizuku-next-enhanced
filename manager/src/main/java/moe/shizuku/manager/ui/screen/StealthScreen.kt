@@ -1,7 +1,4 @@
-@file:OptIn(
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
-)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 package moe.shizuku.manager.ui.screen
 
@@ -28,9 +25,6 @@ import androidx.compose.foundation.layout.width
 import moe.shizuku.manager.ui.component.ProtoIcons
 import moe.shizuku.manager.ui.component.AppToast
 import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
@@ -44,12 +38,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imeNestedScroll
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import moe.shizuku.manager.ui.component.AppAlertDialog
@@ -65,7 +56,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -76,14 +66,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import moe.shizuku.manager.ktx.registerNotExportedReceiver
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -102,7 +86,7 @@ import moe.shizuku.manager.utils.ApkUtils.ORIGINAL_PACKAGE_NAME
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ApkUtils.buildApkFilename
 import moe.shizuku.manager.utils.ApkUtils.installPackage
-import moe.shizuku.manager.utils.ApkUtils.requestPackageUninstall
+import moe.shizuku.manager.utils.ApkUtils.uninstallPackage
 import moe.shizuku.manager.utils.ApkUtils.wakeStub
 import rikka.core.util.ClipboardUtils
 import java.io.File
@@ -135,37 +119,6 @@ fun StealthScreen(onBack: () -> Unit) {
     var outDir by remember { mutableStateOf<Uri?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingUninstall by remember { mutableStateOf(false) }
-
-    fun refreshIfIdle() {
-        if (vm.uiState.value is UiState.Idle) vm.refresh()
-    }
-
-    // An uninstall handler can finish without reporting a result. Recheck on return and
-    // re-entry, but never replace a pending APK export when the document picker returns.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshIfIdle() }
-
-    // The uninstall confirmation can return to this screen before asynchronous package removal
-    // finishes, so also refresh when the system broadcasts removal of the original package.
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context, intent: Intent) {
-                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
-                if (intent.data?.schemeSpecificPart == ORIGINAL_PACKAGE_NAME) refreshIfIdle()
-            }
-        }
-        val filter = IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply { addDataScheme("package") }
-        context.registerNotExportedReceiver(receiver, filter)
-        onDispose { context.unregisterReceiver(receiver) }
-    }
-
-    fun uninstallOriginalPackage() {
-        try {
-            context.requestPackageUninstall(ORIGINAL_PACKAGE_NAME, ::refreshIfIdle)
-        } catch (e: Exception) {
-            Diag.error("Stealth", "Could not start package uninstall", e)
-            error = e.message ?: e.javaClass.simpleName
-        }
-    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) {
@@ -222,7 +175,7 @@ fun StealthScreen(onBack: () -> Unit) {
     val packageNameError = packageName.validatePackageName()
     val displayNameError = displayName.validateDisplayName()
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.tools_stealth)) },
             windowInsets = watchTopAppBarInsets(),
@@ -323,11 +276,6 @@ fun StealthScreen(onBack: () -> Unit) {
                         }
                     )
                 }
-                // Prototype `stealth-defon`: with the default uninstaller on, removing the installed
-                // copy goes through Android's own uninstall dialog (upstream 2a45e79e).
-                if (action == Action.REHIDE && moe.shizuku.manager.ShizukuSettings.getUseDefaultPackageHandler()) item("defon") {
-                    moe.shizuku.manager.ui.component.ProtoGroupFoot(stringResource(R.string.stealth_default_uninstall_foot))
-                }
             }
             ProtoFloatActions(
                 actions = listOf(
@@ -350,7 +298,7 @@ fun StealthScreen(onBack: () -> Unit) {
                                 picker.launch(null)
                             }
                             Action.UNHIDE -> vm.createApk(ApkType.STUB)
-                            Action.REHIDE -> uninstallOriginalPackage()
+                            Action.REHIDE -> context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ -> vm.refresh() }
                         }
                     }
                 ),
@@ -368,7 +316,6 @@ fun StealthScreen(onBack: () -> Unit) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().imeNestedScroll(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
@@ -454,16 +401,31 @@ fun StealthScreen(onBack: () -> Unit) {
             }
 
             if (action == Action.HIDE) {
-                // This is what a person sees the copy called. It comes first because it is the
-                // name most people have in mind; the package name below is what other apps
-                // address the copy by. Both are the copy's, so both are asked for before it is
-                // built - the APK carries the name, and changing it afterwards means hiding again.
+                item {
+                    OutlinedTextField(
+                        value = packageName,
+                        onValueChange = { packageName = it },
+                        modifier = Modifier.fillMaxWidth().televisionTextInput(OutlinedTextFieldDefaults.shape),
+                        label = { Text(stringResource(R.string.stealth_package_name)) },
+                        supportingText = {
+                            Text(
+                                packageNameError?.let { stringResource(it) }
+                                    ?: stringResource(R.string.stealth_package_name_helper_text)
+                            )
+                        },
+                        isError = packageNameError != null,
+                        singleLine = true
+                    )
+                }
+
+                // The package name is what other apps address the copy by; this is what a person
+                // sees it called. Both are the copy's, so both are asked for before it is built -
+                // the APK carries the name, and changing it afterwards means hiding again.
                 item {
                     OutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
                         modifier = Modifier.fillMaxWidth().televisionTextInput(OutlinedTextFieldDefaults.shape),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         label = { Text(stringResource(R.string.stealth_display_name)) },
                         supportingText = {
                             Text(
@@ -473,29 +435,6 @@ fun StealthScreen(onBack: () -> Unit) {
                             )
                         },
                         isError = displayNameError != null,
-                        singleLine = true
-                    )
-                }
-
-                item {
-                    OutlinedTextField(
-                        value = packageName,
-                        onValueChange = { packageName = it },
-                        modifier = Modifier.fillMaxWidth().televisionTextInput(OutlinedTextFieldDefaults.shape),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Ascii,
-                            autoCorrectEnabled = false,
-                            capitalization = KeyboardCapitalization.None,
-                            imeAction = ImeAction.Done
-                        ),
-                        label = { Text(stringResource(R.string.stealth_package_name)) },
-                        supportingText = {
-                            Text(
-                                packageNameError?.let { stringResource(it) }
-                                    ?: stringResource(R.string.stealth_package_name_helper_text)
-                            )
-                        },
-                        isError = packageNameError != null,
                         singleLine = true
                     )
                 }
@@ -526,7 +465,9 @@ fun StealthScreen(onBack: () -> Unit) {
 
                             Action.UNHIDE -> vm.createApk(ApkType.STUB)
 
-                            Action.REHIDE -> uninstallOriginalPackage()
+                            Action.REHIDE -> context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ ->
+                                vm.refresh()
+                            }
                         }
                     },
                     enabled = !busy && (
@@ -559,18 +500,11 @@ fun StealthScreen(onBack: () -> Unit) {
         AppAlertDialog(
             onDismissRequest = { pendingUninstall = false },
             title = { Text(stringResource(R.string.stealth_uninstall_required)) },
-            text = {
-                Text(
-                    stringResource(R.string.stealth_uninstall_message) +
-                        if (moe.shizuku.manager.ShizukuSettings.getUseDefaultPackageHandler()) {
-                            "\n\n" + stringResource(R.string.stealth_default_uninstall_foot)
-                        } else ""
-                )
-            },
+            text = { Text(stringResource(R.string.stealth_uninstall_message)) },
             confirmButton = {
                 PillButton(onClick = {
                     pendingUninstall = false
-                    uninstallOriginalPackage()
+                    context.uninstallPackage(ORIGINAL_PACKAGE_NAME) { _, _ -> vm.refresh() }
                 }) { Text(stringResource(R.string.stealth_uninstall)) }
             },
             dismissButton = {

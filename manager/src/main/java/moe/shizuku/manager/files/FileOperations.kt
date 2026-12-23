@@ -172,12 +172,11 @@ object FileOperations {
         archive: String,
         into: String,
         onProgress: (Progress) -> Unit,
-        cancelled: () -> Boolean,
-        openArchive: (String) -> ParcelFileDescriptor = PrivilegedFiles::openRead
+        cancelled: () -> Boolean
     ): Outcome = run("extract") {
         if (!PrivilegedFiles.exists(into)) PrivilegedFiles.mkdir(into)
 
-        openArchive(archive).use { descriptor ->
+        PrivilegedFiles.openRead(archive).use { descriptor ->
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                 ZipInputStream(input).use { zip ->
                     var done = 0L

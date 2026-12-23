@@ -26,74 +26,49 @@ import moe.shizuku.manager.utils.runShellCommand
  * The local package manager is the fallback rather than the starting point: on a phone with no
  * Shizuku running there is nothing else, and a short list beats no list.
  */
-/**
- * A package that is not installed, tagged with the user it is gone from.
- *
- * A removed package has no application record, so it has no uid to tell a work copy from the
- * owner's. The tag is what keys the row, filters its profile, and opens the right detail screen.
- */
-class RemovedPackageInfo(val removedUser: Int) : PackageInfo()
-
 object InstalledPackages {
 
     private const val TAG = "InstalledPackages"
 
     /**
-     * The installed packages matching [flags] for every Android user, from the shell when it is
-     * up. This is the list every screen uses.
-     *
-     * A work profile is a second Android user, and its apps are not in the current user's list:
-     * `getInstalledPackages` asked for [UserHandleCompat.myUserId] returned the owner's apps only,
-     * which is why every list but the firewall showed no work apps. A work profile can also hold
-     * the same package name as the owner, so the rows are keyed by the uid as well as the name.
+     * The installed packages matching [flags], from the shell when it is up.
      *
      * A shell that answers with nothing is treated as a shell that could not answer, not as a
      * device with nothing installed, which is why the fallback looks at both - the two are the
-     * same answer from this side and only one of them is true. The fallback is this app's own
-     * package manager, which can only see the current user, because there is nothing else to ask.
+     * same answer from this side and only one of them is true.
      */
     fun all(context: Context, flags: Int): List<PackageInfo> {
-        val fromShell = shellAllUsers(flags)
-        if (fromShell.isNotEmpty()) return WorkProfiles.withSeed(fromShell)
+        val fromShell = ShizukuSystemApis.getInstalledPackagesAsShell(
+            flags.toLong(), UserHandleCompat.myUserId()
+        )
+        if (fromShell.isNotEmpty()) return fromShell
 
         Diag.info(TAG, "no shell to list the packages, asking this app's own")
 
         return runCatching { context.packageManager.getInstalledPackages(flags) }
             .onFailure { Diag.warn(TAG, "this app could not list the packages either") }
             .getOrDefault(emptyList())
-            // Debug seed only: a big flag set (GET_ACTIVITIES) can fail through the shell and land
-            // here, and the seeded work copies should still show while Shizuku runs.
-            .let { if (ShizukuStateMachine.isRunning()) WorkProfiles.withSeed(it) else it }
     }
 
-    /** Kept for the firewall, which asked for every user before the rest of the screens did. */
-    fun allUsers(context: Context, flags: Int): List<PackageInfo> = all(context, flags)
-
-    /** Every user's packages, deduplicated by the uid that tells two copies of an app apart. */
-    private fun shellAllUsers(flags: Int): List<PackageInfo> {
-        if (!ShizukuStateMachine.isRunning()) return emptyList()
+    /**
+     * The installed packages for every Android user, from the shell.
+     *
+     * A work profile can hold the same package name as the main user, so the rows are keyed by
+     * the uid as well as the name. The current user's list is the fallback when the shell is not
+     * up, because there is nothing else to ask.
+     */
+    fun allUsers(context: Context, flags: Int): List<PackageInfo> {
+        if (!ShizukuStateMachine.isRunning()) return all(context, flags)
 
         val seen = mutableSetOf<String>()
         val packages = mutableListOf<PackageInfo>()
         ShizukuSystemApis.getUsers().forEach { user ->
             ShizukuSystemApis.getInstalledPackagesAsShell(flags.toLong(), user.id).forEach { pi ->
-                val uid = pi.applicationInfo?.uid
-                if (uid == null) {
-                    // A package with no application record is one that was removed. It has no
-                    // uid, so the user it was removed from is carried on the row instead.
-                    val removed = RemovedPackageInfo(user.id)
-                    removed.packageName = pi.packageName
-                    removed.versionName = pi.versionName
-                    removed.versionCode = pi.versionCode
-                    removed.firstInstallTime = pi.firstInstallTime
-                    removed.lastUpdateTime = pi.lastUpdateTime
-                    if (seen.add("${pi.packageName}#removed@${user.id}")) packages += removed
-                    return@forEach
-                }
+                val uid = pi.applicationInfo?.uid ?: return@forEach
                 if (seen.add("${pi.packageName}#$uid")) packages += pi
             }
         }
-        return packages
+        return packages.ifEmpty { all(context, flags) }
     }
 
     /**
@@ -102,25 +77,12 @@ object InstalledPackages {
      * For the callers that already have a package name - the detail screens - and need its record
      * rather than the whole list.
      */
-    fun one(
-        context: Context,
-        packageName: String,
-        flags: Int,
-        userId: Int = UserHandleCompat.myUserId()
-    ): PackageInfo? {
+    fun one(context: Context, packageName: String, flags: Int): PackageInfo? {
         val fromShell = ShizukuSystemApis.getPackageInfoAsShell(
-            packageName, flags.toLong(), userId
+            packageName, flags.toLong(), UserHandleCompat.myUserId()
         )
         if (fromShell != null) return fromShell
 
-        // Debug seed: the seeded work copy (user 10) does not exist on the device, so it reads
-        // as the personal copy, the same way the seeded lists are built.
-        if (userId == WorkProfiles.SEED_USER && WorkProfiles.seed != null) {
-            return one(context, packageName, flags, UserHandleCompat.myUserId())
-        }
-
-        // The local package manager only knows the user this process runs as.
-        if (userId != UserHandleCompat.myUserId()) return null
         return runCatching { context.packageManager.getPackageInfo(packageName, flags) }.getOrNull()
     }
 
@@ -170,60 +132,17 @@ object InstalledPackages {
     }
 
     /**
-     * The launcher entries of every user, keyed the way a stored mode is keyed.
-     *
-     * [launchable] asks for the user the command runs as, because `cmd package query-activities`
-     * answers for that user unless it is told otherwise. A work profile is a second user, so its
-     * apps were all missing from that answer, and the rotation list - which keeps only the apps
-     * that can come to the front - showed the personal copy of an app and never the work one.
-     *
-     * A package name on its own does not tell the two copies apart, so this returns the
-     * [FirewallKey] the saved rotation modes use.
-     */
-    fun launchableKeys(): Set<String>? {
-        if (!ShizukuStateMachine.isRunning()) return null
-
-        val found = mutableSetOf<String>()
-        var readAny = false
-        ShizukuSystemApis.getUsers().forEach { user ->
-            LauncherCategories.forEach categoryLoop@ { category ->
-                val command = "cmd package query-activities --brief" +
-                    " -a android.intent.action.MAIN -c $category --user ${user.id}"
-                // One user whose query fails must not hide the entries the other users gave:
-                // the list keeps what it could read, and is only unknown when nothing worked.
-                val output = runShellCommand(command)
-                if (output == null) {
-                    Diag.warn(TAG, "no launcher entries for user ${user.id} from $category")
-                    return@categoryLoop
-                }
-                readAny = true
-
-                output.lineSequence()
-                    .map { it.trim() }
-                    .filter { it.contains('/') }
-                    .map { it.substringBefore('/') }
-                    .filter { it.isNotEmpty() }
-                    .forEach { found += FirewallKey.of(user.id, it) }
-            }
-        }
-
-        return if (readAny) found else null
-    }
-
-    /**
-     * The apps of [apps] with nothing in the launcher, keyed the way a stored mode is keyed.
+     * The packages of [apps] with nothing in the launcher.
      *
      * Asked of the shell where it can be, and one package at a time only when it cannot - the
      * fallback is what this did everywhere before, and it is wrong in the same way for the same
-     * reason. The rows are keyed by [FirewallKey] rather than by name: a work profile has its own
-     * launcher entries, so a work-only app was being marked hidden because the personal copy's
-     * entries were the only ones asked for.
+     * reason.
      */
     fun launcherless(context: Context, apps: List<PackageInfo>): Set<String> {
-        val launchable = launchableKeys()?.let { WorkProfiles.seedLaunchable(it) }
+        val launchable = launchable()
         if (launchable != null) {
-            return apps.filterNot { it.firewallKey() in launchable }
-                .map { it.firewallKey() }
+            return apps.filterNot { it.packageName in launchable }
+                .map { it.packageName }
                 .toSet()
         }
 
@@ -238,6 +157,6 @@ object InstalledPackages {
                         0
                     ).isNotEmpty()
             }.getOrDefault(true)
-        }.map { it.firewallKey() }.toSet()
+        }.map { it.packageName }.toSet()
     }
 }

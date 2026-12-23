@@ -1,12 +1,8 @@
 package moe.shizuku.manager.utils
 
+import android.content.Context
 import android.widget.Toast
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -15,7 +11,6 @@ import kotlinx.serialization.decodeFromString
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.install.AppInstall
 import moe.shizuku.manager.utils.ApkUtils.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,18 +19,12 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** The `pm install` command the server runs, limited to the user the app runs as. */
-internal fun updateInstallCommand(apkSize: Long, userId: Int): String =
-    "pm install --user $userId -r -d -S $apkSize"
-
 object UpdateHelper {
     private val app = ShizukuApplication.application
     private val appContext = ShizukuApplication.appContext
 
     private val client = OkHttpClient()
     private val json = Json { ignoreUnknownKeys = true }
-    private val updateLock = Mutex()
-    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     data class Version(
         val major: Int,
@@ -213,63 +202,61 @@ object UpdateHelper {
         ShizukuSettings.setLastPromptedVersion("")
     }
 
-    // Closing the notes dialog or rotating the device must not cancel a confirmed update.
     suspend fun update() {
         if (!::latestRelease.isInitialized && !isUpdateAvailable()) return
 
-        // Keep one confirmed update through the foreground handoff, including across rotation.
-        if (!updateLock.tryLock()) return
-        val release = latestRelease
-        updateScope.launch {
-            val source = ExternalApkInstaller.Source(release.filename)
-            val patchDir = File(appContext.cacheDir, "patcher-update")
-            var downloaded: File? = null
-            try {
-                Toast.makeText(appContext, R.string.update_downloading, Toast.LENGTH_SHORT).show()
-                downloaded = release.download(source)
-                val apk = downloaded.prepareUpdate(patchDir)
-                if (apk == downloaded && app.packageName == ORIGINAL_PACKAGE_NAME && source.dispatch()) return@launch
-                install(apk)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Diag.warn("UpdateHelper", "could not update the app", e)
-                clearPromptedVersion()
-                val message = if (downloaded == null) R.string.update_download_failed else R.string.update_failed
-                Toast.makeText(appContext, appContext.getString(message), Toast.LENGTH_SHORT).show()
-            } finally {
-                try {
-                    withContext(Dispatchers.IO) {
-                        source.release()
-                        patchDir.deleteRecursively()
+        Toast
+            .makeText(
+                appContext,
+                appContext.getString(R.string.update_downloading),
+                Toast.LENGTH_SHORT,
+            ).show()
+
+        val apk =
+            latestRelease.download()?.run {
+                val pm = appContext.packageManager
+                val apkPackageName = pm.getPackageArchiveInfo(
+                    this.path, 0
+                )?.packageName
+                if (app.packageName != apkPackageName) {
+                    try {
+                        android.util.Log.d("UpdateHelper", "Changing package name from $apkPackageName to ${app.packageName}")
+
+                        // The name this copy is listed under goes with it: rebuilding the copy
+                        // rebuilds the label too, and an update that quietly put this app's name
+                        // back would undo what the user chose when they hid.
+                        changePackageName(
+                            app.packageName,
+                            displayName = displayNameToKeep(
+                                currentLabel = app.applicationInfo.loadLabel(pm).toString(),
+                                appName = appContext.getString(R.string.app_name)
+                            )
+                        )
+                    } catch (e: Exception) {
+                        Toast
+                            .makeText(
+                                appContext,
+                                appContext.getString(R.string.update_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        clearPromptedVersion()
+                        return@update
                     }
-                } finally {
-                    updateLock.unlock()
+                } else {
+                    this
                 }
             }
-        }.join()
-    }
+        if (apk == null) {
+            Toast
+                .makeText(
+                    appContext,
+                    appContext.getString(R.string.update_download_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            clearPromptedVersion()
+            return
+        }
 
-    private suspend fun File.prepareUpdate(patchDir: File): File = withContext(Dispatchers.IO) {
-        val apkPackageName = appContext.packageManager.getPackageArchiveInfo(path, 0)?.packageName
-        if (app.packageName == apkPackageName) return@withContext this@prepareUpdate
-
-        android.util.Log.d("UpdateHelper", "Changing package name from $apkPackageName to ${app.packageName}")
-
-        // The name this copy is listed under goes with it: rebuilding the copy
-        // rebuilds the label too, and an update that quietly put this app's name
-        // back would undo what the user chose when they hid.
-        changePackageName(
-            app.packageName,
-            patchDir,
-            displayName = displayNameToKeep(
-                currentLabel = getAppLabel(),
-                appName = appContext.getString(R.string.app_name)
-            )
-        )
-    }
-
-    private suspend fun install(apk: File) {
         // The server first: it installs the same file with no confirmation, because it runs as
         // shell. The session installer below is what a phone without a running server gets, and
         // for an app that cannot hold INSTALL_PACKAGES that one always stops at the system's
@@ -301,25 +288,31 @@ object UpdateHelper {
      * of the same APK sitting in the app's directory after every update. `-d` is there because a
      * downgrade is a legitimate update on a phone that has moved back to a release.
      *
-     * `--user` keeps the install in the user this copy runs as. Without it `pm install` defaults
-     * to all users, which adds a copy in every secondary profile on the phone - Dual Messenger or
-     * Secure Folder on Samsung, for example - after every update (issue #398).
-     *
      * False on any failure - no server, no permission, a refused install - and the caller falls
      * back to the session installer, which asks the user instead.
      */
     private suspend fun installWithShizuku(apk: File): Boolean = withContext(Dispatchers.IO) {
+        val process = newShellProcess("pm install -r -d -S ${apk.length()}")
+            ?: return@withContext false
+
         try {
-            val outcome = AppInstall.installStream(apk, updateInstallCommand(apk.length(), UserHandleCompat.myUserId()))
-            if (outcome is AppInstall.Outcome.Failed) {
-                Diag.warn("UpdateHelper", "the server did not install the update: ${outcome.message.takeLast(300)}")
+            process.outputStream.use { out -> apk.inputStream().use { it.copyTo(out) } }
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+
+            val installed = output.contains("Success")
+            if (!installed) {
+                Diag.warn(
+                    "UpdateHelper",
+                    "the server did not install the update: ${output.trim().takeLast(300)}"
+                )
             }
-            outcome is AppInstall.Outcome.Done
-        } catch (e: CancellationException) {
-            throw e
+            installed
         } catch (e: Throwable) {
             Diag.warn("UpdateHelper", "the server could not install the update", e)
             false
+        } finally {
+            runCatching { process.destroy() }
         }
     }
 
@@ -431,24 +424,27 @@ object UpdateHelper {
         return appContext.getString(R.string.update_check_rate_limited)
     }
 
-    private suspend fun Release.download(source: ExternalApkInstaller.Source): File =
+    private suspend fun Release.download(): File =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url).build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body ?: throw IOException("Empty update response")
-                source.cache(appContext, body.byteStream())
+            val response = client.newCall(request).execute()
+
+            val apkFile = File(appContext.cacheDir, filename)
+            apkFile.outputStream().use { out ->
+                response.body?.byteStream()?.copyTo(out)
             }
-            val apk = checkNotNull(source.cached)
-            val downloadedDigest = "sha256:" + apk.sha256()
+
+            val downloadedDigest = "sha256:" + apkFile.sha256()
             if (downloadedDigest != digest)
                 throw SecurityException("Digest of downloaded file does not match the one reported by GitHub")
-            apk
+
+            apkFile
         }
 
     fun File.sha256(): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        forEachBlock { bytes, count -> digest.update(bytes, 0, count) }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        val bytes = readBytes()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
 }

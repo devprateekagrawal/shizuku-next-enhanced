@@ -18,13 +18,7 @@ import moe.shizuku.manager.ui.theme.ThemeState
  *     --es dbg 1 --es design apple --es theme dark --ei tab 1 --es detail FIREWALL
  *
  * `tab` is the page index (0 Home ...), `detail` a [Detail] name or "none". `pkg` with
- * `detail APP_OPS` opens that app's detail page (`10:PKG` opens its work copy).
- *
- * Work profile captures on a phone without one: `--es wp on` (or `paused`) adds a fake work
- * copy of three user apps to every list while Shizuku runs; `--es wpprof work|personal` sets the
- * Profile filter, `--es wpauto busy|fail|old|result` an Autostart state, `--ez wpfdfail true` the
- * force dark write failure, `--ez wpuninstall true` the work detail's uninstall confirm.
- * `--es wp off` removes the seed.
+ * `detail APP_OPS` opens that app's detail page.
  */
 object DebugNav {
     data class Request(val tab: Int?, val detail: Detail?, val clearDetail: Boolean, val nonce: Long, val pkg: String? = null)
@@ -37,18 +31,6 @@ object DebugNav {
 
     /** `--es sub X`: a page inside a screen (modrepo: Find modules; logview: newest saved recording). */
     var sub by mutableStateOf<String?>(null)
-
-    /** `--es adbport STATE`: Keep the ADB port seeded with a fake state (feature #6, see AdbPortScreen). */
-    var adbPort by mutableStateOf<String?>(null)
-
-    /**
-     * `--es nowifi STATE`: Start without Wi-Fi seeded with a fake state (feature #8, see NoWifiStartScreen).
-     * Page states: nowifi, off, enable, nowss, perm, starting, fallback, ok, rejected, gaveup, a17, displace, old.
-     * Home states: home-starting, home-fallback, home-fail. Nothing real runs while a seed shows.
-     */
-    var noWifi by mutableStateOf<String?>(null)
-    /** `--es installer STATE`: App installer / uninstaller seeded with a fake state (feature #7). */
-    var installer by mutableStateOf<String?>(null)
 
     /** `--ez alerts true`: show every Home alert (row 44 captures). */
     var alerts by mutableStateOf(false)
@@ -69,21 +51,7 @@ object DebugNav {
             }
         }
         sub = intent.getStringExtra("sub")
-        adbPort = intent.getStringExtra("adbport")
-        noWifi = intent.getStringExtra("nowifi")
-        installer = intent.getStringExtra("installer")
         alerts = intent.getBooleanExtra("alerts", false)
-        when (intent.getStringExtra("wp")) {
-            null -> Unit
-            "off" -> moe.shizuku.manager.manage.WorkProfiles.seed = null
-            else -> moe.shizuku.manager.manage.WorkProfiles.seed = moe.shizuku.manager.manage.WorkProfiles.Seed(
-                paused = intent.getStringExtra("wp") == "paused",
-                profile = intent.getStringExtra("wpprof"),
-                autostart = intent.getStringExtra("wpauto"),
-                forceDarkFail = intent.getBooleanExtra("wpfdfail", false),
-                uninstall = intent.getBooleanExtra("wpuninstall", false),
-            )
-        }
         // `--es hold PKG`: hold PKG as if it just left the screen, 6:41 of its grace left (row 6).
         moe.shizuku.manager.manage.Hiding.debugHold(intent.getStringExtra("hold"), 401_000L)
         setupPage = if (intent.hasExtra("setup")) intent.getIntExtra("setup", 0) else null

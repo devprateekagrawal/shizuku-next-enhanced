@@ -145,9 +145,11 @@ import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.utils.AppLocale
 import moe.shizuku.manager.utils.CustomTabsHelper
 import moe.shizuku.manager.utils.EnvironmentUtils
+import moe.shizuku.manager.utils.SelinuxMode
 import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.UpdateHelper
+import moe.shizuku.manager.utils.readSelinuxMode
 import moe.shizuku.manager.worker.UpdateCheckWorker
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +158,7 @@ import kotlinx.coroutines.withContext
 import rikka.shizuku.manager.ShizukuLocales
 
 /** The agent a system uid start goes through, checked for when it is not running yet. */
+private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
 
 /** The value the accent dialog uses to open the free-form HEX entry. */
 private const val CUSTOM_ACCENT = "custom"
@@ -255,11 +258,17 @@ fun SettingsScreen(
     // rows that only exist to manage wireless debugging are not offered at all.
     val wirelessSupported = remember { StartMethodGuard.supportsWirelessDebugging() }
     var waitForWifi by remember { mutableStateOf(ShizukuSettings.getWaitForWifi()) }
-    val forceWireless = remember { ShizukuSettings.getForceWirelessDebugging() }
+    var forceWireless by remember { mutableStateOf(ShizukuSettings.getForceWirelessDebugging()) }
     val forceWirelessActive = wirelessSupported && forceWireless
-    // The kept ADB port (upstream 7df49768 / 9d1e1be3): shown where root or a privileged server
-    // can change it, or while a verified port is saved; changed only on its own page.
-    val (adbPortInfo, adbPortLoading) = rememberAdbPortInfo(onlyIfOffered = true)
+    var persistAdbPort by remember { mutableStateOf(ShizukuSettings.getPersistAdbPort()) }
+    // Read off the main thread: finding out runs commands.
+    val selinuxPermissive by produceState(initialValue = false) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { readSelinuxMode() }.getOrNull().let {
+                it == SelinuxMode.PERMISSIVE || it == SelinuxMode.DISABLED
+            }
+        }
+    }
     var tcpMode by remember { mutableStateOf(ShizukuSettings.getTcpMode()) }
     // Whether this device's start without Wi-Fi rests on the classic port (a radio that drops Wi-Fi
     // for a hotspot, or SELinux not enforced); off the main thread, it reads selinuxfs.
@@ -272,6 +281,18 @@ fun SettingsScreen(
     // stays the user's after that. The warning in the row says what turning it off costs.
     val forceWirelessNeedsTcp =
         forceWireless && (EnvironmentUtils.isAdbWifiOverhauled() || classicPortFallback)
+    // The persistent ADB port follows the start method and TCP mode as they change: written where
+    // the start without Wi-Fi needs it (switching to that method while the server runs must not wait
+    // for the next start with a network), taken back when the fallback wrote it and the start no
+    // longer needs it. Through the server, so only while it runs; otherwise the next start that gets
+    // through does the same. Sends nothing on a device the fallback is not for.
+    LaunchedEffect(startMethod, tcpMode) {
+        if (!ShizukuStateMachine.isRunning()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            runCatching { AdbPortPersistence.reconcile(context.applicationContext, startMethod) }
+        }
+        persistAdbPort = ShizukuSettings.getPersistAdbPort()
+    }
     var tcpPort by remember { mutableStateOf(ShizukuSettings.getTcpPort().toString()) }
     var systemStartMethod by remember { mutableStateOf(ShizukuSettings.getSystemStartMethod()) }
     var updateMode by remember { mutableStateOf(ShizukuSettings.getUpdateMode()) }
@@ -349,14 +370,6 @@ fun SettingsScreen(
     var requireGrantAuthentication by remember {
         mutableStateOf(ShizukuSettings.getRequireGrantAuthentication())
     }
-    // Upstream 14cd6649 (feature #7): hand single APKs (and optionally split packages) to Android's
-    // installer, and Stealth's remove buttons to its uninstall dialog.
-    var useDefaultPackageHandler by remember {
-        mutableStateOf(ShizukuSettings.getUseDefaultPackageHandler())
-    }
-    var useDefaultHandlerForSplits by remember {
-        mutableStateOf(ShizukuSettings.getUseDefaultHandlerForSplits())
-    }
     var adbWithoutDeveloperOptions by remember {
         mutableStateOf(ShizukuSettings.getAdbWithoutDeveloperOptions())
     }
@@ -364,6 +377,33 @@ fun SettingsScreen(
         mutableStateOf(ShizukuSettings.getAdbWithoutDeveloperOptionsAfterStart())
     }
     var adbWithoutDeveloperOptionsPrompt by remember { mutableStateOf(false) }
+
+    /**
+     * Whether the persistent ADB port can be written here at all.
+     *
+     * The property belongs to adbd, so root or a server running as the system uid is the
+     * only thing allowed to write it, and on a shell-only server the platform refuses it
+     * outright. Offering a switch that can only fail is worse than not offering it, so the
+     * row appears when one of those is running, or when the device has what it takes to
+     * reach one: root as the chosen start method, or the agent a system start goes through.
+     *
+     * Nothing here prompts for root the way checking for a root shell would, and the row
+     * stays visible while the setting is on, so it can always be turned off again.
+     *
+     * A policy that is not enforced lets the shell write it too (the FYT 7870 head unit runs
+     * SELinux permissive), so the row is offered there as well: [selinuxPermissive] below.
+     */
+    val canPersistAdbPort = remember {
+        val running = ShizukuSettings.getRunningStartMethod()
+        val agent = runCatching {
+            context.packageManager.getPackageInfo(FOTA_AGENT_PACKAGE, 0)
+        }.isSuccess
+
+        startMethod == ShizukuSettings.StartMethod.ROOT ||
+            running == ShizukuSettings.StartMethod.ROOT ||
+            running == ShizukuSettings.StartMethod.SYSTEM ||
+            agent
+    }
 
     /**
      * Applies the setting and keeps the switch honest: if the writes were refused (no
@@ -1130,35 +1170,90 @@ fun SettingsScreen(
                                 }
                         )
                     }
+                    if (wirelessSupported) {
                     item {
-                        // Start without Wi-Fi (feature #8): its switch lives on its own page, once,
-                        // with the confirm that lists what it changes. Here it is a row that opens it.
+                        // The experiment is a write to the settings provider, and a fresh
+                        // install has no WRITE_SECURE_SETTINGS to make it with: switching it
+                        // on there asks for a start that cannot happen, from a screen whose
+                        // own warning is then the only way out. So it is offered only once
+                        // the permission is there, which a running Shizuku grants itself - and
+                        // a switch that is already on stays operable, because a device that
+                        // reached that state has to be able to leave it.
                         SegmentedListItem(
                             centerSlots = true,
                             leadingContent = { SettingsIcon(Icons.Outlined.WifiTethering) },
-                            headlineContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(stringResource(R.string.nw_title), modifier = Modifier.weight(1f, fill = false))
-                                    moe.shizuku.manager.ui.component.ProtoBadge(stringResource(R.string.nw_badge))
-                                }
-                            },
+                            headlineContent = { Text(stringResource(R.string.settings_force_wireless_debugging)) },
                             supportingContent = {
-                                Text(stringResource(if (wirelessSupported) R.string.nw_settings_plain else R.string.nw_row_old_plain))
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        stringResource(
-                                            if (!wirelessSupported) R.string.nw_value_na
-                                            else if (forceWireless) R.string.proto_on else R.string.proto_off
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary
+                                Text(
+                                    stringResource(
+                                        if (writeSecureSettings)
+                                            R.string.settings_force_wireless_debugging_summary
+                                        else R.string.settings_needs_write_secure_settings
                                     )
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                                }
+                                )
                             },
-                            onClick = { onOpenDetail(Detail.NOWIFI) }
+                            switchState = forceWireless,
+                            // On stays on offer so it can be turned back off: the state it
+                            // describes is the one that cannot start anything.
+                            switchEnabled = forceWireless || writeSecureSettings,
+                            onSwitchChange =
+                                { checked ->
+                                    // The two settings this one normally turns off are still
+                                    // turned off here, and both are rows in this same list,
+                                    // so the user can put them back: waiting for a network
+                                    // is the thing the attempt is trying to start without,
+                                    // and turning wireless debugging off when Shizuku stops
+                                    // would undo it on the way out.
+                                    if (checked) {
+                                        ShizukuSettings.setWaitForWifi(false)
+                                        waitForWifi = false
+                                        ShizukuSettings.getPreferences().edit()
+                                            .putBoolean(
+                                                ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING,
+                                                false
+                                            ).apply()
+                                        autoDisableWireless = false
+                                        // Android 17 only, and the reason is the platform: it refuses
+                                        // to run adbd's wireless server without a wireless network,
+                                        // so there the classic port is this mode's only transport
+                                        // rather than the faster one. TCP mode is switched on with
+                                        // it, and the row below refuses to switch it off while this
+                                        // is on. Everywhere else the hotspot route still works and
+                                        // the two settings stay the user's to choose.
+                                        // The same on a device whose start without Wi-Fi
+                                        // rests on the classic port (a head unit whose radio
+                                        // drops Wi-Fi for a hotspot, or SELinux not enforced).
+                                        if (EnvironmentUtils.isAdbWifiOverhauled() || classicPortFallback) {
+                                            ShizukuSettings.setTcpMode(true)
+                                            tcpMode = true
+                                        }
+                                    }
+                                    ShizukuSettings.setForceWirelessDebugging(checked)
+                                    forceWireless = checked
+
+                                    // It is a start method as well as a setting, so switching
+                                    // it on makes that the default and switching it off takes
+                                    // the default back to plain wireless debugging. The two
+                                    // cannot then disagree about how a start should work, and
+                                    // nothing is left pointing at a method that is no longer
+                                    // offered.
+                                    if (checked) {
+                                        ShizukuSettings.setStartMethod(
+                                            ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+                                        )
+                                        startMethod =
+                                            ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+                                    } else if (startMethod ==
+                                        ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+                                    ) {
+                                        ShizukuSettings.setStartMethod(
+                                            ShizukuSettings.StartMethod.WIRELESS
+                                        )
+                                        startMethod = ShizukuSettings.StartMethod.WIRELESS
+                                    }
+                                }
                         )
+                    }
                     }
                     item {
                         SegmentedListItem(
@@ -1228,21 +1323,41 @@ fun SettingsScreen(
                                 }
                         )
                     }
-                    if (adbPortInfo?.offer == true) item {
-                        // A navigation row, not a switch: every change is reviewed and confirmed
-                        // on the page, so a switch that does not flip on a tap would mislead.
+                    if (persistAdbPort || canPersistAdbPort || selinuxPermissive) item {
                         SegmentedListItem(
                             centerSlots = true,
                             leadingContent = { SettingsIcon(Icons.Outlined.PushPin) },
                             headlineContent = { Text(stringResource(R.string.settings_persist_adb_port)) },
-                            supportingContent = { Text(adbPortLine(adbPortInfo, adbPortLoading)) },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(adbPortValue(adbPortInfo, adbPortLoading), color = MaterialTheme.colorScheme.primary)
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                                }
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_persist_adb_port_summary))
                             },
-                            onClick = { onOpenDetail(Detail.ADB_PORT) }
+                            switchState = persistAdbPort,
+                            onSwitchChange =
+                                { checked ->
+                                    // The write is the platform's to allow or refuse, so the
+                                    // switch follows what actually happened rather than
+                                    // what was asked for.
+                                    scope.launch {
+                                        val outcome = AdbPortPersistence.setByUser(checked)
+                                        persistAdbPort = ShizukuSettings.getPersistAdbPort()
+                                        val message = when (outcome) {
+                                            // Switched off and done: the switch says so itself,
+                                            // and "will stay open" would be the opposite.
+                                            AdbPortPersistence.Outcome.APPLIED ->
+                                                if (checked) R.string.settings_persist_adb_port_ok else null
+
+                                            AdbPortPersistence.Outcome.REFUSED ->
+                                                R.string.settings_persist_adb_port_refused
+
+                                            AdbPortPersistence.Outcome.UNKNOWN,
+                                            AdbPortPersistence.Outcome.UNAVAILABLE ->
+                                                R.string.settings_persist_adb_port_unavailable
+                                        }
+                                        message?.let {
+                                            AppToast.makeText(context, it, Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
                         )
                     }
                     item {
@@ -1307,38 +1422,6 @@ fun SettingsScreen(
                             onSwitchChange = {
                                 ShizukuSettings.setRequireGrantAuthentication(it)
                                 requireGrantAuthentication = it
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(ProtoIcons.download) },
-                            headlineContent = { Text(stringResource(R.string.settings_use_default_package_handler)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_use_default_package_handler_summary))
-                            },
-                            switchState = useDefaultPackageHandler,
-                            onSwitchChange = {
-                                ShizukuSettings.setUseDefaultPackageHandler(it)
-                                useDefaultPackageHandler = it
-                            }
-                        )
-                    }
-                    // The prototype's `.row.sub`: shown only while the switch above is on, indented
-                    // past the icon column so it reads as part of that setting.
-                    if (useDefaultPackageHandler) item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { Spacer(Modifier.size(24.dp)) },
-                            headlineContent = { Text(stringResource(R.string.settings_use_default_handler_for_splits)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_use_default_handler_for_splits_summary))
-                            },
-                            switchState = useDefaultHandlerForSplits,
-                            onSwitchChange = {
-                                ShizukuSettings.setUseDefaultHandlerForSplits(it)
-                                useDefaultHandlerForSplits = it
                             }
                         )
                     }
@@ -1770,9 +1853,6 @@ fun SettingsScreen(
                         val count = withContext(Dispatchers.IO) {
                             SettingsBackup.apply(context, backup)
                         }
-                        // Main preferences can commit before a later part of the restore fails.
-                        useDefaultPackageHandler = ShizukuSettings.getUseDefaultPackageHandler()
-                        useDefaultHandlerForSplits = ShizukuSettings.getUseDefaultHandlerForSplits()
                         if (count == null) {
                             AppToast.makeText(
                                 context,
@@ -2005,8 +2085,16 @@ fun SettingsScreen(
                 if (rootAvailable || rootUnavailable) {
                     add(rootValue to stringResource(R.string.start_method_root))
                 }
-                // "Without Wi-Fi" is no longer a method of its own (upstream ab2f18ff): it is an
-                // option of Wireless debugging, set on the Start without Wi-Fi page.
+                // Offered only while the experiment behind it is on, which is what it is: the
+                // wireless start with that fight switched on. Turning the experiment off takes
+                // the default back to wireless debugging, so this cannot be chosen and then
+                // left meaning something else.
+                if (wirelessSupported && forceWireless) {
+                    add(
+                        ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK.toString() to
+                            stringResource(R.string.start_method_wireless_no_network)
+                    )
+                }
             },
             selected = startMethod.toString(),
             unavailable = if (rootUnavailable) setOf(rootValue) else emptySet(),

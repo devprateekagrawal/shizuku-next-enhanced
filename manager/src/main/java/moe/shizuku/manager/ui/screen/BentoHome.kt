@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -41,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -197,13 +195,10 @@ internal fun BentoStatusTile(
     startLabel: String,
     onStart: () -> Unit,
     onRestart: () -> Unit,
-    onStop: () -> Unit,
-    /** A start without Wi-Fi in flight (feature #8): its state word, title, line and button label. */
-    noWifi: BentoNoWifi? = null,
+    onStop: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDesignColors.current.techBackground.luminanceIsDark()
-    val nw = noWifi?.takeIf { starting && !running }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = BentoTileShape,
@@ -231,7 +226,7 @@ internal fun BentoStatusTile(
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    (nw?.state ?: stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped)).uppercase(),
+                    stringResource(if (running) R.string.home_bento_state_running else R.string.home_bento_state_stopped).uppercase(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     letterSpacing = 0.6.sp
@@ -241,7 +236,7 @@ internal fun BentoStatusTile(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                nw?.title ?: stringResource(if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title),
+                stringResource(if (running) R.string.home_bento_running_title else R.string.home_bento_stopped_title),
                 fontSize = 24.sp,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -249,7 +244,7 @@ internal fun BentoStatusTile(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                nw?.body ?: stringResource(if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body),
+                stringResource(if (running) R.string.home_bento_running_body else R.string.home_bento_stopped_body),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier.alpha(0.9f)
@@ -275,7 +270,7 @@ internal fun BentoStatusTile(
                     )
                 } else {
                     BentoButton(
-                        text = nw?.button ?: startLabel,
+                        text = startLabel,
                         onClick = onStart,
                         enabled = !starting,
                         loading = starting,
@@ -285,25 +280,19 @@ internal fun BentoStatusTile(
                         modifier = Modifier.weight(1f)
                     )
                     if (starting) {
-                        // The prototype's tonal X that calls the start off, as in every design.
-                        val cancelLabel = stringResource(R.string.home_oneui_cancel_start)
-                        Box(
-                            Modifier.size(42.dp).clip(BentoButtonShape)
-                                .background(scheme.primary.copy(alpha = if (dark) 0.2f else 0.12f))
-                                .clickable(onClickLabel = cancelLabel, onClick = onStop),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = cancelLabel, tint = scheme.primary, modifier = Modifier.size(18.dp))
-                        }
+                        BentoButton(
+                            text = stringResource(R.string.action_stop),
+                            onClick = onStop,
+                            container = scheme.error.copy(alpha = 0.12f),
+                            content = scheme.error,
+                            icon = Icons.Rounded.Stop
+                        )
                     }
                 }
             }
         }
     }
 }
-
-/** What the status tile says while a start without Wi-Fi runs (feature #8). */
-internal class BentoNoWifi(val state: String, val title: String, val body: String, val button: String)
 
 private fun Color.luminanceIsDark(): Boolean = (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
 
@@ -382,16 +371,13 @@ internal fun BentoStartTile(
     available: Boolean,
     buttonEnabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** A small pill after the title: "No Wi-Fi first" while Start without Wi-Fi is on. */
-    badge: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     BentoCard(modifier = modifier.alpha(if (available) 1f else 0.62f)) {
         BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
         Spacer(Modifier.height(4.dp))
         BentoTitle(title)
-        if (badge != null) moe.shizuku.manager.ui.component.ProtoBadge(badge)
         BentoSmall(body)
         Spacer(Modifier.height(6.dp))
         BentoButton(
@@ -429,24 +415,6 @@ internal fun BentoOpenTile(
             fontWeight = FontWeight.Bold,
             color = scheme.primary
         )
-    }
-}
-
-/** A full-width tile that opens a page: icon, title with its value, and one sentence (the kept ADB port). */
-@Composable
-internal fun BentoLinkTile(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val scheme = MaterialTheme.colorScheme
-    BentoCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
-        BentoIconBox(icon, scheme.primary, scheme.primaryContainer)
-        Spacer(Modifier.height(4.dp))
-        BentoTitle(title)
-        BentoSmall(body)
     }
 }
 

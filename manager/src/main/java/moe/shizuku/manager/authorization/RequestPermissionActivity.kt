@@ -115,7 +115,6 @@ class RequestPermissionActivity : AppActivity() {
                 lifecycleScope.launch {
                     if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
                         setResult(uid, pid, requestCode, allowed = true, onetime = false)
-                        PermissionHistoryLog.record(uid, ai.packageName, PermissionAction.GRANTED)
                         dialog.dismiss()
                     }
                 }
@@ -127,14 +126,12 @@ class RequestPermissionActivity : AppActivity() {
                 lifecycleScope.launch {
                     if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
                         setResult(uid, pid, requestCode, allowed = true, onetime = true)
-                        PermissionHistoryLog.record(uid, ai.packageName, PermissionAction.GRANTED_ONCE)
                         dialog.dismiss()
                     }
                 }
             }
             button3.setOnClickListener {
                 setResult(uid, pid, requestCode, allowed = false, onetime = true)
-                PermissionHistoryLog.record(uid, ai.packageName, PermissionAction.DENIED)
                 dialog.dismiss()
             }
             title.text = HtmlCompat.fromHtml(getString(R.string.permission_warning_template,

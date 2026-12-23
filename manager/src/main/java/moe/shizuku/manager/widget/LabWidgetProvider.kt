@@ -52,9 +52,6 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        // Wear OS has no app widget service, so a broadcast sent to these receivers must not
-        // reach the lookups below: getInstance returns null there.
-        if (AppWidgetManager.getInstance(context) == null) return
         when (intent.action) {
             ACTION_TOGGLE -> toggle(context)
             LabSwitch.ACTION_CHANGED ->
@@ -77,7 +74,6 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
                 // debug setting on while the server is stopped: a click that did nothing at all
                 // was the same bug the home screen's buttons had.
                 val changed = switch.toggle(context, readState())
-                if (switch == LabSwitch.AUTOSTART) LabSwitch.notifyChanged(context, switch)
 
                 // A read that still has no answer after the write keeps the card saying that it
                 // does not know, rather than naming a state the feature never reported.
@@ -122,16 +118,11 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
 
     private fun drawNow(context: Context, ids: IntArray, on: Boolean?) {
         if (ids.isEmpty()) return
-        val manager = AppWidgetManager.getInstance(context) ?: return
-        fun publish(state: Boolean?) {
-            for (id in ids) {
-                manager.updateAppWidget(id, views(context, state, compact = isCompact(context, id)))
-            }
-        }
-        if (switch != LabSwitch.AUTOSTART) return publish(on)
 
-        // Read again under the same lock as the update so a delayed draw cannot publish stale state.
-        synchronized(autostartDrawLock) { publish(switch.isOn()) }
+        val manager = AppWidgetManager.getInstance(context)
+        for (id in ids) {
+            manager.updateAppWidget(id, views(context, on, compact = isCompact(context, id)))
+        }
     }
 
     /**
@@ -143,7 +134,7 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
      * instances of the same switch can be different sizes.
      */
     private fun isCompact(context: Context, id: Int): Boolean {
-        val options = AppWidgetManager.getInstance(context)?.getAppWidgetOptions(id) ?: return false
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
         return isCompact(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
     }
 
@@ -194,11 +185,9 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
 
     private fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context)
-            ?.getAppWidgetIds(ComponentName(context, this::class.java)) ?: intArrayOf()
+            .getAppWidgetIds(ComponentName(context, this::class.java))
 
     companion object {
-        private val autostartDrawLock = Any()
-
         /** A click, from any instance. */
         const val ACTION_TOGGLE = "moe.shizuku.manager.action.LAB_WIDGET_TOGGLE"
 

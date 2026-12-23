@@ -69,7 +69,6 @@ import moe.shizuku.manager.manage.FirewallChain
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.PackageTools
-import moe.shizuku.manager.manage.PrivateDns
 import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.ui.Detail
@@ -140,7 +139,7 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
     // first, then the tools. Entries the device cannot run are left out, as before, and a tool
     // that is a tab of its own in this design (Apple: Hiding; the others: Modules) is not a tile.
     val design = LocalDesign.current
-    val entries = labEntries(design, firewallAvailable, hasMobileRadio(context))
+    val entries = labEntries(design, firewallAvailable)
     val tiles = entries.map { e ->
         ProtoTileItem(
             icon = e.icon,
@@ -220,11 +219,8 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
                 if (Hiding.isSignalEnabled(feature.signal)) Hiding.appsFor(feature.signal).size
                 else 0
 
-            // The effective modes, every user's (upstream 228b0014), and only while the list is on.
             feature == AppToggleFeature.AUTOSTART ->
-                if (moe.shizuku.manager.manage.AutoStartGate.supported && moe.shizuku.manager.manage.AutoStartGate.isOn())
-                    moe.shizuku.manager.manage.AutoStartGate.restrictions()?.blocked?.size ?: 0
-                else 0
+                PackageTools.readOpDeniedInstalled(feature.op).size
             else -> PackageTools.readFirewallBlockedInstalled(context).size
         }
 
@@ -238,9 +234,6 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
     // The sound lock is doing something whenever it is armed: the mode it holds is the one from
     // before the lock, which is a state even while the phone is unlocked.
     if (RingerLock.hasWorkToDo()) add(Detail.RINGER_LOCK)
-
-    // Private DNS is doing something when a hostname is in force.
-    if (PrivateDns.readState(context)?.mode == PrivateDns.Mode.HOSTNAME) add(Detail.PRIVATE_DNS)
 
     // The rotation row is doing something when its switch is on and any app has a mode.
     if (RotationOverride.isSupported() && RotationOverride.hasWorkToDo()) {
@@ -266,8 +259,6 @@ internal fun labEntries(
     // Android 13 is known to have chain 3; before that the caller asks the device.
     firewallAvailable: Boolean = FirewallChain.supportsFirewall() &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-    // A Wi-Fi-only device has no network mode; the screen itself also says so if reached.
-    mobileRadio: Boolean = true,
 ): List<LabEntry> = listOfNotNull(
     if (design != Design.APPLE) LabEntry(R.string.tab_hiding, R.string.labs_plain_hiding, ProtoIcons.hiding, Detail.HIDING) else null,
     // Chain 3 exists from Android 11, but not every older ROM exposes it. The tile is shown
@@ -288,7 +279,6 @@ internal fun labEntries(
     LabEntry(R.string.tab_display, R.string.labs_plain_display, ProtoIcons.display, Detail.DISPLAY),
     // The platform added this change with Android 16.
     if (RotationOverride.isSupported()) LabEntry(R.string.tab_rotation, R.string.labs_plain_rotation, ProtoIcons.rotate, Detail.ROTATION) else null,
-    if (PrivateDns.isSupported()) LabEntry(R.string.tab_private_dns, R.string.labs_private_dns_plain, ProtoIcons.dns, Detail.PRIVATE_DNS) else null,
     LabEntry(R.string.tab_wifi_passwords, R.string.labs_plain_wifipw, ProtoIcons.wifikey, Detail.WIFI_PASSWORDS),
     LabEntry(R.string.tab_files, R.string.labs_plain_files, ProtoIcons.folder, Detail.FILES),
     LabEntry(R.string.tab_install, R.string.labs_plain_installer, ProtoIcons.download, Detail.INSTALL),
@@ -296,10 +286,6 @@ internal fun labEntries(
     LabEntry(R.string.labs_quick_tiles, R.string.labs_plain_qstiles, ProtoIcons.tile, Detail.QUICK_TILES),
     LabEntry(R.string.tab_device_info, R.string.labs_plain_devinfo, ProtoIcons.phone, Detail.DEVICE_INFO),
     LabEntry(R.string.lab_more_apps, R.string.labs_plain_catalog, ProtoIcons.apps, Detail.MORE_APPS),
-    // New tiles go at the end so the colours Apple and Expressive give by position stay put.
-    if (mobileRadio) LabEntry(R.string.tab_network_mode, R.string.labs_network_mode_plain, ProtoIcons.netmode, Detail.NETWORK_MODE) else null,
-    LabEntry(R.string.tab_permission_history, R.string.labs_plain_permission_history, ProtoIcons.history, Detail.PERMISSION_HISTORY),
-    LabEntry(R.string.tab_uninstaller, R.string.labs_plain_uninstaller, ProtoIcons.trash, Detail.UNINSTALLER),
 )
 
 /** One row of the list: what it is called, what is on it, and where it goes. */

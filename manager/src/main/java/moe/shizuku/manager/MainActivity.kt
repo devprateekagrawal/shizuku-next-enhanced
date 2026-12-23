@@ -16,21 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import moe.shizuku.manager.adb.AdbPairingService
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import moe.shizuku.manager.home.showAccessibilityDialog
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.receiver.ManualStartReceiver
-import moe.shizuku.manager.receiver.ManualStopReceiver
-import moe.shizuku.manager.receiver.authenticateIntent
 import moe.shizuku.manager.ui.ShizukuApp
 import moe.shizuku.manager.ui.screen.SetupScreen
 import moe.shizuku.manager.ui.theme.ShizukuTheme
 import moe.shizuku.manager.utils.AppLocale
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
-import moe.shizuku.manager.utils.ExternalApkInstaller
 
 class MainActivity : FragmentActivity() {
 
@@ -71,25 +64,10 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppLocale.reconcile(this)
-        ExternalApkInstaller.setResumed(this, true)
-        lifecycleScope.launch(Dispatchers.IO) { ExternalApkInstaller.pruneStaleHandoffs(applicationContext) }
-    }
-
-    override fun onPause() {
-        ExternalApkInstaller.setResumed(this, false)
-        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A start or stop intent sent to the activity instead of a receiver is handled here.
-        // An automation tool that targets MainActivity never reaches the broadcast receivers,
-        // so without this the intent opened the app and did nothing. The activity is not needed
-        // for an automated start or stop, so it closes again straight away.
-        if (savedInstanceState == null && handleAutomationIntent(intent)) {
-            finish()
-            return
-        }
         enableEdgeToEdge()
         handleIntent(intent)
 
@@ -129,26 +107,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (handleAutomationIntent(intent)) return
         setIntent(intent)
         handleIntent(intent)
-    }
-
-    /**
-     * Runs a start or stop intent that arrived at this activity instead of a broadcast receiver,
-     * with the same token check and the same start and stop as the receivers. Returns true when
-     * [intent] is one of those actions, including one refused for its token.
-     */
-    private fun handleAutomationIntent(intent: Intent?): Boolean {
-        if (intent == null) return false
-        val isStart = ManualStartReceiver.isStartAction(this, intent.action)
-        val isStop = ManualStopReceiver.isStopAction(this, intent.action)
-        if (!isStart && !isStop) return false
-
-        if (authenticateIntent(this, intent)) {
-            if (isStart) ManualStartReceiver.start(this) else ManualStopReceiver.stop(this)
-        }
-        return true
     }
 
     /**
@@ -167,25 +127,6 @@ class MainActivity : FragmentActivity() {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .cancel(AdbPairingService.NOTIFICATION_ID)
             ShizukuReceiverStarter.start(this, forceStart = true, userInitiated = true, reason = "wadb-intent")
-        }
-
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_PRIVATE_DNS, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.PRIVATE_DNS
-        }
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_SHELL, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.SHELL
-        }
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_SHELL_TILE, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.SHELL_TILE
-        }
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_NETWORK_MODE, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.NETWORK_MODE
-        }
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_NETWORK_MODE_TILE, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.NETWORK_MODE_TILE
-        }
-        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_INSTALLER, false)) {
-            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.INSTALL
         }
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, false)) {

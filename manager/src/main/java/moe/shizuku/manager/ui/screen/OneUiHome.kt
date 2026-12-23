@@ -67,8 +67,8 @@ internal fun Modifier.oneUiHomeBleed(): Modifier {
 
 /** `.row` with a trailing Start button (the prototype's `btn:` rows). */
 @Composable
-private fun StartRow(label: String, plain: String, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, kind: ProtoBtnKind, enabled: Boolean, onClick: () -> Unit, badge: String? = null) {
-    ProtoRow(label, plain = plain, lead = { ProtoRowIcon(icon, name) }, badge = badge) {
+private fun StartRow(label: String, plain: String, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, kind: ProtoBtnKind, enabled: Boolean, onClick: () -> Unit) {
+    ProtoRow(label, plain = plain, lead = { ProtoRowIcon(icon, name) }) {
         ProtoButton(stringResource(R.string.proto_start), onClick = onClick, kind = kind, small = true, enabled = enabled)
     }
 }
@@ -85,18 +85,11 @@ internal fun OneUiStartGroup(
     onUsb: () -> Unit,
     onRoot: () -> Unit,
     onMore: () -> Unit,
-    /** Start without Wi-Fi is on: the wireless row says it tries that first (feature #8). */
-    noWifi: Boolean = false,
 ) {
     val can = !running && !starting
     val rows = buildList<@Composable () -> Unit> {
         if (wirelessSupported) add {
-            StartRow(
-                stringResource(R.string.proto_home_wireless),
-                stringResource(if (noWifi) R.string.nw_home_wireless_plain else R.string.proto_home_wireless_plain),
-                ProtoIcons.wifi, "wifi", ProtoBtnKind.PRIMARY, can, onWireless,
-                badge = if (noWifi) stringResource(R.string.nw_home_badge) else null
-            )
+            StartRow(stringResource(R.string.proto_home_wireless), stringResource(R.string.proto_home_wireless_plain), ProtoIcons.wifi, "wifi", ProtoBtnKind.PRIMARY, can, onWireless)
         }
         add {
             StartRow(stringResource(R.string.proto_home_usb), stringResource(R.string.proto_home_usb_plain), ProtoIcons.usb, "usb", ProtoBtnKind.TONAL, can, onUsb)
@@ -291,13 +284,11 @@ internal fun OneUiStartMethods(
     onOpenWireless: () -> Unit,
     onSystem: () -> Unit,
     onRoot: () -> Unit,
-    /** Start without Wi-Fi is on (its switch lives on its own page, which [onNoWifi] opens). */
     noWifi: Boolean,
-    onNoWifi: () -> Unit,
+    noWifiEnabled: Boolean,
+    onNoWifi: (Boolean) -> Unit,
     tcpMode: Boolean,
     onTcp: (Boolean) -> Unit,
-    /** Opens Keep the ADB port, linked under TCP mode. */
-    onAdbPort: () -> Unit,
     adbCommand: String,
     onCopyCommand: () -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
@@ -396,22 +387,13 @@ internal fun OneUiStartMethods(
                     modifier = Modifier.oneUiHomeBleed(),
                     title = stringResource(R.string.proto_setup_nowifi),
                     rows = buildList<@Composable () -> Unit> {
-                        // A row to its page: the switch itself lives there, once (feature #8).
-                        add {
-                            val old = android.os.Build.VERSION.SDK_INT < 30
+                        if (wirelessSupported) add {
                             ProtoRow(
-                                stringResource(R.string.nw_title),
-                                plain = stringResource(if (old) R.string.nw_row_old_plain else R.string.nw_row_plain),
+                                stringResource(R.string.proto_setup_nowifi_row),
+                                plain = stringResource(R.string.proto_setup_nowifi_plain),
                                 lead = { ProtoRowIcon(ProtoIcons.wifi, "wifi") },
-                                badge = stringResource(R.string.nw_badge),
-                                onClick = onNoWifi,
-                            ) {
-                                ProtoValue(
-                                    if (old) stringResource(R.string.nw_value_na)
-                                    else stringResource(if (noWifi) R.string.proto_on else R.string.proto_off)
-                                )
-                                ProtoChevron()
-                            }
+                                onClick = if (noWifiEnabled) ({ onNoWifi(!noWifi) }) else null,
+                            ) { ExpressiveSwitch(checked = noWifi, onCheckedChange = if (noWifiEnabled) onNoWifi else null) }
                         }
                         add {
                             ProtoRow(
@@ -421,8 +403,6 @@ internal fun OneUiStartMethods(
                                 onClick = { onTcp(!tcpMode) },
                             ) { ExpressiveSwitch(checked = tcpMode, onCheckedChange = onTcp) }
                         }
-                        // The kept port: a link to its page, or why this phone cannot keep one.
-                        add { AdbPortLinkRow(onAdbPort) }
                     },
                 )
             }

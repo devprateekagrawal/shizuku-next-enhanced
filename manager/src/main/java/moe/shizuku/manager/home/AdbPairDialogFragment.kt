@@ -21,9 +21,9 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.viewModelScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
@@ -161,9 +161,7 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun run(port: Int, password: String) {
-        // Tied to the view model: a dialog that closes takes its pairing attempt with it, so a
-        // late success cannot start the server after the user gave up.
-        viewModelScope.launch(Dispatchers.IO) {
+        GlobalScope.launch(Dispatchers.IO) {
             val host = resolvedHost
 
             val key = try {
@@ -174,8 +172,8 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            runCatching {
-                AdbPairingClient(host, port, password, key).use { it.start() }
+            AdbPairingClient(host, port, password, key).runCatching {
+                start()
             }.onFailure {
                 _result.postValue(it)
                 it.printStackTrace()

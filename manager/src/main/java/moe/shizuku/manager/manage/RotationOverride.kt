@@ -75,7 +75,7 @@ object RotationOverride {
     )
 
     /** The forced mode currently holding the display, if any. */
-    data class Applied(val packageName: String, val userId: Int, val mode: RotationMode)
+    data class Applied(val packageName: String, val mode: RotationMode)
 
     private fun prefs() = ShizukuSettings.getPreferences()
 
@@ -88,21 +88,17 @@ object RotationOverride {
      */
     fun isEnabled(): Boolean = prefs().getBoolean(PREF_ENABLED, true)
 
-    /**
-     * Every app with a mode other than Off, keyed the way an app is keyed everywhere else: the
-     * bare package for the user holding the phone, and user:package for a work profile copy.
-     */
+    /** Every app with a mode other than Off. */
     fun modes(): Map<String, RotationMode> =
         prefs().getStringSet(PREF_MODES, emptySet()).orEmpty()
             .mapNotNull { entry ->
-                val key = entry.substringBefore('=')
+                val packageName = entry.substringBefore('=')
                 val mode = RotationMode.from(entry.substringAfter('=', ""))
-                key.takeIf { it.isNotEmpty() && mode != RotationMode.OFF }?.let { it to mode }
+                packageName.takeIf { it.isNotEmpty() && mode != RotationMode.OFF }?.let { it to mode }
             }
             .toMap()
 
-    fun modeFor(userId: Int, packageName: String): RotationMode =
-        modes()[FirewallKey.of(userId, packageName)] ?: RotationMode.OFF
+    fun modeFor(packageName: String): RotationMode = modes()[packageName] ?: RotationMode.OFF
 
     fun hasWorkToDo(): Boolean = isEnabled() && modes().isNotEmpty()
 
@@ -118,36 +114,20 @@ object RotationOverride {
     fun setEnabled(enabled: Boolean): Boolean {
         if (!isSupported() || !ShizukuStateMachine.isRunning()) return false
 
+        prefs().edit().putBoolean(PREF_ENABLED, enabled).apply()
         val modes = modes()
         if (enabled) {
-            // The flag is saved only after every compat change took: saved first, a switch that
-            // reported on while an app kept the default rotation would not be turned off by the
-            // restore path, because that path starts by asking whether the feature is on.
             var ok = true
-            for ((key, mode) in modes) {
-                if (mode == RotationMode.AUTO && !setCompat(FirewallKey.packageOf(key), true)) {
-                    ok = false
-                }
+            for ((packageName, mode) in modes) {
+                if (mode == RotationMode.AUTO && !setCompat(packageName, true)) ok = false
             }
-            if (!ok) {
-                // Put back the compat changes that did take, so a failed enable leaves no
-                // app with an override the switch does not know about.
-                modes.forEach { (key, mode) ->
-                    if (mode == RotationMode.AUTO) setCompat(FirewallKey.packageOf(key), false)
-                }
-                return false
-            }
-            prefs().edit().putBoolean(PREF_ENABLED, true).apply()
-            return true
+            return ok
         }
 
-        prefs().edit().putBoolean(PREF_ENABLED, false).apply()
         restore()
         var ok = true
-        for ((key, mode) in modes) {
-            if (mode == RotationMode.AUTO && !setCompat(FirewallKey.packageOf(key), false)) {
-                ok = false
-            }
+        for ((packageName, mode) in modes) {
+            if (mode == RotationMode.AUTO && !setCompat(packageName, false)) ok = false
         }
         return ok
     }
@@ -160,38 +140,24 @@ object RotationOverride {
      * mode that depends on the compat change, so it is the one that fails if the change cannot
      * be enabled.
      */
-    fun setMode(userId: Int, packageName: String, mode: RotationMode): Boolean {
+    fun setMode(packageName: String, mode: RotationMode): Boolean {
         if (!isSupported() || !isEnabled()) return false
 
-        // The compat change is a package-wide platform flag: `am compat` has no user argument,
-        // so Auto cannot be set for one copy alone. The saved mode still can, and the forced
-        // modes act on the copy that is actually in front.
-        val key = FirewallKey.of(userId, packageName)
-        // The compat flag is package-wide, so turning one copy Off must not take Auto away from
-        // another copy of the same package that still has it. Checked before the compat write.
-        val otherCopyWantsAuto = modes().any { (otherKey, otherMode) ->
-            otherKey != key && otherMode == RotationMode.AUTO &&
-                FirewallKey.packageOf(otherKey) == packageName
-        }
         if (mode == RotationMode.AUTO && !setCompat(packageName, true)) return false
-        // Off only takes the package-wide compat when no other copy still asks for Auto.
-        if (mode == RotationMode.OFF && !otherCopyWantsAuto &&
-            !setCompat(packageName, false)
-        ) {
-            return false
-        }
+        if (mode == RotationMode.OFF && !setCompat(packageName, false)) return false
+
         val entries = prefs().getStringSet(PREF_MODES, emptySet()).orEmpty().toMutableSet()
-        entries.removeAll { it.substringBefore('=') == key }
-        if (mode != RotationMode.OFF) entries.add("$key=${mode.name}")
+        entries.removeAll { it.substringBefore('=') == packageName }
+        if (mode != RotationMode.OFF) entries.add("$packageName=${mode.name}")
         prefs().edit().putStringSet(PREF_MODES, entries).apply()
-        return modeFor(userId, packageName) == mode
+        return modeFor(packageName) == mode
     }
 
     /**
      * Applies the lock for [foreground], or puts the display back when that app has no forced
      * mode. Called from the watch every pass, so it has to be cheap when nothing changed.
      */
-    fun applyFor(foreground: String?, userId: Int) {
+    fun applyFor(foreground: String?) {
         if (!isEnabled()) {
             restore()
             return
@@ -201,17 +167,13 @@ object RotationOverride {
             restore()
             return
         }
-        val wanted = modeFor(userId, packageName).takeIf { it.forced } ?: run {
+        val wanted = modeFor(packageName).takeIf { it.forced } ?: run {
             restore()
             return
         }
 
         val current = applied()
-        if (current?.packageName == packageName && current.userId == userId &&
-            current.mode == wanted
-        ) {
-            return
-        }
+        if (current?.packageName == packageName && current.mode == wanted) return
         if (!ShizukuStateMachine.isRunning()) return
 
         // The first lock records the display as the user had it. A base left in settings is
@@ -223,17 +185,17 @@ object RotationOverride {
         }
 
         if (applyLock(wanted)) {
-            saveApplied(Applied(packageName, userId, wanted))
+            saveApplied(Applied(packageName, wanted))
         }
     }
 
     /** The forced mode currently applied, for the notification and for the next pass. */
     fun applied(): Applied? {
         val raw = prefs().getString(PREF_APPLIED, null) ?: return null
-        val key = raw.substringBefore('=')
+        val packageName = raw.substringBefore('=')
         val mode = RotationMode.from(raw.substringAfter('=', ""))
-        if (key.isEmpty() || !mode.forced) return null
-        return Applied(FirewallKey.packageOf(key), FirewallKey.userIdOf(key), mode)
+        if (packageName.isEmpty() || !mode.forced) return null
+        return Applied(packageName, mode)
     }
 
     /**
@@ -259,11 +221,7 @@ object RotationOverride {
             // Without a shell the lock cannot be undone. Keeping the saved base is what lets
             // the next watch pass put the display back instead of forgetting what it replaced.
             if (!ShizukuStateMachine.isRunning()) return
-            val ran = runShellCommand("set -e; ${commands.joinToString("; ")}; echo rotation-ok")
-            if (ran?.contains("rotation-ok") != true) {
-                // The display was not put back, so the base stays: the next pass can try again.
-                return
-            }
+            runShellCommand(commands.joinToString("; "))
         }
 
         clearBase()
@@ -384,8 +342,7 @@ object RotationOverride {
     }
 
     private fun saveApplied(applied: Applied) {
-        val key = FirewallKey.of(applied.userId, applied.packageName)
-        prefs().edit().putString(PREF_APPLIED, "$key=${applied.mode.name}").apply()
+        prefs().edit().putString(PREF_APPLIED, "${applied.packageName}=${applied.mode.name}").apply()
     }
 
     private fun clearApplied() {

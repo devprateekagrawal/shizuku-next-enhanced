@@ -36,5 +36,4 @@ object FirewallKey {
 }
 
 fun PackageInfo.firewallKey(): String =
-    if (this is RemovedPackageInfo) FirewallKey.of(removedUser, packageName)
-    else FirewallKey.fromUid(applicationInfo?.uid ?: 0, packageName)
+    FirewallKey.fromUid(applicationInfo?.uid ?: 0, packageName)

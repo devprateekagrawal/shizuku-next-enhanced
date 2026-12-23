@@ -84,14 +84,10 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
-import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.utils.ExternalApkInstaller
 import moe.shizuku.manager.files.FileKind
 import moe.shizuku.manager.files.FileOperations
 import moe.shizuku.manager.files.PrivilegedFiles
@@ -210,14 +206,10 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var progress by remember { mutableStateOf<FileOperations.Progress?>(null) }
     val cancelling = remember { AtomicBoolean(false) }
 
-    // By default tapping a package goes to the built-in installer rather than through "open with"
-    // - which would offer a package installer the system has to ask about, where this runs the
-    // command itself. With "Use default installer" on, the package is handed to Android's installer
-    // first (upstream 14cd6649), and this screen is the fallback.
-    var installing by remember { mutableStateOf<ExternalApkInstaller.Source?>(null) }
-    var probe by remember { mutableStateOf<Job?>(null) }
-    // Files can leave composition before InstallerScreen takes ownership of the snapshot.
-    DisposableEffect(Unit) { onDispose { installing?.release() } }
+    // Installing is the one thing a package is for, so tapping one goes to the installer rather
+    // than through "open with" - which would offer a package installer the system has to ask
+    // about, where this runs the command itself.
+    var installing by remember { mutableStateOf<String?>(null) }
 
     val selecting = selected.isNotEmpty()
     var viewSheet by remember { mutableStateOf(false) }
@@ -256,36 +248,6 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    fun openPackage(full: String) {
-        probe?.cancel()
-        if (installing != null) return
-        val directory = path
-        val source = ExternalApkInstaller.Source(full)
-        if (!ShizukuSettings.getUseDefaultPackageHandler()) {
-            installing = source
-            return
-        }
-        probe = scope.launch {
-            var dispatched = false
-            try {
-                withContext(Dispatchers.IO) {
-                    val descriptor = PrivilegedFiles.openRead(full)
-                    ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {
-                        source.cache(context, it, descriptor.statSize)
-                    }
-                }
-                if (directory == path && selected.isEmpty()) dispatched = source.dispatch()
-            } catch (_: Exception) {
-                // A file that cannot be cached can still be installed from its shell path.
-            } finally {
-                // Preview and install the same bytes even if the original shell path changes.
-                if (isActive && !dispatched && directory == path && selected.isEmpty()) {
-                    installing = source
-                } else source.release()
-            }
-        }
-    }
-
     fun selectedPaths(): List<String> = entries.orEmpty()
         .filter { join(path, it.name) in selected }
         .map { join(path, it.name) }
@@ -301,10 +263,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     // A selection belongs to the folder it was made in; nothing below this is about the old one.
-    LaunchedEffect(path) {
-        probe?.cancel()
-        selected = emptySet()
-    }
+    LaunchedEffect(path) { selected = emptySet() }
 
     val shown = remember(entries, sort, descending, showHidden) {
         val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
@@ -321,7 +280,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     installing?.let { file ->
         InstallerScreen(
-            initial = file,
+            path = file,
             bottomPadding = bottomPadding,
             onBack = {
                 installing = null
@@ -477,11 +436,11 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         when {
                                             selecting -> selected = toggle(selected, full)
                                             entry.directory -> path = full
-                                            kindOf(entry.name, false) == FileKind.PACKAGE -> openPackage(full)
+                                            kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
                                             !openWith(context, full, entry.name) -> preview = Preview.Loading(full)
                                         }
                                     },
-                                    onLongClick = { probe?.cancel(); selected = toggle(selected, full) }
+                                    onLongClick = { selected = toggle(selected, full) }
                                 ) {
                                     if (selecting) Checkbox(checked = isSelected, onCheckedChange = null)
                                 }
@@ -898,12 +857,12 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             when {
                                 selecting -> selected = toggle(selected, full)
                                 entry.directory -> path = full
-                                kindOf(entry.name, false) == FileKind.PACKAGE -> openPackage(full)
+                                kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
                                 !openWith(context, full, entry.name) ->
                                     preview = Preview.Loading(full)
                             }
                         },
-                        onLongClick = { probe?.cancel(); selected = toggle(selected, full) }
+                        onLongClick = { selected = toggle(selected, full) }
                     )
                 }
             }

@@ -2,8 +2,6 @@
 
 package moe.shizuku.manager.ui.screen
 
-import moe.shizuku.manager.ui.component.ProtoChevron
-
 import moe.shizuku.manager.ui.component.ProtoBlock
 import moe.shizuku.manager.ui.component.ProtoNote
 import moe.shizuku.manager.ui.component.ProtoStopNote
@@ -153,7 +151,6 @@ import moe.shizuku.manager.shell.ShellHostCommands
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.shell.ShellBookmarks
-import moe.shizuku.manager.shell.ShellTile
 import moe.shizuku.manager.shell.ShellContinuity
 import moe.shizuku.manager.shell.ShellCommands
 import moe.shizuku.manager.shell.ShellOutput
@@ -162,11 +159,6 @@ import moe.shizuku.manager.shell.ShellSuggestions
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.manage.InstalledPackages
-import moe.shizuku.manager.manage.RemovedPackageInfo
-import moe.shizuku.manager.manage.WorkProfiles
-import moe.shizuku.manager.ui.component.WorkAvatar
-import moe.shizuku.manager.ui.component.WorkIcons
-import moe.shizuku.manager.ui.component.rememberWorkState
 import moe.shizuku.manager.shell.ShellLine
 import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -209,12 +201,6 @@ private val QUICK = listOf(
 )
 
 /**
- * Shown first while a work profile is live: clearing one copy of an app is the command that
- * most needs to name its user, since without `--user` it clears the personal copy.
- */
-private val CLEAR_QUICK = QuickCommand(R.string.wp_shell_clear_chip, "pm clear ", insertOnly = true, needsArgument = false)
-
-/**
  * A `su` with nothing to run, which is the form that needs a terminal: `su -c id` carries
  * its command and does not.
  */
@@ -231,12 +217,7 @@ private val BARE_SU = Regex("""^su(?:\s+-\s*)?$""")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShellScreen(
-    bottomPadding: Dp = 0.dp,
-    onBack: (() -> Unit)? = null,
-    /** Opens the Shell tile's settings (what a tap on the quick settings tile does). */
-    onOpenTile: (() -> Unit)? = null,
-) {
+fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -267,16 +248,12 @@ fun ShellScreen(
     // A chip that needs an app to act on asks for one, rather than handing over a template
     // with a hole where the package goes.
     var pickFor by remember { mutableStateOf<QuickCommand?>(null) }
-    // The work copy last picked for a chip (its user and label), for the note that says why the
-    // command names a user.
-    var workPick by remember { mutableStateOf<Pair<Int, String>?>(null) }
 
     /** Whether the list of what has been run is open. */
     var historyOpen by remember { mutableStateOf(false) }
 
     // Commands worth keeping: the ones that took a while to work out. Read once per screen.
     var bookmarks by remember { mutableStateOf(ShellBookmarks.load(context)) }
-    val tileTarget = remember(bookmarks) { ShellTile.target(context) }
     var sheetOpen by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<NameRequest?>(null) }
     var sortByName by remember { mutableStateOf(false) }
@@ -346,8 +323,6 @@ fun ShellScreen(
     var historyIndex by remember { mutableIntStateOf(-1) }
 
     val shizukuRunning = ShizukuStateMachine.isRunning()
-    val workState = rememberWorkState(shizukuRunning)
-    val quicks = if (workState.live) listOf(CLEAR_QUICK) + QUICK else QUICK
 
     fun feed(line: ShellLine) {
         incoming.trySend(line)
@@ -504,16 +479,11 @@ fun ShellScreen(
         focus.requestFocus()
     }
 
-    fun fillFromChip(quick: QuickCommand, pi: PackageInfo) {
-        // A work copy is named with its user, or the command would act on the personal copy.
-        val user = WorkProfiles.userOf(pi)
-        val work = WorkProfiles.isWork(user)
-        workPick = if (work) user to appLabel(context.packageManager, pi) else null
+    fun fillFromChip(quick: QuickCommand, packageName: String) {
         fill(
             buildString {
                 append(quick.command)
-                if (work) append("--user ").append(user).append(' ')
-                append(pi.packageName)
+                append(packageName)
                 if (quick.needsArgument) append(' ')
             }
         )
@@ -558,8 +528,6 @@ fun ShellScreen(
     fun deleteBookmark(bookmark: ShellBookmarks.Bookmark) {
         bookmarks = bookmarks.filterNot { it.id == bookmark.id }
         ShellBookmarks.remove(context, bookmark.id)
-        // The tile may have been running this one: it falls back to opening the Shell.
-        ShellTile.refreshTile(context)
         undoable = bookmark
     }
 
@@ -753,8 +721,6 @@ fun ShellScreen(
         // keyboard up it is below the fold: bring it into view when a command starts, the
         // way a terminal shows the answer under what was typed. Only when it is not already
         // fully on screen, so a reader who placed the page is not moved for nothing.
-        // Only while the command still names the work copy's user: edited away, the note is stale.
-        val showWorkNote = !expanded && workPick?.let { (user, _) -> "--user $user " in field.text } == true
         LaunchedEffect(running) {
             if (!running) return@LaunchedEffect
             val info = pageState.layoutInfo
@@ -766,7 +732,6 @@ fun ShellScreen(
                     !shizukuRunning && rootAvailable != true, // stopped
                     !expanded, // note
                     true, // backend
-                    showWorkNote, // wpnote
                     true, // input
                     !expanded // chips
                 ).count { it }
@@ -860,12 +825,6 @@ fun ShellScreen(
                             }
                         }
                     }
-                    if (showWorkNote) item("wpnote") {
-                        val (user, label) = workPick ?: return@item
-                        ProtoBlock {
-                            ProtoNote(stringResource(R.string.wp_shell_note, user, label), icon = WorkIcons.work)
-                        }
-                    }
                     item("input") {
                         ProtoBlock {
                             Row(
@@ -929,7 +888,7 @@ fun ShellScreen(
                         ProtoBlock {
                             ProtoChips {
                                 if (field.text.isBlank()) {
-                                    quicks.forEach { quick ->
+                                    QUICK.forEach { quick ->
                                         ProtoChip(
                                             stringResource(quick.label),
                                             on = false,
@@ -993,25 +952,12 @@ fun ShellScreen(
                             ProtoRow(
                                 label = bookmark.name,
                                 plain = bookmark.command,
-                                // The bookmark the Shell tile runs.
-                                badge = if (bookmark.id == tileTarget?.id) stringResource(R.string.shell_tile_badge) else null,
                                 lead = { ProtoRowIcon(ProtoIcons.pin, "shell") },
                                 onClick = { fill(bookmark.command) },
                                 onLongClick = { sheetOpen = true }
                             ) {
                                 ProtoButton(stringResource(R.string.shell_run), { submit(bookmark.command) }, kind = ProtoBtnKind.TONAL, small = true, enabled = !running)
                             }
-                        }
-                    }
-                    if (!expanded && onOpenTile != null) {
-                        protoGroupItems(listOf(Unit), key = { "shell-tile" }) {
-                            ProtoRow(
-                                label = stringResource(R.string.shell_tile_title),
-                                plain = tileTarget?.let { stringResource(R.string.shell_tile_row_runs, it.name) }
-                                    ?: stringResource(R.string.shell_tile_row_opens),
-                                lead = { ProtoRowIcon(ProtoIcons.tile, "shell") },
-                                onClick = onOpenTile
-                            ) { ProtoChevron() }
                         }
                     }
                 }
@@ -1281,21 +1227,8 @@ fun ShellScreen(
                             }
                         )
                     }
-                    if (onOpenTile != null) item {
-                        AssistChip(
-                            onClick = onOpenTile,
-                            label = { Text(stringResource(R.string.shell_tile_title)) },
-                            leadingIcon = {
-                                Icon(
-                                    ProtoIcons.tile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
                     if (field.text.isBlank()) {
-                        items(quicks) { quick ->
+                        items(QUICK) { quick ->
                             AssistChip(
                                 onClick = {
                                     if (quick.insertOnly) {
@@ -1459,8 +1392,8 @@ fun ShellScreen(
             title = stringResource(R.string.shell_variables_pick_app),
             installed = installed,
             onDismiss = { packageFor = null }
-        ) { pi ->
-            values = values + (name to pi.packageName)
+        ) { packageName ->
+            values = values + (name to packageName)
             packageFor = null
         }
     }
@@ -1590,9 +1523,9 @@ fun ShellScreen(
             title = stringResource(quick.label),
             installed = installed,
             onDismiss = { pickFor = null }
-        ) { pi ->
+        ) { packageName ->
             pickFor = null
-            fillFromChip(quick, pi)
+            fillFromChip(quick, packageName)
         }
     }
 }
@@ -1742,17 +1675,13 @@ private fun PackagePickerDialog(
     title: String,
     installed: List<PackageInfo>,
     onDismiss: () -> Unit,
-    onPick: (PackageInfo) -> Unit
+    onPick: (String) -> Unit
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
     var query by remember { mutableStateOf("") }
     val loading = installed.isEmpty()
-    // A copy shown as removed from the work profile has nothing to run a command on.
-    val apps = remember(installed) {
-        installed.filter { it !is RemovedPackageInfo }.sortedBy { appLabel(pm, it).lowercase() }
-    }
-    val anyWork = remember(apps) { apps.any { WorkProfiles.isWork(it) } }
+    val apps = remember(installed) { installed.sortedBy { appLabel(pm, it).lowercase() } }
 
     val shown = remember(apps, query) {
         val q = query.trim()
@@ -1779,14 +1708,6 @@ private fun PackagePickerDialog(
                     singleLine = true
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                if (anyWork) {
-                    Text(
-                        stringResource(R.string.wp_shell_pick_plain),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                    )
-                }
                 when {
                     loading -> Box(
                         modifier = Modifier.fillMaxWidth().height(120.dp),
@@ -1802,18 +1723,13 @@ private fun PackagePickerDialog(
 
                     else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                         items(shown, key = { it.rowKey() }) { pi ->
-                            val work = WorkProfiles.isWork(pi)
                             ListItem(
-                                modifier = Modifier.clickable { onPick(pi) },
-                                leadingContent = { WorkAvatar(work) { AppIcon(pi) } },
-                                headlineContent = {
-                                    Text(if (work) appLabel(pm, pi) + " · " + stringResource(R.string.wp_badge) else appLabel(pm, pi))
-                                },
+                                modifier = Modifier.clickable { onPick(pi.packageName) },
+                                leadingContent = { AppIcon(pi) },
+                                headlineContent = { Text(appLabel(pm, pi)) },
                                 supportingContent = {
                                     Text(
-                                        if (work) {
-                                            stringResource(R.string.wp_shell_package_user, pi.packageName, WorkProfiles.userOf(pi))
-                                        } else pi.packageName,
+                                        pi.packageName,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

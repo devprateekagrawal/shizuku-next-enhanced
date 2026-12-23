@@ -33,7 +33,7 @@ enum class StartFailureKind {
 /** Outcome of the most recent start attempt, surfaced in the manager UI. */
 sealed interface StartStatus {
     data object Idle : StartStatus
-    data class Starting(@ShizukuSettings.StartMethod val method: Int) : StartStatus
+    data object Starting : StartStatus
     data object Succeeded : StartStatus
     data class Failed(
         val message: String,
@@ -112,8 +112,8 @@ object StartStatusReporter {
     private val _status = MutableStateFlow<StartStatus>(StartStatus.Idle)
     val status: StateFlow<StartStatus> = _status.asStateFlow()
 
-    fun starting(@ShizukuSettings.StartMethod method: Int) {
-        _status.value = StartStatus.Starting(method)
+    fun starting() {
+        _status.value = StartStatus.Starting
     }
 
     fun succeeded() {

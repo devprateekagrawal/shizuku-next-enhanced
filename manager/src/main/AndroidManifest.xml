@@ -141,44 +141,6 @@
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
 
-        <intent>
-            <action android:name="android.intent.action.INSTALL_PACKAGE" />
-            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
-        </intent>
-        <!-- Split handoff queries candidates before launching a compatible installer. -->
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/x-apks" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/vnd.apkm" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/x-apkm" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/x-xapk" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/zip" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="content" android:mimeType="application/octet-stream" />
-        </intent>
-
         <!-- Without this, Android 11+ hides every other app's accessibility service and the
              manager would be a list of this app's own. -->
         <intent>
@@ -248,62 +210,6 @@
             android:permission="android.permission.DUMP"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <!-- The dialog a tap on the Private DNS tile opens. It also answers the long-press
-             preferences action in the shade, which lands on the same chooser. -->
-        <activity
-            android:name=".ui.screen.PrivateDnsPickerActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
-            android:theme="@style/Theme.App.DialogHost">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.screen.ShellTileActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
-            android:theme="@style/Theme.App.DialogHost" />
-        <!-- Feature #7: "Install with Shizuku", what a tap on a package file in another app opens. -->
-        <activity
-            android:name=".install.InstallIntentActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.App.DialogHost">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
-                <data android:scheme="content" android:mimeType="application/x-apks" />
-                <data android:scheme="content" android:mimeType="application/vnd.apkm" />
-                <data android:scheme="content" android:mimeType="application/x-apkm" />
-                <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
-                <data android:scheme="content" android:mimeType="application/x-xapk" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
-                <data android:scheme="content" android:mimeType="application/x-apks" />
-                <data android:scheme="content" android:mimeType="application/vnd.apkm" />
-                <data android:scheme="content" android:mimeType="application/x-apkm" />
-                <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
-                <data android:scheme="content" android:mimeType="application/x-xapk" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.screen.NetworkModePickerActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
-            android:theme="@style/Theme.App.DialogHost" />
         <activity
             android:name=".settings.BugReportDialogActivity"
             android:theme="@style/Theme.App.DialogHost"
@@ -525,50 +431,6 @@
             android:label="@string/tab_autostart"
             android:icon="@drawable/ic_tile_autostart"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".service.ShellTileService"
-            android:enabled="true"
-            android:exported="true"
-            android:label="@string/tab_shell"
-            android:icon="@drawable/ic_tile_shell"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".service.PrivateDnsTileService"
-            android:enabled="true"
-            android:exported="true"
-            android:label="@string/tab_private_dns"
-            android:icon="@drawable/ic_tile_private_dns"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <meta-data
-                android:name="android.service.quicksettings.TILE_CATEGORY"
-                android:value="android.service.quicksettings.CATEGORY_CONNECTIVITY" />
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <!-- Steps the phone's cellular network mode through the cycle chosen in Labs. Based on
-             NetToggle by Dhangofa (https://github.com/Dhangofa/NetToggle). Upstream d3ec5960. -->
-        <service
-            android:name=".service.NetworkModeTileService"
-            android:enabled="true"
-            android:exported="true"
-            android:label="@string/tab_network_mode"
-            android:icon="@drawable/ic_tile_network_mode"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <meta-data
-                android:name="android.service.quicksettings.TILE_CATEGORY"
-                android:value="android.service.quicksettings.CATEGORY_CONNECTIVITY" />
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

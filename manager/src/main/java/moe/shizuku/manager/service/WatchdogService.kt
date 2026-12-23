@@ -381,9 +381,6 @@ class WatchdogService : Service() {
 
         serviceScope.launch {
             try {
-                // A Stop that landed after the checks above must not be undone by this
-                // restart, and must not clear the stop left for an older start.
-                if (ShizukuSettings.getManuallyStopped()) return@launch
                 val tcpPort = EnvironmentUtils.getAdbTcpPort()
                 val usbMethod =
                     ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.USB
@@ -392,9 +389,8 @@ class WatchdogService : Service() {
                     // needed. A wireless setup must restart over TLS below: taking the
                     // classic port here is what made a wireless setup come back
                     // reporting itself as USB debugging after a crash.
-                    val generation = ShizukuReceiverStarter.beginWatchdogStart() ?: return@launch
                     pendingRestart = false
-                    AdbStarter.startAdb(applicationContext, tcpPort, generation = generation)
+                    AdbStarter.startAdb(applicationContext, tcpPort)
                     Starter.waitForBinder()
                     AdbStarter.logStartedPids(tcpPort)
                 } else {
@@ -522,18 +518,6 @@ class WatchdogService : Service() {
                 userInitiated = true,
                 reason = "watchdog-notification"
             )
-            // A service that returns without going to the foreground is a service the platform
-            // may stop at once, and this branch is the notification's own start button. The
-            // notification is put up here as well so the watchdog stays alive while it starts.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NOTIFICATION_ID_WATCHDOG,
-                    buildNotification(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID_WATCHDOG, buildNotification())
-            }
             return START_STICKY
         }
         if (intent?.action == "ACTION_STOP_SERVICE") {

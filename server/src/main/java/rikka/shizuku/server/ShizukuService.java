@@ -785,11 +785,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
         if (code == ServerConstants.BINDER_TRANSACTION_getApplications) {
             data.enforceInterface(ShizukuApiConstants.BINDER_DESCRIPTOR);
             int userId = data.readInt();
-            // The manager asks this to fill its app lists. Any other holder of the binder gets
-            // an empty answer rather than every user's installed packages.
-            ParcelableListSlice<PackageInfo> result = isManagerAppId(Binder.getCallingUid())
-                    ? getApplications(userId)
-                    : new ParcelableListSlice<>(new ArrayList<>());
+            ParcelableListSlice<PackageInfo> result = getApplications(userId);
             reply.writeNoException();
             result.writeToParcel(reply, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE);
             return true;
@@ -835,9 +831,6 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
      * @param listed the packages of the user, when they are already at hand; null or empty lists
      *     them again (an empty one is as likely an unreadable list as an empty phone).
      */
-    /** ActivityManager.PROCESS_STATE_NONEXISTENT, which is not in the public API. */
-    private static final int PROCESS_STATE_NONEXISTENT = 20;
-
     private static void sendBinderToClient(Binder binder, int userId, List<PackageInfo> listed) {
         try {
             List<PackageInfo> all = listed != null && !listed.isEmpty()
@@ -847,8 +840,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             Stream<PackageInfo> packages = all
                 .stream()
                 .filter(pi -> pi != null && pi.requestedPermissions != null)
-                .filter(pi -> ArraysKt.contains(pi.requestedPermissions, PERMISSION))
-                .filter(pi -> isAppRunning(pi.packageName, userId));
+                .filter(pi -> ArraysKt.contains(pi.requestedPermissions, PERMISSION));
 
             LOGGER.i("sending binders");
             packages
@@ -859,33 +851,6 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             LOGGER.i("sent binders");
         } catch (Throwable tr) {
             LOGGER.e("exception when call getInstalledPackages", tr);
-        }
-    }
-
-    /**
-     * Whether the app has a process at this moment.
-     *
-     * Calling the provider of an app that is not running starts it, which woke every hibernated
-     * client app each time the server started (issue #382). Only a running app needs the binder
-     * from the start-up pass; an app that starts later gets it from [BinderSender].
-     *
-     * The process state is the answer when it can be read. When it cannot, the stopped flag
-     * tells a force-stopped app apart, and an app that cannot be checked at all is treated as
-     * running so that a failed lookup never leaves a live app without the binder.
-     */
-    private static boolean isAppRunning(String packageName, int userId) {
-        try {
-            return ActivityManagerApis.getPackageProcessState(packageName, userId, "com.android.shell")
-                    != PROCESS_STATE_NONEXISTENT;
-        } catch (Throwable tr) {
-            LOGGER.w(tr, "getPackageProcessState for %s in user %d", packageName, userId);
-        }
-        try {
-            ApplicationInfo info = Android17Compat.getApplicationInfo(packageName, 0, userId);
-            return info == null || (info.flags & ApplicationInfo.FLAG_STOPPED) == 0;
-        } catch (Throwable tr) {
-            LOGGER.w(tr, "getApplicationInfo for %s in user %d", packageName, userId);
-            return true;
         }
     }
 

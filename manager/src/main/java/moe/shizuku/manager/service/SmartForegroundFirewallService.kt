@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.os.PowerManager
 import java.io.IOException
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -98,7 +97,6 @@ class SmartForegroundFirewallService : Service() {
         ContextCompat.registerReceiver(
             this, screen, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }, ContextCompat.RECEIVER_NOT_EXPORTED
         )
@@ -132,9 +130,7 @@ class SmartForegroundFirewallService : Service() {
         while (scope.isActive) {
             val startId = lastStartId
             val currentMode = requestedMode
-            var screenOff = false
             val status = withContext(Dispatchers.IO) {
-                screenOff = getSystemService(PowerManager::class.java)?.isInteractive == false
                 try {
                     val context = this@SmartForegroundFirewallService
                     if (!recovered || currentMode == FirewallMode.DEFAULT) {
@@ -164,17 +160,7 @@ class SmartForegroundFirewallService : Service() {
                     NOTIFICATION_ID, notification(status, requestedMode)
                 )
             }
-            // With the screen off and no open exception, a pass cannot change anything.
-            // Wait for the screen, the binder or the mode instead of polling every second.
-            val sleeping = screenOff && requestedMode == currentMode &&
-                withContext(Dispatchers.IO) {
-                    !SmartForegroundFirewall.hasOpenException(this@SmartForegroundFirewallService)
-                }
-            if (sleeping) {
-                wake.receive()
-            } else {
-                withTimeoutOrNull(POLL_MS) { wake.receive() }
-            }
+            withTimeoutOrNull(POLL_MS) { wake.receive() }
         }
     }
 

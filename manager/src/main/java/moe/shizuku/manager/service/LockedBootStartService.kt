@@ -54,7 +54,6 @@ class LockedBootStartService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val method = intent?.getIntExtra(EXTRA_START_METHOD, ShizukuSettings.getStartMethod())
             ?: ShizukuSettings.getStartMethod()
-        val generation = intent?.getLongExtra(EXTRA_GENERATION, 0L) ?: 0L
 
         // First, whatever follows: the platform gives a service started with startForegroundService
         // a few seconds to call this, and one that does not is a crash.
@@ -80,12 +79,12 @@ class LockedBootStartService : Service() {
             // service, its notification and the in-flight count would stay up for good.
             // With ATOMIC the body always starts; the first suspension point throws the
             // cancellation and the existing finally blocks clean up.
-            job = scope.launch(start = CoroutineStart.ATOMIC) { runStart(method, generation) }
+            job = scope.launch(start = CoroutineStart.ATOMIC) { runStart(method) }
         }
         return START_NOT_STICKY
     }
 
-    private suspend fun runStart(method: Int, generation: Long) {
+    private suspend fun runStart(method: Int) {
         val host = object : AdbStartRun.Host {
             override fun notify(state: WorkerState) =
                 ShizukuReceiverStarter.updateNotification(applicationContext, state, method)
@@ -99,9 +98,9 @@ class LockedBootStartService : Service() {
         }
 
         try {
-            val outcome = AdbStartRun(applicationContext, host, lockedStart = true, generation = generation)
+            val outcome = AdbStartRun(applicationContext, host, lockedStart = true)
                 .execute(method, reserved = true)
-            if (outcome == AdbStartRun.Outcome.RETRY) afterFailure()
+            if (outcome != AdbStartRun.Outcome.SUCCESS) afterFailure()
         } catch (e: CancellationException) {
             Diag.info(AppConstants.TAG, "Start before the unlock was cancelled")
             throw e
@@ -158,7 +157,6 @@ class LockedBootStartService : Service() {
 
     companion object {
         const val EXTRA_START_METHOD = "start_method"
-        const val EXTRA_GENERATION = "start_generation"
 
         private val lock = Any()
 
@@ -177,14 +175,13 @@ class LockedBootStartService : Service() {
          * going to run.
          */
         @JvmStatic
-        fun start(context: Context, method: Int, generation: Long = 0L): Boolean {
+        fun start(context: Context, method: Int): Boolean {
             AdbStartRun.reserveAttempt()
             val started = try {
                 ContextCompat.startForegroundService(
                     context,
                     Intent(context, LockedBootStartService::class.java)
                         .putExtra(EXTRA_START_METHOD, method)
-                        .putExtra(EXTRA_GENERATION, generation)
                 )
             } catch (e: Exception) {
                 Diag.warn(AppConstants.TAG, "Start before the unlock could not start its service", e)

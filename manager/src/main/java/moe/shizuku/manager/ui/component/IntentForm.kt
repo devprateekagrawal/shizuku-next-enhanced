@@ -36,13 +36,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import moe.shizuku.manager.manage.WorkProfiles
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Activities
-import moe.shizuku.manager.utils.UserHandleCompat
 
 /**
  * An intent, described by hand.
@@ -74,12 +72,6 @@ internal class IntentDraft {
     var type by mutableStateOf("")
     var component by mutableStateOf("")
     var packageName by mutableStateOf("")
-
-    /**
-     * The user the picked component belongs to. The owner unless an activity of a work copy was
-     * picked; a hand-written component stays on the owner because nothing here says otherwise.
-     */
-    var userId by mutableStateOf(UserHandleCompat.myUserId())
     var categories by mutableStateOf("")
     var extras by mutableStateOf<List<Extra>>(emptyList())
     var flags by mutableStateOf<Set<Int>>(emptySet())
@@ -102,13 +94,8 @@ internal class IntentDraft {
      * a screen away, so this is the whole of the bridge between the two tabs: everything else in
      * an intent is something a person means, and the component is something a device has.
      */
-    fun prefill(
-        packageName: String,
-        name: String,
-        userId: Int = UserHandleCompat.myUserId()
-    ) {
+    fun prefill(packageName: String, name: String) {
         this.packageName = packageName
-        this.userId = userId
         component = name
         operation = IntentOperation.ACTIVITY
         message = null
@@ -201,8 +188,6 @@ internal class IntentDraft {
         data = parsed.dataString.orEmpty()
         type = parsed.type.orEmpty()
         packageName = parsed.`package`.orEmpty()
-        // A pasted intent names no user, so it is sent as the owner's.
-        userId = UserHandleCompat.myUserId()
         component = parsed.component?.flattenToString().orEmpty()
         categories = parsed.categories?.joinToString(", ").orEmpty()
         // The flags that are offered below, and only those: an intent carries them as one number,
@@ -346,25 +331,6 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
                         { draft.packageName = it },
                         stringResource(R.string.intent_package)
                     )
-                    // Who the intent starts as: the user of the activity that was picked, so a
-                    // work copy's activity opens in the work profile. Shown only then, since
-                    // otherwise it is always the person holding the phone.
-                    if (WorkProfiles.isWork(draft.userId)) {
-                        Column(Modifier.padding(horizontal = 4.dp)) {
-                            Text(stringResource(R.string.wp_runs_as), style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                if (WorkProfiles.isWork(draft.userId)) {
-                                    stringResource(R.string.wp_detail_hero_line, draft.userId)
-                                } else stringResource(R.string.wp_runs_as_you),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                stringResource(R.string.wp_runs_as_plain),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                     Field(
                         draft.categories,
                         { draft.categories = it },

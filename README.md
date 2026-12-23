@@ -19,14 +19,13 @@ Built on [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Nex
 
 ## Based on Shizuku-Next
 
-This fork uses the Shizuku-Next code up to **22 December 2026**: the server, the API, every start method, and the manager features such as the firewall, modules, shell, app tools, Private DNS profiles, network mode, permission history, Shell tile, persistent ADB port, work profile support, APK installer and start without Wi-Fi. That work belongs to Shizuku-Next and the projects before it. The [Shizuku-Next README](https://github.com/rushiranpise/Shizuku-Next#readme) has the full feature list.
+This fork uses the Shizuku-Next code up to **19 December 2026**: the server, the API, every start method, and the manager features such as the firewall, modules, shell and app tools. Newer Shizuku-Next features (Private DNS profiles, network mode, permission history, Shell tile, persistent ADB port, work profile support, APK installer, start without Wi-Fi) come in a later release. That work belongs to Shizuku-Next and the projects before it. The [Shizuku-Next README](https://github.com/rushiranpise/Shizuku-Next#readme) has the full feature list.
 
 ## What this fork adds
 
 - **Recovery grace.** Debugging stays hidden for a set time after a listed app closes, so banking and UPI hand-offs keep working. New apps get 10 minutes, and you can change it per app. When several listed apps are open, the longest grace wins. A live countdown notification offers *Start Shizuku now* and *+1 min*.
 - **Four designs.** Pick Bento, Apple, One UI or Material Expressive in Settings > Appearance. Each covers every screen, in light and dark.
 - **Stronger hiding.** ADB stays hidden the whole time a listed app is open. Computer ADB connections can be dropped before it opens, and a custom keyboard can be swapped for a safe one while it runs.
-- **NextDNS helper** for Private DNS profiles.
 - **Updates come from this fork's releases**, not upstream's.
 
 [CONTRIBUTIONS.md](CONTRIBUTIONS.md) and [NOTICE](NOTICE) say exactly what is original here and what is upstream.

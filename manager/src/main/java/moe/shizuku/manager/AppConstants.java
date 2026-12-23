@@ -16,13 +16,4 @@ public class AppConstants {
     public static final String EXTRA_SHOW_PAIRING_DIALOG = "show_pairing_dialog";
     public static final String EXTRA_START_METHOD = "start_method";
     public static final String EXTRA_START_SERVICE_VIA_WADB = "start_service_via_wadb";
-    public static final String EXTRA_OPEN_PRIVATE_DNS = "open_private_dns";
-    /** Upstream 7608a953: the Shell tile opens the app on the Shell. */
-    public static final String EXTRA_OPEN_SHELL = "open_shell";
-    public static final String EXTRA_OPEN_SHELL_TILE = "open_shell_tile";
-    /** Upstream d3ec5960: the Network mode screen and its tile explainer. */
-    public static final String EXTRA_OPEN_NETWORK_MODE = "open_network_mode";
-    public static final String EXTRA_OPEN_NETWORK_MODE_TILE = "open_network_mode_tile";
-    /** Feature #7: the Install with Shizuku dialog passes its package to the App installer. */
-    public static final String EXTRA_OPEN_INSTALLER = "open_installer";
 }

@@ -99,10 +99,6 @@ fun ProtoNotifCard(
     nowLabel: String = "now",
     actions: List<Pair<String, () -> Unit>> = emptyList(),
     actionsEnabled: Boolean = true,
-    /** The channel icon when it is not the hiding shield/timer (Start without Wi-Fi: bolt). */
-    headIcon: ImageVector? = null,
-    /** Idle card with a progress bar and [actions] (Start without Wi-Fi's start notification). */
-    progress: Float? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -127,7 +123,7 @@ fun ProtoNotifCard(
     val live = remainingMillis != null
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(bg).padding(start = padH, end = padH, top = padT, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(headIcon ?: if (live) ProtoIcons.grace else ProtoIcons.shield, null, Modifier.size(15.dp), tint = cs.onSurfaceVariant)
+            Icon(if (live) ProtoIcons.grace else ProtoIcons.shield, null, Modifier.size(15.dp), tint = cs.onSurfaceVariant)
             Text(channel, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text(
                 if (live) countdown(remainingMillis!!) else nowLabel,
@@ -137,13 +133,6 @@ fun ProtoNotifCard(
         if (!live) {
             Text(title, fontSize = titleSize, fontWeight = titleWeight, color = cs.onSurface, modifier = Modifier.padding(top = 6.dp))
             Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
-            if (progress == null) return@Column
-            Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(cs.surfaceVariant)) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(accent))
-            }
-            if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).offset(x = 8.dp), horizontalArrangement = Arrangement.End) {
-                actions.forEach { (label, onClick) -> ProtoButton(label, onClick, kind = ProtoBtnKind.TEXT, enabled = actionsEnabled) }
-            }
             return@Column
         }
         val pct = if (totalMillis > 0) (remainingMillis!!.toFloat() / totalMillis).coerceIn(0f, 1f) else 0f
@@ -262,12 +251,7 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                             val ink = if (a.enabled) fg else fg.copy(alpha = alpha).compositeOver(page)
                             if (a.spinner) CircularProgressIndicator(Modifier.size(15.dp), color = ink, strokeWidth = 2.dp)
                             else if (a.icon != null) Icon(a.icon, null, Modifier.size(17.dp), tint = ink)
-                            // A wide system font (ColorOS, OneUI Sans) can need more than the row has:
-                            // the label then steps down to 13sp instead of running off the screen.
-                            Text(
-                                a.label, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, softWrap = false,
-                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 16.sp, stepSize = 0.5.sp)
-                            )
+                            Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
                         }
                     }
                 }
@@ -293,10 +277,7 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                     Row(
                         Modifier.heightIn(min = if (first) 64.dp else 56.dp)
                             .then(if (a.enabled) Modifier.shadow(4.dp, shape) else Modifier)
-                            .clip(shape)
-                            // A disabled FAB is the faded colour laid on the page, not see-through:
-                            // list text scrolling under it must not show through the label.
-                            .background(if (a.enabled) bg else bg.copy(alpha = bg.alpha * alpha).compositeOver(cs.background))
+                            .clip(shape).background(bg.copy(alpha = bg.alpha * alpha))
                             .clickable(enabled = a.enabled, onClick = a.onClick)
                             .padding(horizontal = if (first) 26.dp else 22.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -334,14 +315,6 @@ private fun FlexOneRow(modifier: Modifier, gap: Dp, fixedSize: List<Boolean> = e
                 break
             }
             grow.forEach { fixed[it] = true; widths[it] = need[it]; left -= need[it]; free-- }
-        }
-        // Labels wider than the row together (a wide system font): every flexible button gives
-        // back the same share of its width, so none runs off the screen.
-        val over = widths.sum() + g * (ms.size - 1).coerceAtLeast(0) - c.maxWidth
-        if (over > 0) {
-            val flex = ms.indices.filter { !fixedSize.getOrElse(it) { false } }
-            val sum = flex.sumOf { widths[it] }.coerceAtLeast(1)
-            flex.forEach { widths[it] -= (over.toLong() * widths[it] / sum).toInt() + 1 }
         }
         val ps = ms.mapIndexed { i, m -> m.measure(c.copy(minWidth = widths[i], maxWidth = widths[i].coerceAtLeast(0))) }
         val h = ps.maxOfOrNull { it.height } ?: 0

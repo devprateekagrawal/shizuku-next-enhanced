@@ -41,11 +41,9 @@ object ProtoIcons {
     val usb: ImageVector by lazy { icon("usb", false, "M12 3v15" to false, "M10.5,19.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0z" to false, "M12 14l-4-3V8M12 11l4-2V6" to false, "M6.5,6h3v2h-3z" to false, "M14.8,5a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0z" to false) }
     val wifi: ImageVector by lazy { icon("wifi", false, "M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" to false, "M11,19a1,1 0 1,0 2,0a1,1 0 1,0 -2,0z" to true) }
     val a11y: ImageVector by lazy { icon("a11y", false, "M10.4,4.5a1.6,1.6 0 1,0 3.2,0a1.6,1.6 0 1,0 -3.2,0z" to false, "M5 8l7 1.5L19 8M12 9.5V14l-3 6M12 14l3 6" to false) }
-    val kbd: ImageVector by lazy { icon("kbd", false, "M4.5,6h15a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" to false, "M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" to false) }
-    val netmode: ImageVector by lazy { icon("netmode", false, "M5 20v-3M10 20v-7M15 20v-11M20 20V4" to false) }
-    val history: ImageVector by lazy { icon("history", false, "M4 12a8 8 0 1 0 2.4-5.7" to false, "M4 4v4h4" to false, "M12 8v4.5l3 2" to false) }
     val dns: ImageVector by lazy { icon("dns", false, "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z" to false, "M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" to false) }
     val vpn: ImageVector by lazy { icon("vpn", false, "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" to false, "M10,11h4a1,1 0 0 1 1,1v3a1,1 0 0 1 -1,1h-4a1,1 0 0 1 -1,-1v-3a1,1 0 0 1 1,-1z" to false, "M10 11V9.5a2 2 0 0 1 4 0V11" to false) }
+    val kbd: ImageVector by lazy { icon("kbd", false, "M4.5,6h15a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" to false, "M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" to false) }
     val play: ImageVector by lazy { icon("play", true, "M7 4.5v15l12-7.5z" to false) }
     val stop: ImageVector by lazy { icon("stop", true, "M8,6h8a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-8a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" to false) }
     val x: ImageVector by lazy { icon("x", false, "M6 6l12 12M18 6L6 18" to false) }
@@ -73,12 +71,6 @@ object ProtoIcons {
     val link: ImageVector by lazy { icon("link", false, "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L11.5 7" to false, "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" to false) }
     val tile: ImageVector by lazy { icon("tile", false, "M5,3h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" to false, "M15,3h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" to false, "M5,13h14a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" to false) }
     val plus: ImageVector by lazy { icon("plus", false, "M12 5v14M5 12h14" to false) }
-    val edit: ImageVector by lazy { icon("edit", false, "M4 20h4L19 9l-4-4L4 16v4z" to false, "M13.5 6.5l4 4" to false) }
-    val list: ImageVector by lazy { icon("list", false, "M8 6h12M8 12h12M8 18h12" to false, "M3,6a1,1 0 1,0 2,0a1,1 0 1,0 -2,0z" to true, "M3,12a1,1 0 1,0 2,0a1,1 0 1,0 -2,0z" to true, "M3,18a1,1 0 1,0 2,0a1,1 0 1,0 -2,0z" to true) }
-    val refresh: ImageVector by lazy { icon("refresh", false, "M20 11a8 8 0 1 0-2.3 5.7" to false, "M20 4v7h-7" to false) }
-    val upload: ImageVector by lazy { icon("upload", false, "M12 16V4M7 9l5-5 5 5M5 20h14" to false) }
-    val lock: ImageVector by lazy { icon("lock", false, "M7,11h10a2,2 0 0 1 2,2v6a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6a2,2 0 0 1 2,-2z" to false, "M8 11V7a4 4 0 0 1 8 0v4" to false) }
-    val bt: ImageVector by lazy { icon("bt", false, "M7 7l10 10-5 4V3l5 4L7 17" to false) }
     val check: ImageVector by lazy { icon("check", false, "M5 12.5l4.5 4.5L19 7.5" to false) }
     val warn: ImageVector by lazy { icon("warn", false, "M12 3l9.5 17h-19z" to false, "M12 10v4.5M12 17.5v.3" to false) }
     val sound: ImageVector by lazy { icon("sound", false, "M4 9h4l5-4v14l-5-4H4z" to false, "M16.5 8.5a5 5 0 0 1 0 7" to false) }

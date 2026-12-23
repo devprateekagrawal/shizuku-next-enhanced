@@ -27,9 +27,11 @@ subprojects { subproject ->
 }
 
 def gitCommitCount = Integer.parseInt("git rev-list --count HEAD".execute([], project.rootDir).text.trim())
-def baseVersionName = "14.1.0"
+def baseVersionName = "14.1.3"
 def isBeta = project.hasProperty("beta")
 ext {
-    versionCode = gitCommitCount
+    // This line of builds has fewer commits than master, so the count alone would be a
+    // downgrade on phones that already have 14.1.x. Never go below the last installed code.
+    versionCode = Math.max(gitCommitCount, 2303)
     versionName = "${baseVersionName}${if (isBeta) "-beta" else ""}-next-enhanced"
 }

@@ -1,10 +1,7 @@
 package moe.shizuku.manager.adb
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.content.Intent
-import android.graphics.Path
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -156,10 +153,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         // something else was touched. So a touch on Settings starts a short burst of reads
         // instead, and it stops as soon as there is a code to act on.
         // A screen change is also the cue to take the next tap of the automatic flow.
-        // The attempts start over with it: the user may have spent the last ones turning
-        // wireless debugging on, and the page that follows that is the one with the row to tap.
         if (!isTelevision && !driveDone) {
-            driveAttempts = 0
             handler.removeCallbacks(driveAgain)
             handler.postDelayed(driveAgain, DRIVE_EVENT_DELAY_MS)
         }
@@ -248,15 +242,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
                 // walked, yet neither row was there. Without this line a report of "nothing
                 // happened" cannot tell a phone whose Settings calls the rows something else
                 // from one where the service never saw Settings at all.
-                val packages = runCatching { windows }
-                    .getOrNull()
-                    ?.map { it?.root?.packageName?.toString() }
-                val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-                Diag.warn(
-                    TAG,
-                    "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts; " +
-                        "windows=$packages; active=$active"
-                )
+                Diag.warn(TAG, "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts")
             }
         }
     }
@@ -289,14 +275,8 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     }
 
     private fun settingsRoot(): AccessibilityNodeInfo? {
-        // The window in front first. The window list can be stale, or hold only the system
-        // bars, while the page in front was opened before this service connected; the active
-        // root is the page itself and does not come from that list.
-        val active = runCatching { rootInActiveWindow }.getOrNull()
-        if (active != null && hostsPairingDialog(active.packageName?.toString())) return active
-
         val openWindows = runCatching { windows }.getOrNull().orEmpty()
-        for (window in openWindows.sortedByDescending { it?.isActive == true }) {
+        for (window in openWindows) {
             val root = window?.root ?: continue
             if (hostsPairingDialog(root.packageName?.toString())) return root
         }
@@ -356,44 +336,23 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         return null
     }
 
-    /**
-     * Taps the row the way a finger does.
-     *
-     * A click action on the row's parent is the polite way, but a One UI preference row can
-     * take it and do nothing: the row only follows a touch. The tap gesture is the same input
-     * the user gives, so it opens the page; the click action stays as a fallback for devices
-     * where a gesture cannot be dispatched.
-     */
     private fun clickRow(node: AccessibilityNodeInfo, target: String): Boolean {
         val now = System.currentTimeMillis()
         if (target == lastDriveTarget && now - lastDriveAt < CLICK_DEBOUNCE_MS) return false
 
-        if (!tapNode(node)) {
-            var clickable: AccessibilityNodeInfo? = node
-            while (clickable != null && !clickable.isClickable) {
-                clickable = clickable.parent
-            }
-            val clicked = runCatching {
-                clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-            }.getOrDefault(false)
-            if (!clicked) return false
+        var clickable: AccessibilityNodeInfo? = node
+        while (clickable != null && !clickable.isClickable) {
+            clickable = clickable.parent
         }
-
-        lastDriveTarget = target
-        lastDriveAt = now
-        return true
-    }
-
-    private fun tapNode(node: AccessibilityNodeInfo): Boolean {
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.isEmpty) return false
-
-        val tap = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(tap, 0, TAP_DURATION_MS))
-            .build()
-        return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
+        val clicked = runCatching {
+            clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }.getOrDefault(false)
+        if (clicked) {
+            lastDriveTarget = target
+            lastDriveAt = now
+            return true
+        }
+        return false
     }
 
     /**
@@ -403,18 +362,12 @@ class AdbPairingAccessibilityService : AccessibilityService() {
      * sibling text views.
      */
     private fun readPairingDialog(): PairingDialog? {
-        // The window in front first, for the same reason as [settingsRoot]: the list of open
-        // windows can be stale and can leave the dialog that is plainly on screen out of it.
-        val roots = mutableListOf<AccessibilityNodeInfo>()
-        runCatching { rootInActiveWindow }.getOrNull()
-            ?.takeIf { hostsPairingDialog(it.packageName?.toString()) }
-            ?.let { roots.add(it) }
+        val windows = runCatching { windows }.getOrNull().orEmpty()
 
         // The same test as the events, now applied to what is about to be read: the walk is
         // bounded by the app it is willing to look at, and not only by what the text in the
         // window happens to say. An app open beside the dialog is not read at all.
-        val windows = runCatching { windows }.getOrNull().orEmpty()
-        roots += windows.mapNotNull { window ->
+        val roots = windows.mapNotNull { window ->
             val root = window?.root ?: return@mapNotNull null
             root.takeIf { hostsPairingDialog(it.packageName?.toString()) }
         }
@@ -689,7 +642,6 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         private const val DRIVE_EVENT_DELAY_MS = 350L
         private const val DRIVE_ATTEMPTS = 20
         private const val CLICK_DEBOUNCE_MS = 1_500L
-        private const val TAP_DURATION_MS = 50L
 
         /** The connected service, so the app can ask it to drive after opening Settings. */
         @Volatile

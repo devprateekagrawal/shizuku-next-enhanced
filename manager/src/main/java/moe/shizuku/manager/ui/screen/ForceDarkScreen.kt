@@ -53,16 +53,6 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.firewallKey
-import moe.shizuku.manager.ui.component.ProfileFilter
-import moe.shizuku.manager.ui.component.ProfileFilterSection
-import moe.shizuku.manager.ui.component.WorkAvatar
-import moe.shizuku.manager.ui.component.WorkIcons
-import moe.shizuku.manager.ui.component.WorkListNotes
-import moe.shizuku.manager.ui.component.packageLine
-import moe.shizuku.manager.ui.component.profileEmptyText
-import moe.shizuku.manager.ui.component.rememberWorkState
-import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -129,7 +119,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     // One UI opens on Forced, as the prototype does: the apps this mode is doing something to.
-    val oneUiStart = !LocalWatch.current
+    val oneUiStart = LocalDesign.current == Design.ONEUI && !LocalWatch.current
     var showOnlyForced by remember { mutableStateOf(oneUiStart) }
     var version by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
@@ -139,17 +129,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // The order this list was last left in. Defaults to A-Z with forced apps on top.
     val sort = rememberAppSort("FORCE_DARK")
     val scope = rememberCoroutineScope()
-    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
-    val workState = rememberWorkState(version, running)
-    // Debug seed: the force dark write failure, shown once on open.
-    LaunchedEffect(Unit) {
-        if (moe.shizuku.manager.manage.WorkProfiles.seed?.forceDarkFail == true) {
-            moe.shizuku.manager.ui.component.AppToast.makeText(
-                context, context.getString(R.string.wp_forcedark_off_failed, context.getString(R.string.wp_app_work_suffix, "Instagram")),
-                android.widget.Toast.LENGTH_LONG
-            ).show()
-        }
-    }
 
     LaunchedEffect(version) {
         loading = true
@@ -157,9 +136,9 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             // Only apps with something in the launcher: force dark applies to an app somebody
             // opens. Which those are is asked of the shell, for the same reason the list is.
             val all = InstalledPackages.all(context, 0)
-            val launchable = InstalledPackages.launchableKeys()?.let { moe.shizuku.manager.manage.WorkProfiles.seedLaunchable(it) }
+            val launchable = InstalledPackages.launchable()
             if (launchable != null) {
-                all.filter { it.firewallKey() in launchable }
+                all.filter { it.packageName in launchable }
             } else {
                 all.filter {
                     runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }
@@ -187,44 +166,24 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
      * is here rather than in a note is that a force-dark feature that appears not to work is
      * indistinguishable from one that does not exist.
      */
-    fun toggle(pi: PackageInfo, wanted: Boolean) {
-        // Keyed by user as well as package: a work copy is forced apart from the personal one.
-        val key = pi.firewallKey()
-        val userId = moe.shizuku.manager.manage.WorkProfiles.userOf(pi)
-        val packageName = pi.packageName
-        forced = if (wanted) forced + key else forced - key
-        justToggled = key
+    fun toggle(packageName: String, wanted: Boolean) {
+        forced = if (wanted) forced + packageName else forced - packageName
+        justToggled = packageName
         scope.launch {
-            val stuck = withContext(Dispatchers.IO) {
-                ForceDark.setForced(userId, packageName, wanted)
+            withContext(Dispatchers.IO) {
+                ForceDark.setForced(packageName, wanted)
                 if (running) {
                     // The app is closed whether it is being turned on or off: in both directions
                     // the running process is holding the old answer.
-                    ForceDark.restart(userId, packageName)
+                    ForceDark.restart(packageName)
                     HidingWatchService.refresh(context)
                 }
-                ForceDark.isForced(userId, packageName) != wanted ||
-                    (moe.shizuku.manager.manage.WorkProfiles.seed?.forceDarkFail == true && moe.shizuku.manager.manage.WorkProfiles.isWork(userId))
-            }
-            if (stuck) {
-                // Say which copy did not change, and show the switch as it really is.
-                val name = appLabel(pm, pi).let {
-                    if (moe.shizuku.manager.manage.WorkProfiles.isWork(userId)) context.getString(R.string.wp_app_work_suffix, it) else it
-                }
-                moe.shizuku.manager.ui.component.AppToast.makeText(
-                    context,
-                    context.getString(if (wanted) R.string.wp_forcedark_on_failed else R.string.wp_forcedark_off_failed, name),
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-                forced = withContext(Dispatchers.IO) { ForceDark.apps() }
-                justToggled = null
             }
         }
     }
 
-    val shown = remember(apps, forced, query, showOnlyForced, sort.order, sort.keepInPlace, profile, workState.live) {
-        val byProfile = if (workState.live) apps.filter { profile.keeps(it) } else apps
-        val byState = if (showOnlyForced) byProfile.filter { it.firewallKey() in forced } else byProfile
+    val shown = remember(apps, forced, query, showOnlyForced, sort.order, sort.keepInPlace) {
+        val byState = if (showOnlyForced) apps.filter { it.packageName in forced } else apps
         val trimmed = query.trim()
         val searched = if (trimmed.isBlank()) {
             byState
@@ -238,7 +197,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
         // opens this screen for are the ones already on. A stable sort keeps the chosen order
         // inside each group, and keeping them in place is the same list without that second pass.
         val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-        if (sort.keepInPlace) ordered else ordered.sortedBy { it.firewallKey() !in forced }
+        if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in forced }
     }
 
     // One place for what turning the mode on or off does: the setting, the screen's own state and
@@ -279,9 +238,8 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // One UI (prototype `forcedark`): large title, the stopped note, the master On/Off bar and
     // the mode's card, the system-theme switch, search, Forced | Not forced and one grouped
     // list. The order lives in the header's Filter sheet.
-    if (!LocalWatch.current) {
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
         var filterSheet by remember { mutableStateOf(false) }
-        val design = LocalDesign.current
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_force_dark)) },
@@ -316,8 +274,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             )
                         }
                     }
-                    // One UI carries the switch in its On bar too; the other designs only in the card.
-                    if (design == Design.ONEUI) item("master") {
+                    item("master") {
                         ProtoMasterBar(
                             on = gateOn,
                             label = stringResource(if (gateOn) R.string.proto_on else R.string.proto_off),
@@ -334,7 +291,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 plain = stringResource(R.string.force_dark_count, forced.size) + " Â· " +
                                     stringResource(R.string.proto_forcedark_plain),
                                 tone = if (gateOn) ProtoTone.OK else ProtoTone.OFF,
-                                control = { ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }, onAccent = design == Design.BENTO && gateOn) }
+                                control = { ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }) }
                             )
                         }
                     }
@@ -349,9 +306,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     ExpressiveSwitch(checked = systemTheme, onCheckedChange = { setSystemTheme(it) })
                                 }
                         }))
-                    }
-                    item("wpnotes") {
-                        WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL }
                     }
                     item("search") {
                         ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
@@ -373,7 +327,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     }
                     if (shown.isEmpty()) item("empty") {
                         if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
-                        else if (running && query.isBlank() && workState.live && profileEmptyText(profile) != null) ProtoEmpty(profileEmptyText(profile)!!)
                         else ProtoEmpty(
                             stringResource(
                                 when {
@@ -385,28 +338,22 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             )
                         )
                     } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
-                        val isForced = pi.firewallKey() in forced
+                        val isForced = pi.packageName in forced
                         val label = appLabel(pm, pi)
-                        val work = moe.shizuku.manager.manage.WorkProfiles.isWork(pi)
                         ProtoRow(
                             label = label,
-                            // A work copy says whose it is: "package · user 10".
-                            plain = if (justToggled == pi.firewallKey()) stringResource(R.string.force_dark_toggled) else pi.packageLine(),
-                            badge = if (work) workBadge(workState.paused) else null,
-                            badgeIcon = if (work) WorkIcons.work else null,
+                            plain = if (justToggled == pi.packageName) stringResource(R.string.force_dark_toggled) else pi.packageName,
                             lead = {
-                                WorkAvatar(work) {
-                                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
-                                        AppIcon(pi.packageName, size = protoAvatarSize())
-                                    }
+                                ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                    AppIcon(pi.packageName, size = protoAvatarSize())
                                 }
                             },
-                            onClick = if (running && gateOn) ({ toggle(pi, !isForced) }) else null
+                            onClick = if (running && gateOn) ({ toggle(pi.packageName, !isForced) }) else null
                         ) {
                             ExpressiveSwitch(
                                 checked = isForced,
                                 enabled = running && gateOn,
-                                onCheckedChange = { checked -> toggle(pi, checked) }
+                                onCheckedChange = { checked -> toggle(pi.packageName, checked) }
                             )
                         }
                     }
@@ -432,7 +379,6 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }
                 }
-                if (workState.live && running) ProfileFilterSection(profile, apps) { profile = it }
                 ProtoMenuSection {
                     ProtoMenuRows {
                         ProtoRow(
@@ -549,7 +495,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.force_dark_filter_not),
-                count = apps.count { it.firewallKey() !in forced },
+                count = apps.count { it.packageName !in forced },
                 selected = !showOnlyForced,
                 enabled = gateOn,
                 onClick = { showOnlyForced = false }
@@ -557,7 +503,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.force_dark_filter_forced),
-                count = apps.count { it.firewallKey() in forced },
+                count = apps.count { it.packageName in forced },
                 selected = showOnlyForced,
                 enabled = gateOn,
                 onClick = { showOnlyForced = true }
@@ -632,19 +578,19 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
-                    val isForced = pi.firewallKey() in forced
+                    val isForced = pi.packageName in forced
                     SegmentedCard {
                         ListItem(
-                            leadingContent = { WorkAvatar(moe.shizuku.manager.manage.WorkProfiles.isWork(pi)) { AppIcon(pi) } },
+                            leadingContent = { AppIcon(pi) },
                             headlineContent = { Text(appLabel(pm, pi)) },
                             supportingContent = {
                                 AppRowLine(
                                     // The line under the name answers the one question the switch
                                     // raises the moment it moves: whether anything happened.
-                                    text = if (justToggled == pi.firewallKey()) {
+                                    text = if (justToggled == pi.packageName) {
                                         stringResource(R.string.force_dark_toggled)
                                     } else {
-                                        pi.packageLine()
+                                        pi.packageName
                                     }
                                 ) {
                                     AppStatusChips(pi, hidden = false)
@@ -654,7 +600,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         // kept, not applied, and a switch that changes nothing is
                                         // one to stop offering.
                                         enabled = running && gateOn,
-                                        onCheckedChange = { checked -> toggle(pi, checked) }
+                                        onCheckedChange = { checked -> toggle(pi.packageName, checked) }
                                     )
                                 }
                             },

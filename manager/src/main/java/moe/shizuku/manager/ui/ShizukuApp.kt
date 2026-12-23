@@ -111,7 +111,6 @@ import moe.shizuku.manager.ui.screen.ActivitiesScreen
 import moe.shizuku.manager.ui.screen.FilesScreen
 import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.GraceScreen
-import moe.shizuku.manager.ui.screen.PrivateDnsScreen
 import moe.shizuku.manager.ui.screen.HidingScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
@@ -133,7 +132,6 @@ import moe.shizuku.manager.ui.screen.CatalogScreen
 import moe.shizuku.manager.ui.screen.PermissionsScreen
 import moe.shizuku.manager.ui.screen.SettingsScreen
 import moe.shizuku.manager.ui.screen.ShellScreen
-import moe.shizuku.manager.ui.screen.ShellTileScreen
 import moe.shizuku.manager.ui.screen.ModulesScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
@@ -186,9 +184,6 @@ enum class Detail(
 
     /** Holds the ringer mode while the keyguard is up, through the audio service's shell command. */
     RINGER_LOCK,
-
-    /** Private DNS mode and saved DNS profiles, with our NextDNS helper; the tile opens it too. */
-    PRIVATE_DNS,
     ACTIVITIES,
 
     /** Reboot, recovery, bootloader, power off and the sleep key, through the shell. */
@@ -224,26 +219,6 @@ enum class Detail(
     /** Which of the app's quick settings tiles the system's tile picker offers. */
     QUICK_TILES,
 
-    /** What a tap on the Shell tile does: open the Shell, or run one bookmark. */
-    SHELL_TILE,
-
-    /** Upstream d3ec5960: step the phone between 4G and 5G from Labs and a quick settings tile. */
-    NETWORK_MODE,
-
-    /** How the Network mode tile reads, opened from Quick tiles. */
-    NETWORK_MODE_TILE,
-
-    /** Upstream 4a170aab: every allow, deny and revoke, from the Apps tab and from Labs. */
-    PERMISSION_HISTORY,
-
-    /** Upstream 7df49768: the ADB port kept after reboot, from Settings, Home and Start methods. */
-    ADB_PORT,
-
-    /** Upstream ab2f18ff: Start without Wi-Fi, an option of Wireless debugging (feature #8). */
-    NOWIFI,
-    /** Feature #7: removing apps, system apps for this user too, from Labs and the App installer. */
-    UNINSTALLER,
-
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -265,14 +240,6 @@ enum class Detail(
             HIDE_PRIVATE_DNS,
             HIDE_VPN,
             HIDE_CUSTOM_KEYBOARD -> HIDING
-            // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
-            SHELL_TILE -> shellTileParent
-            NETWORK_MODE_TILE -> nmTileParent
-            // Start methods opens it too, and Back returns there.
-            ADB_PORT -> adbPortParent
-            NOWIFI -> noWifiParent
-            // The App installer's trash button opens it; Back returns there.
-            UNINSTALLER -> uninstallerParent
             else -> null
         }
 
@@ -280,25 +247,6 @@ enum class Detail(
         /** The detail that opens [feature]'s list. Every feature has exactly one. */
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
     }
-}
-
-/** Where Back from the Shell tile screen goes: the screen that opened it, or the grid. */
-var shellTileParent: Detail? = null
-
-/** Where Back from the Network mode tile explainer goes. */
-var nmTileParent: Detail? = null
-
-/** Where Back from Keep the ADB port goes: Start methods when opened there, else the grid. */
-var adbPortParent: Detail? = null
-
-/** Where Back from Start without Wi-Fi goes: Start methods when opened there, else the grid. */
-var noWifiParent: Detail? = null
-/** Where Back from the App uninstaller goes: the App installer when opened there, else the grid. */
-var uninstallerParent: Detail? = null
-
-/** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
-object OpenDetail {
-    var request by mutableStateOf<Detail?>(null)
 }
 
 /**
@@ -381,15 +329,6 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
                 val debugRequest = DebugNav.request
-                // A screen asked for from outside the app: the Private DNS picker's Manage profiles.
-                val openRequest = OpenDetail.request
-                LaunchedEffect(openRequest) {
-                    val wanted = openRequest ?: return@LaunchedEffect
-                    if (wanted == Detail.SHELL_TILE) shellTileParent = null
-                    if (wanted == Detail.NETWORK_MODE_TILE) nmTileParent = null
-                    detail = wanted
-                    OpenDetail.request = null
-                }
                 LaunchedEffect(debugRequest) {
                     val r = debugRequest ?: return@LaunchedEffect
                     if (r.clearDetail) detail = null
@@ -456,10 +395,6 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     // title is "Shizuku", not its tab label, so a screen pushed from Home says that.
                     val homeTitle = stringResource(R.string.header_home_title)
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
-                        else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
-                        else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
-                        else if (current.backParent == Detail.START_METHODS) stringResource(R.string.proto_methods_title)
-                        else if (current.backParent == Detail.INSTALL) stringResource(R.string.tab_install)
                         else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
@@ -491,17 +426,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
-                            Detail.SHELL -> ShellScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null },
-                                onOpenTile = { shellTileParent = Detail.SHELL; detail = Detail.SHELL_TILE }
-                            )
-                            Detail.SHELL_TILE -> ShellTileScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = current.backParent },
-                                onOpenShell = { detail = Detail.SHELL },
-                                onOpenQuickTiles = { detail = Detail.QUICK_TILES }
-                            )
+                            Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
                             Detail.MODULES -> ModulesScreen(bottomPadding = 0.dp, onBack = { detail = null })
                             // The six hiding modes are one tile in the grid, and this is what
                             // it opens: all of them, what each covers and whether it is on.
@@ -546,11 +471,6 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
-                            Detail.PRIVATE_DNS -> PrivateDnsScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
-
                             Detail.RINGER_LOCK -> RingerLockScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = null }
@@ -563,26 +483,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
 
                             Detail.QUICK_TILES -> QuickTilesScreen(
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null },
-                                onOpenShellTile = { shellTileParent = Detail.QUICK_TILES; detail = Detail.SHELL_TILE },
-                                onOpenNetworkModeTile = { nmTileParent = Detail.QUICK_TILES; detail = Detail.NETWORK_MODE_TILE }
-                            )
-
-                            Detail.NETWORK_MODE -> moe.shizuku.manager.ui.screen.NetworkModeScreen(
-                                bottomPadding = 0.dp,
                                 onBack = { detail = null }
-                            )
-
-                            Detail.PERMISSION_HISTORY -> moe.shizuku.manager.ui.screen.PermissionHistoryScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null },
-                                onOpenApps = { detail = null; jumpScope.launch { pagerState.scrollToPage(1) } }
-                            )
-
-                            Detail.NETWORK_MODE_TILE -> moe.shizuku.manager.ui.screen.NetworkModeTileScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = current.backParent },
-                                onOpenSettings = { detail = Detail.NETWORK_MODE }
                             )
 
                             Detail.WIFI_PASSWORDS -> WifiPasswordsScreen(
@@ -596,18 +497,9 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.INSTALL -> InstallerScreen(
-                                initial = null,
+                                path = null,
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null },
-                                onOpenUninstaller = { uninstallerParent = Detail.INSTALL; detail = Detail.UNINSTALLER },
-                                onOpenSettings = { detail = null; jumpScope.launch { pagerState.scrollToPage(4.coerceAtMost(tabs.size - 1)) } },
-                                takeHandoff = true
-                            )
-
-                            Detail.UNINSTALLER -> moe.shizuku.manager.ui.screen.UninstallerScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = current.backParent },
-                                onOpenInstaller = { detail = Detail.INSTALL }
+                                onBack = { detail = null }
                             )
 
 
@@ -644,26 +536,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
                             Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
                             Detail.CONTRIBUTORS -> ContributorsScreen(onBack = { detail = null })
-                            Detail.START_METHODS -> HomeScreen(
-                                bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null },
-                                onOpenDetail = { d ->
-                                    if (d == Detail.ADB_PORT) adbPortParent = Detail.START_METHODS
-                                    if (d == Detail.NOWIFI) noWifiParent = Detail.START_METHODS
-                                    detail = d
-                                }
-                            )
-                            Detail.ADB_PORT -> moe.shizuku.manager.ui.screen.AdbPortScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = current.backParent }
-                            )
-                            Detail.NOWIFI -> moe.shizuku.manager.ui.screen.NoWifiStartScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = current.backParent },
-                                onOpenDetail = { d ->
-                                    if (d == Detail.START_METHODS) noWifiParent = null
-                                    detail = d
-                                }
-                            )
+                            Detail.START_METHODS -> HomeScreen(bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null })
                             Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
                             Detail.ACCESSIBILITY -> AccessibilityScreen(
                                 bottomPadding = 0.dp,
@@ -704,9 +577,6 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         returnFocus = tvReturn,
                         onOpenDetail = {
                             tvReturn.detail = it
-                            if (it == Detail.ADB_PORT) adbPortParent = null
-                            if (it == Detail.NOWIFI) noWifiParent = null
-                            if (it == Detail.UNINSTALLER) uninstallerParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -720,12 +590,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 ShizukuSettings.setAlwaysShowNavigationBar(it)
                                 alwaysShowNavigationBar = it
                             },
-                            onOpenDetail = {
-                                if (it == Detail.ADB_PORT) adbPortParent = null
-                                if (it == Detail.NOWIFI) noWifiParent = null
-                                if (it == Detail.UNINSTALLER) uninstallerParent = null
-                                detail = it
-                            },
+                            onOpenDetail = { detail = it },
                             onRunSetup = onRunSetup,
                             grantedCount = grantedCount,
                             onGrantedCount = { grantedCount = it }
@@ -923,8 +788,7 @@ private fun MainTabs(
                         bottomPadding = bottomPadding,
                         active = active,
                         warmUp = warmUp,
-                        onGrantedCount = onGrantedCount,
-                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
+                        onGrantedCount = onGrantedCount
                     )
                     // The Apple prototype keeps Hiding in this slot; Modules opens from Labs there.
                     2 -> if (design == Design.APPLE) {
@@ -1298,8 +1162,7 @@ private fun TelevisionTabs(
                         bottomPadding = 0.dp,
                         active = appsActive,
                         warmUp = false,
-                        onGrantedCount = { grantedCount = it },
-                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
+                        onGrantedCount = { grantedCount = it }
                     )
                     // The rail stays when a module opens one of its full screens: on a TV it
                     // is the way to the other tabs, and it covers nothing of the module's.

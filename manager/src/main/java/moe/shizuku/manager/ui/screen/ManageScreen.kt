@@ -115,17 +115,6 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.OpMode
 import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.manage.PinnedApps
-import moe.shizuku.manager.manage.FirewallKey
-import moe.shizuku.manager.manage.WorkProfiles
-import moe.shizuku.manager.manage.firewallKey
-import moe.shizuku.manager.ui.component.AppToast
-import moe.shizuku.manager.ui.component.ProfileFilter
-import moe.shizuku.manager.ui.component.ProfileFilterSection
-import moe.shizuku.manager.ui.component.WorkAvatar
-import moe.shizuku.manager.ui.component.WorkIcons
-import moe.shizuku.manager.ui.component.WorkListNotes
-import moe.shizuku.manager.ui.component.rememberWorkState
-import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
@@ -186,9 +175,7 @@ private fun ManageFilter.next(): ManageFilter = when (this) {
 
 private data class BulkTarget(
     val packageName: String,
-    val label: String,
-    /** The [FirewallKey]: a work copy is its own target, changed under its own user. */
-    val key: String = packageName
+    val label: String
 )
 
 private data class BulkRequest(
@@ -200,8 +187,7 @@ private data class BulkRequest(
 private data class BulkOutcome(
     val packageName: String,
     val label: String,
-    val changed: Boolean,
-    val key: String = packageName
+    val changed: Boolean
 )
 
 private data class BulkReport(
@@ -247,8 +233,6 @@ fun ManageScreen(
     val sort = rememberAppSort("APP_OPS")
     var sortMenu by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(ManageFilter.ALL) }
-    // Personal or work copies only; shown in the filter sheet while a work profile is listed.
-    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
     // The open app is remembered across rotation, like the tab itself: coming back should
     // not drop you out of the app you were reading.
     var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -277,7 +261,6 @@ fun ManageScreen(
     val opCounts = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
     val opGate = remember { Semaphore(2) }
     LaunchedEffect(version, running) { opCounts.clear() }
-    val workState = rememberWorkState(version, running)
 
     // Which version the list has been read for, so that opening this screen twice cannot read
     // it twice: the second read would put the cost back on a screen that already has an
@@ -309,20 +292,20 @@ fun ManageScreen(
     // belongs to neither half it stays reachable through All, where its row says so.
     val systemPackages = remember(apps) {
         apps.filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-            .map { it.firewallKey() }.toSet()
+            .map { it.packageName }.toSet()
     }
     val userPackages = remember(apps, systemPackages) {
-        apps.filter { it.applicationInfo != null && it.firewallKey() !in systemPackages }
-            .map { it.firewallKey() }.toSet()
+        apps.filter { it.applicationInfo != null && it.packageName !in systemPackages }
+            .map { it.packageName }.toSet()
     }
     val disabledPackages = remember(apps) {
         apps.filter {
             val ai = it.applicationInfo ?: return@filter false
             !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-        }.map { it.firewallKey() }.toSet()
+        }.map { it.packageName }.toSet()
     }
     val removedPackages = remember(apps) {
-        apps.filter { it.applicationInfo == null }.map { it.firewallKey() }.toSet()
+        apps.filter { it.applicationInfo == null }.map { it.packageName }.toSet()
     }
 
     // Worked out off the main thread, and once per loaded list: it is a package manager
@@ -343,14 +326,14 @@ fun ManageScreen(
 
     val shown = remember(
         apps, query, sort.order, filter,
-        systemPackages, userPackages, disabledPackages, launcherless, pinned, profile, workState.live
+        systemPackages, userPackages, disabledPackages, launcherless, pinned
     ) {
         val byFilter = when (filter) {
             ManageFilter.ALL -> apps
-            ManageFilter.USER -> apps.filter { it.firewallKey() in userPackages }
-            ManageFilter.SYSTEM -> apps.filter { it.firewallKey() in systemPackages }
-            ManageFilter.DISABLED -> apps.filter { it.firewallKey() in disabledPackages }
-            ManageFilter.HIDDEN -> apps.filter { it.firewallKey() in launcherless }
+            ManageFilter.USER -> apps.filter { it.packageName in userPackages }
+            ManageFilter.SYSTEM -> apps.filter { it.packageName in systemPackages }
+            ManageFilter.DISABLED -> apps.filter { it.packageName in disabledPackages }
+            ManageFilter.HIDDEN -> apps.filter { it.packageName in launcherless }
         }
         val trimmed = query.trim()
         val filtered = if (trimmed.isBlank()) {
@@ -364,8 +347,7 @@ fun ManageScreen(
         // The chosen order first, then pinned apps on top of it with a stable sort, so the
         // order inside each group is still the one that was asked for.
         filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }
-            .sortedBy { it.firewallKey() !in pinned }
-            .filter { !workState.live || profile.keeps(it) }
+            .sortedBy { it.packageName !in pinned }
     }
 
     if (selecting) {
@@ -379,8 +361,7 @@ fun ManageScreen(
     if (open != null) {
         BackHandler { openPackage = null }
         AppDetailScreen(
-            packageName = FirewallKey.packageOf(open),
-            userId = FirewallKey.userIdOf(open),
+            packageName = open,
             bottomPadding = bottomPadding,
             onBack = { openPackage = null },
             onChanged = { version++ }
@@ -410,12 +391,11 @@ fun ManageScreen(
                             context,
                             target.packageName,
                             request.choice.name,
-                            request.mode,
-                            FirewallKey.userIdOf(target.key)
+                            request.mode
                         )
                     }.getOrDefault(false)
                 }
-                outcomes += BulkOutcome(target.packageName, target.label, changed, target.key)
+                outcomes += BulkOutcome(target.packageName, target.label, changed)
                 bulkState = BulkState.Running(request, outcomes.size)
             }
             selecting = false
@@ -428,7 +408,7 @@ fun ManageScreen(
 
     // One UI (prototype `appops`): large title, the stopped note, a note, the page's search and
     // one grouped list; filter and sort live in the header's sheet, touch and hold selects.
-    if (!LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(
@@ -489,7 +469,6 @@ fun ManageScreen(
                             }
                         }
                     }
-                    item("wpnotes") { WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL } }
                     item("search") {
                         ProtoBlock {
                             ProtoSearch(query, { query = it }, stringResource(R.string.manage_search_hint))
@@ -502,46 +481,36 @@ fun ManageScreen(
                                 when {
                                     query.isNotBlank() -> R.string.apps_no_match
                                     filter != ManageFilter.ALL -> R.string.manage_filter_empty
-                                    profile != ProfileFilter.ALL && workState.live ->
-                                        if (profile == ProfileFilter.WORK) R.string.wp_empty_work else R.string.wp_empty_personal
                                     else -> R.string.manage_empty
                                 }
                             )
                         )
                     } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
-                        val key = pi.firewallKey()
-                        val removed = key in removedPackages
-                        val isPinned = key in pinned
+                        val removed = pi.packageName in removedPackages
+                        val isPinned = pi.packageName in pinned
                         val label = appLabel(pm, pi)
-                        val workUser = FirewallKey.userIdOf(key)
-                        val work = WorkProfiles.isWork(workUser)
                         // Read per row as it comes on screen, two at a time, and kept for the list.
-                        val counts = opCounts[key]
-                        if (running && counts == null && !removed) LaunchedEffect(key, version) {
+                        val counts = opCounts[pi.packageName]
+                        if (running && counts == null && !removed) LaunchedEffect(pi.packageName, version) {
                             val c = opGate.withPermit {
-                                withContext(Dispatchers.IO) { PackageTools.opCounts(context, pi.packageName, workUser) }
+                                withContext(Dispatchers.IO) { PackageTools.opCounts(context, pi.packageName) }
                             }
-                            if (c != null) opCounts[key] = c
+                            if (c != null) opCounts[pi.packageName] = c
                         }
                         fun pick() {
-                            selected = if (key in selected) selected - key else selected + key
+                            selected = if (pi.packageName in selected) selected - pi.packageName else selected + pi.packageName
                         }
                         ProtoRow(
                             label = label,
-                            plain = if (work && removed) stringResource(R.string.wp_removed_plain)
-                                else counts?.let { stringResource(R.string.proto_appops_counts, it.first, it.second) }
-                                ?: pi.packageLine(),
-                            badge = if (work) workBadge(workState.paused, removed) else null,
-                            badgeIcon = if (work) WorkIcons.work else null,
+                            plain = counts?.let { stringResource(R.string.proto_appops_counts, it.first, it.second) }
+                                ?: pi.packageName,
                             lead = {
-                                WorkAvatar(work) {
-                                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
-                                        if (!removed) AppIcon(pi.packageName, size = protoAvatarSize())
-                                    }
+                                ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                    if (!removed) AppIcon(pi.packageName, size = protoAvatarSize())
                                 }
                             },
-                            selected = selecting && key in selected,
-                            onClick = { if (selecting) pick() else openPackage = key },
+                            selected = selecting && pi.packageName in selected,
+                            onClick = { if (selecting) pick() else openPackage = pi.packageName },
                             onLongClick = {
                                 if (!isPinned) {
                                     selecting = true
@@ -549,35 +518,17 @@ fun ManageScreen(
                                 }
                             }
                         ) {
-                            // A copy removed from the work profile only: Restore puts it back there.
-                            if (work && removed && !selecting) ProtoButton(
-                                stringResource(R.string.wp_restore),
-                                {
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            runCatching { PackageTools.restoreSystemApp(context, pi.packageName, workUser) }.getOrDefault(false)
-                                        }
-                                        AppToast.makeText(
-                                            context,
-                                            context.getString(if (ok) R.string.wp_restored else R.string.wp_restore_failed, label),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                        if (ok) version++
-                                    }
-                                },
-                                small = true, enabled = running
-                            )
                             ProtoIconButton(
                                 ProtoIcons.pin,
                                 stringResource(if (isPinned) R.string.manage_unpin_app else R.string.manage_pin_app),
                                 {
-                                    val nowPinned = PinnedApps.toggle(key)
-                                    pinned = if (nowPinned) pinned + key else pinned - key
-                                    if (nowPinned) selected = selected - key
+                                    val nowPinned = PinnedApps.toggle(pi.packageName)
+                                    pinned = if (nowPinned) pinned + pi.packageName else pinned - pi.packageName
+                                    if (nowPinned) selected = selected - pi.packageName
                                 },
                                 dim = !isPinned
                             )
-                            if (selecting) Checkbox(checked = key in selected, onCheckedChange = null)
+                            if (selecting) Checkbox(checked = pi.packageName in selected, onCheckedChange = null)
                             else ProtoChevron()
                         }
                     }
@@ -601,7 +552,6 @@ fun ManageScreen(
                         }
                     }
                 }
-                if (workState.live && running) ProfileFilterSection(profile, apps) { profile = it }
                 ProtoMenuSection(stringResource(R.string.proto_sort)) {
                     ProtoChips {
                         listOf(
@@ -660,7 +610,7 @@ fun ManageScreen(
                 if (selecting) {
                     // Select all is scoped to what is shown, so a search or filter is a way
                     // to pick a subset instead of having to tap every row.
-                    val selectableNames = shown.mapTo(HashSet()) { it.firewallKey() } - pinned
+                    val selectableNames = shown.mapTo(HashSet()) { it.packageName } - pinned
                     val allShownSelected = selectableNames.isNotEmpty() &&
                         selected.containsAll(selectableNames)
                     IconButton(
@@ -821,26 +771,25 @@ fun ManageScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
-                    val key = pi.firewallKey()
-                    val removed = key in removedPackages
+                    val removed = pi.packageName in removedPackages
 
                     SegmentedCard {
                         SegmentedListItem(
                             onClick = {
                                 if (selecting) {
-                                    selected = if (key in selected) {
-                                        selected - key
+                                    selected = if (pi.packageName in selected) {
+                                        selected - pi.packageName
                                     } else {
-                                        selected + key
+                                        selected + pi.packageName
                                     }
                                 } else {
-                                    openPackage = key
+                                    openPackage = pi.packageName
                                 }
                             },
                             leadingContent = {
                                 // A removed app has no icon to load the row keeps the
                                 // space so the labels stay aligned with the rest.
-                                if (removed) Box(modifier = Modifier.padding(20.dp)) else WorkAvatar(WorkProfiles.isWork(pi)) { AppIcon(pi) }
+                                if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
                             },
                             headlineContent = { Text(appLabel(pm, pi)) },
                             // The name has the whole first line now; the package, the chips and
@@ -852,29 +801,29 @@ fun ManageScreen(
                                     // knowing about it.
                                     AppStatusChips(
                                         pi,
-                                        hidden = key in launcherless,
+                                        hidden = pi.packageName in launcherless,
                                         removed = removed
                                     )
                                     IconButton(
                                         onClick = {
-                                            val nowPinned = PinnedApps.toggle(key)
+                                            val nowPinned = PinnedApps.toggle(pi.packageName)
                                             pinned = if (nowPinned) {
-                                                pinned + key
+                                                pinned + pi.packageName
                                             } else {
-                                                pinned - key
+                                                pinned - pi.packageName
                                             }
                                             if (nowPinned) {
-                                                selected = selected - key
+                                                selected = selected - pi.packageName
                                             }
                                         }
                                     ) {
                                         Icon(
                                             Icons.Outlined.PushPin,
                                             contentDescription = stringResource(
-                                                if (key in pinned) R.string.manage_unpin_app
+                                                if (pi.packageName in pinned) R.string.manage_unpin_app
                                                 else R.string.manage_pin_app
                                             ),
-                                            tint = if (key in pinned) {
+                                            tint = if (pi.packageName in pinned) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -893,7 +842,7 @@ fun ManageScreen(
                             trailingContent = if (selecting) {
                                 {
                                     Checkbox(
-                                        checked = key in selected,
+                                        checked = pi.packageName in selected,
                                         onCheckedChange = null
                                     )
                                 }
@@ -984,15 +933,11 @@ fun ManageScreen(
             onDismiss = { bulkPicker = false },
             onApply = { choice, mode ->
                 bulkPicker = false
-                val targets = selected.map { key ->
-                    val info = apps.firstOrNull { it.firewallKey() == key }
-                    val packageName = FirewallKey.packageOf(key)
-                    val label = info?.let { appLabel(pm, it) } ?: packageName
+                val targets = selected.map { packageName ->
+                    val info = apps.firstOrNull { it.packageName == packageName }
                     BulkTarget(
                         packageName = packageName,
-                        // A work copy says so in the review list.
-                        label = if (WorkProfiles.isWork(FirewallKey.userIdOf(key))) context.getString(R.string.wp_app_work_suffix, label) else label,
-                        key = key
+                        label = info?.let { appLabel(pm, it) } ?: packageName
                     )
                 }.sortedBy { it.label.lowercase() }
                 if (targets.isNotEmpty()) {
@@ -1147,7 +1092,7 @@ private fun BulkConfirmDialog(
                         .fillMaxWidth()
                         .heightIn(max = 280.dp)
                 ) {
-                    items(request.targets, key = { it.key }) { target ->
+                    items(request.targets, key = { it.packageName }) { target ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1270,7 +1215,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
                     } else {
                         report.outcomes
                     }
-                    items(shown, key = { it.key }) { outcome ->
+                    items(shown, key = { it.packageName }) { outcome ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

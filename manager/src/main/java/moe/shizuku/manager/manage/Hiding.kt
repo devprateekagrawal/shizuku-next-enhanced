@@ -21,15 +21,12 @@ import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.accessibility.canonicalAccessibilityId
 import moe.shizuku.manager.utils.runShellCommand
 import moe.shizuku.manager.start.writeGlobalSetting
 import rikka.shizuku.Shizuku
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import java.util.concurrent.ConcurrentHashMap
-import moe.shizuku.manager.utils.ShizukuSystemApis
-import moe.shizuku.manager.utils.UserHandleCompat
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -765,22 +762,8 @@ object Hiding {
      * where a watch that cannot see is still better than no watch - and where the transport
      * lists are refused for exactly this reason.
      */
-    fun foregroundPackage(): String? {
-        if (!hasUsageAccess()) return foregroundFromShell()
-        if (!hasOtherUser()) return foregroundFromUsage()
-
-        // Usage events are answered for this app's user only. With a work profile, an app in
-        // that profile can be in front while the events name nothing, so the shell is asked:
-        // its line names both the package and the user. A failed read falls back to the events.
-        return foregroundFromShell() ?: foregroundFromUsage()
-    }
-
-    /** Whether another Android user, such as a work profile, holds apps. */
-    private fun hasOtherUser(): Boolean =
-        ShizukuSystemApis.getUsers().any { it.id != UserHandleCompat.myUserId() }
-
-    /** The Android user of the app in front, as far as the last read could tell. */
-    fun foregroundUser(): Int = cachedForegroundUser ?: UserHandleCompat.myUserId()
+    fun foregroundPackage(): String? =
+        if (hasUsageAccess()) foregroundFromUsage() else foregroundFromShell()
 
     /**
      * The activity last resumed and not paused since, as far as the usage events say.
@@ -847,12 +830,7 @@ object Hiding {
      */
     private var settledUntil = 0L
     private var settledTop: TopActivity? = null
-    @Volatile
     private var cachedForeground: String? = null
-    // The user the cached foreground belongs to. Usage events are the calling user's; the
-    // shell's activity line names the user, which is what a work profile app needs.
-    @Volatile
-    private var cachedForegroundUser: Int? = null
 
     /**
      * When the app the last foreground read named was resumed, or null when that read was live
@@ -890,9 +868,6 @@ object Hiding {
         settledUntil = maxOf(since, settleBefore)
         settledTop = settled
         cachedForeground = top?.packageName
-        // Usage events are answered for the user this app runs as, so that is the user they
-        // describe.
-        cachedForegroundUser = UserHandleCompat.myUserId()
         foregroundResumedAt = top?.resumedAt?.takeIf { it > 0L }
         return cachedForeground
     }
@@ -913,14 +888,12 @@ object Hiding {
         ) ?: return null
 
         // topResumedActivity=ActivityRecord{91967062 u0 com.example/.MainActivity t429}
-        cachedForegroundUser = FOREGROUND_USER.find(line)?.groupValues?.get(1)?.toIntOrNull()
         return FOREGROUND.find(line)?.groupValues?.get(1)
     }
 
     private const val FIRST_LOOK_BACK_MILLIS = 10 * 60 * 1000L
 
     private val FOREGROUND = Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""")
-    private val FOREGROUND_USER = Regex("""\bu(\d+)\s+""")
 
     /**
      * One pass of the rule: the app in front decides.
@@ -1170,55 +1143,15 @@ object Hiding {
      * it the only thing that could have put the setting back. Measured rather than guessed - with
      * Shizuku started over wireless debugging, hiding it left three writes unwritten and the
      * server dead, the watchdog brought the server back, and the next pass killed it again.
-     *
-     * Which toggle that is comes from the transport the start actually used, not from the method
-     * that was asked for: a wireless start in TCP mode reaches adbd over the classic port, and
-     * that port rides on USB debugging. A start without Wi-Fi follows the same rule for the
-     * transport it recorded; only when no transport was recorded are both toggles refused, since
-     * either could be the one carrying the server.
      */
-    fun carriesSession(signal: Signal): Boolean =
-        !hasUsageAccess() && carriesSignal(
-            signal,
-            runningStartMethod(),
-            ShizukuSettings.getLastAdbTransport()
-        )
+    fun carriesSession(signal: Signal): Boolean = !hasUsageAccess() && when (signal) {
+        Signal.WIRELESS_DEBUGGING ->
+            runningStartMethod() == ShizukuSettings.StartMethod.WIRELESS
 
-    /**
-     * The transport rule behind [carriesSession], split out so it can be decided without a device.
-     *
-     * [method] is how the running server was started and [transport] is the transport its start
-     * recorded. A method that did not come over ADB has no toggle to protect. An unknown
-     * transport falls back to the method's own toggle, or to both toggles for a start without
-     * Wi-Fi, so an older record cannot turn the guard off.
-     */
-    internal fun carriesSignal(signal: Signal, method: Int, transport: Int): Boolean {
-        if (signal != Signal.USB_DEBUGGING && signal != Signal.WIRELESS_DEBUGGING) return false
-        if (method != ShizukuSettings.StartMethod.USB &&
-            method != ShizukuSettings.StartMethod.WIRELESS &&
-            method != ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
-        ) {
-            return false
-        }
-        // A start without Wi-Fi can use either port: the classic one on Android 17, the
-        // wireless one on older platforms. The running server only needs the toggle behind
-        // the port it actually used, so the recorded transport decides. With no record, both
-        // are refused because either one could be the one carrying the server.
-        if (method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) {
-            return when (transport) {
-                ShizukuSettings.ADB_TRANSPORT_TCP -> signal == Signal.USB_DEBUGGING
-                ShizukuSettings.ADB_TRANSPORT_TLS -> signal == Signal.WIRELESS_DEBUGGING
-                else -> true
-            }
-        }
+        Signal.USB_DEBUGGING ->
+            runningStartMethod() == ShizukuSettings.StartMethod.USB
 
-        val onClassicPort = when (transport) {
-            ShizukuSettings.ADB_TRANSPORT_TCP -> true
-            ShizukuSettings.ADB_TRANSPORT_TLS -> false
-            // No start of ours recorded a transport: judge it by the method it used.
-            else -> method == ShizukuSettings.StartMethod.USB
-        }
-        return signal == if (onClassicPort) Signal.USB_DEBUGGING else Signal.WIRELESS_DEBUGGING
+        else -> false
     }
 
     /**
@@ -1681,7 +1614,7 @@ object Hiding {
                 return@forEach
             }
 
-            if (!writeKey(key, restoreTo, restoring = true)) {
+            if (!writeKey(key, restoreTo)) {
                 Diag.warn(TAG, "restoring ${key.id} would not take")
                 applied = false
                 saved[key.id] = value
@@ -1696,42 +1629,6 @@ object Hiding {
 
     /** Puts everything back, which is what anything that stops hiding does. */
     fun restoreAll(): Boolean = Signal.entries.fold(true) { all, signal -> restore(signal) && all }
-
-    private const val PDNS_MODE_ID = "global/private_dns_mode"
-    private const val PDNS_HOST_ID = "global/private_dns_specifier"
-
-    /**
-     * The Private DNS this app will put back - mode to hostname - while Hiding holds it off, or
-     * null when nothing is held. The Private DNS screen shows this instead of the "off" the
-     * hidden app is being shown.
-     */
-    fun heldPrivateDns(): Pair<String?, String?>? {
-        val saved = originals(Signal.PRIVATE_DNS)
-        if (saved.isEmpty()) return null
-        // A mode not written down was "off" (the hidden value is never recorded); one recorded
-        // as unset is Android's default, automatic.
-        val mode = if (saved.containsKey(PDNS_MODE_ID)) saved[PDNS_MODE_ID] ?: "opportunistic" else "off"
-        return mode to saved[PDNS_HOST_ID]
-    }
-
-    /**
-     * Changes what Hiding puts back for Private DNS, so a pick made while it holds is the one that
-     * comes back when the app closes or its grace ends, and the hidden app never sees it. Returns
-     * false when nothing is held, and the caller writes the setting itself.
-     */
-    fun replaceHeldPrivateDns(mode: String, hostname: String?): Boolean {
-        val saved = originals(Signal.PRIVATE_DNS)
-        if (saved.isEmpty()) return false
-        saved[PDNS_MODE_ID] = mode
-        if (!hostname.isNullOrEmpty()) saved[PDNS_HOST_ID] = hostname
-        writeOriginals(Signal.PRIVATE_DNS, saved)
-        return true
-    }
-
-    /** The app Hiding holds Private DNS for: the one in grace, else one on its list; null if none. */
-    fun privateDnsHolder(): String? =
-        if (heldPrivateDns() == null) null
-        else graceAppName() ?: appsFor(Signal.PRIVATE_DNS).firstOrNull()
 
     /**
      * Puts a signal back only when this app recorded hiding it.
@@ -2271,40 +2168,13 @@ object Hiding {
             .apply()
     }
 
-    private const val IDENTIFIER = """[\p{L}_$][\p{L}\p{N}_$]*"""
-    private const val QUALIFIED_NAME = "$IDENTIFIER(?:\\.$IDENTIFIER)*"
-    private val SERVICE_COMPONENT = Regex("$QUALIFIED_NAME/\\.?$QUALIFIED_NAME")
-
-    private fun serviceIds(value: String): Set<String>? {
-        val ids = mutableSetOf<String>()
-        for (id in value.split(':')) {
-            if (id.isEmpty()) continue
-            if (!SERVICE_COMPONENT.matches(id)) return null
-            ids.add(canonicalAccessibilityId(id))
-        }
-        return ids
-    }
-
-    /** Android may reorder the restored services and shorten their class names. */
-    internal fun restoredServicesMatch(expected: String?, actual: String?): Boolean {
-        if (expected == null || actual == null) return expected == actual
-        val wanted = serviceIds(expected) ?: return false
-        return serviceIds(actual) == wanted
-    }
-
-    internal fun restoredShellServicesMatch(expected: String?, output: String?): Boolean {
-        if (output == null || !output.startsWith('[') || !output.endsWith("\n]")) return false
-        val actual = output.substring(1, output.length - 2).takeUnless { it == "null" }
-        return restoredServicesMatch(expected, actual)
-    }
-
-    private fun writeKey(key: SettingKey, value: String, restoring: Boolean = false): Boolean = runCatching {
-        writeKeyChecked(key, value, restoring)
+    private fun writeKey(key: SettingKey, value: String): Boolean = runCatching {
+        writeKeyChecked(key, value)
     }.onFailure {
         if (key == KBD_DEFAULT || key == KBD_ENABLED) Diag.warn(KB_TAG, "writing ${key.name} threw", it)
     }.getOrDefault(false)
 
-    private fun writeKeyChecked(key: SettingKey, value: String, restoring: Boolean = false): Boolean = run {
+    private fun writeKeyChecked(key: SettingKey, value: String): Boolean = run {
         val put = when (key.namespace) {
             "global" -> Settings.Global.putString(resolver, key.name, value)
             "secure" -> Settings.Secure.putString(resolver, key.name, value)
@@ -2317,10 +2187,6 @@ object Hiding {
             isRedacted(key) -> true
             // Read back, always: a write the provider accepted is not the same as a setting the
             // platform is using, and the switches have to be able to say which happened.
-            // A restored accessibility list can come back reordered or with short class
-            // names, so it is compared as a set of services, not as text.
-            restoring && key.id == "secure/enabled_accessibility_services" ->
-                restoredServicesMatch(value, readKey(key))
             else -> readKey(key) == value
         }
     }

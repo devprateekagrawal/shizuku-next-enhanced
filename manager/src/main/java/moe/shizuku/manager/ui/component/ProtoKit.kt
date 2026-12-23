@@ -107,8 +107,6 @@ fun ProtoNote(
     modifier: Modifier = Modifier,
     title: String? = null,
     icon: ImageVector = ProtoIcons.info,
-    /** `.note.tone-warn`: the leading icon in the design's warn colour. */
-    iconTint: Color? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -153,7 +151,7 @@ fun ProtoNote(
         }
     }
     Row(modifier.then(box).padding(pad), horizontalArrangement = Arrangement.spacedBy(if (design == Design.BENTO || design == Design.APPLE) 10.dp else 12.dp)) {
-        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconTint ?: iconColor)
+        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconColor)
         Column(Modifier.weight(1f)) {
             if (title != null) {
                 Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
@@ -466,8 +464,6 @@ fun ProtoRow(
     plain: String? = null,
     lead: (@Composable () -> Unit)? = null,
     badge: String? = null,
-    /** A glyph before the badge text (the work profile's briefcase). */
-    badgeIcon: ImageVector? = null,
     below: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -477,14 +473,6 @@ fun ProtoRow(
     padding: PaddingValues? = null,
     /** Caps the plain line (long catalog descriptions); unlimited by default. */
     plainMaxLines: Int = Int.MAX_VALUE,
-    /** `.dangerrow .rl`: the label in red. */
-    labelColor: Color? = null,
-    /** Caps the label (a long package name ends with "…" instead of breaking mid-word). */
-    labelMaxLines: Int = Int.MAX_VALUE,
-    /** `.f7warn .rp`: the plain line in another colour (red for a blocker). */
-    plainColor: Color? = null,
-    /** `.f7hi .rl`: a heavier label for the option the page points at. */
-    labelWeight: FontWeight? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -507,10 +495,10 @@ fun ProtoRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(label, fontSize = t.label, fontWeight = labelWeight ?: t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f, maxLines = labelMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (badge != null) ProtoBadge(badge, badgeIcon)
+                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = cs.onSurface, lineHeight = t.label * 1.3f)
+                if (badge != null) ProtoBadge(badge)
             }
-            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = plainColor ?: cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             below?.invoke()
         }
         if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = trailing)
@@ -518,19 +506,12 @@ fun ProtoRow(
 }
 
 @Composable
-fun ProtoBadge(text: String, icon: ImageVector? = null) {
+fun ProtoBadge(text: String) {
     val cs = MaterialTheme.colorScheme
-    if (icon == null) Text(
+    Text(
         text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
         modifier = Modifier.background(cs.surfaceVariant, RoundedCornerShape(99.dp)).padding(horizontal = 7.dp, vertical = 1.dp)
-    ) else Row(
-        Modifier.background(cs.surfaceVariant, RoundedCornerShape(99.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // `.badge .wpb`: an 11px glyph, 3px before the text.
-        Icon(icon, null, Modifier.padding(end = 3.dp).size(11.dp), tint = cs.onSurfaceVariant)
-        Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
-    }
+    )
 }
 
 /** `.chev` */
@@ -569,21 +550,21 @@ private fun appleIconColor(name: String): Color = when (name) {
 
 /** `.ri`: the leading icon of a row. [name] is the prototype's icon name (for Apple's colours). */
 @Composable
-fun ProtoRowIcon(icon: ImageVector, name: String = "", /** `.dangerrow .ri`: the glyph in red. */ tint: Color? = null) {
+fun ProtoRowIcon(icon: ImageVector, name: String = "") {
     val cs = MaterialTheme.colorScheme
     when (LocalDesign.current) {
         Design.BENTO -> {
             val hiding = name == "hiding" || name == "grace" || name == "restart"
             val dc = moe.shizuku.manager.ui.theme.LocalDesignColors.current
             Box(Modifier.size(34.dp).background(if (hiding) dc.hideSoft else cs.primaryContainer, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(19.dp), tint = tint ?: if (hiding) dc.hide else cs.primary)
+                Icon(icon, null, Modifier.size(19.dp), tint = if (hiding) dc.hide else cs.primary)
             }
         }
-        Design.APPLE -> Box(Modifier.padding(top = 1.dp).size(29.dp).background(if (tint != null) Color(0xFFFF3B30) else appleIconColor(name), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+        Design.APPLE -> Box(Modifier.padding(top = 1.dp).size(29.dp).background(appleIconColor(name), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
         }
         Design.ONEUI -> Box(Modifier.size(38.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = tint ?: cs.primary)
+            Icon(icon, null, Modifier.size(20.dp), tint = cs.primary)
         }
         Design.EXPRESSIVE -> {
             val (bg, fg, shape) = when (name) {
@@ -592,7 +573,7 @@ fun ProtoRowIcon(icon: ImageVector, name: String = "", /** `.dangerrow .ri`: the
                 else -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, RoundedCornerShape(14.dp))
             }
             Box(Modifier.size(40.dp).background(bg, shape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = tint ?: fg)
+                Icon(icon, null, Modifier.size(22.dp), tint = fg)
             }
         }
     }
@@ -640,8 +621,6 @@ fun ProtoHero(
     accent: Color = MaterialTheme.colorScheme.primary,
     control: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
-    /** A line under [plain] in the hero's text colour, e.g. Private DNS's hostname (`.pdhost`). */
-    extra: (@Composable (color: Color) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -699,7 +678,6 @@ fun ProtoHero(
             modifier = Modifier.padding(top = when (design) { Design.ONEUI -> 14.dp; Design.EXPRESSIVE -> 16.dp; Design.APPLE -> if (control != null) 16.dp else 12.dp; else -> 12.dp }, bottom = if (design == Design.ONEUI || design == Design.EXPRESSIVE) 4.dp else 2.dp)
         )
         Text(plain, fontSize = plainSize, lineHeight = plainSize * 1.4f, color = plainColor)
-        if (extra != null) extra(fg)
         if (actions != null) {
             Row(Modifier.fillMaxWidth().padding(top = if (design == Design.APPLE) 14.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
         }
@@ -935,14 +913,7 @@ fun ProtoButton(
         val a = 1f
         if (spinner) androidx.compose.material3.CircularProgressIndicator(Modifier.size(15.dp), color = fg, strokeWidth = 2.dp)
         else if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = (iconTint ?: fg).let { it.copy(alpha = it.alpha * a) })
-        // One line, never cut at a word: a long label on a narrow phone (ColorOS wide font) steps down
-        // in size first, then ends in an ellipsis. "Manage bookmarks" used to show as "Manage".
-        Text(
-            label, fontWeight = weight, color = fg.copy(alpha = fg.alpha * a), maxLines = 1, softWrap = false,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            style = androidx.compose.ui.text.TextStyle(fontSize = size),
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = size, stepSize = 0.5.sp)
-        )
+        Text(label, fontSize = size, fontWeight = weight, color = fg.copy(alpha = fg.alpha * a), maxLines = 1)
     }
 }
 

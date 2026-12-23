@@ -2,15 +2,17 @@ package moe.shizuku.manager.start
 
 import android.app.NotificationManager
 import android.content.Context
-import kotlinx.coroutines.CancellationException
+import androidx.work.WorkManager
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbPairingRequiredException
 import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.service.LockedBootStartService
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.worker.AdbStartWorker
 import rikka.shizuku.Shizuku
 
 /**
@@ -36,11 +38,14 @@ import rikka.shizuku.Shizuku
  * @return whether the server is gone, or never was there.
  */
 fun stopShizuku(context: Context): Boolean {
-    cancelPendingStart(context, "stopped by the user")
+    ShizukuSettings.setManuallyStopped(true)
+    WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+    // And the start the foreground service began before the unlock, if it is still going.
+    LockedBootStartService.cancelRun("stopped by the user") {}
 
-    // A restart sets STARTING while the old server may still answer, so a Stop then must
-    // exit it too rather than trusting the state alone.
-    if (!ShizukuStateMachine.isRunning() && !Shizuku.pingBinder()) return true
+    clearStartingStatus()
+
+    if (!ShizukuStateMachine.isRunning()) return true
 
     ShizukuStateMachine.set(ShizukuStateMachine.State.STOPPING)
     return runCatching { Shizuku.exit() }.isSuccess
@@ -53,45 +58,38 @@ fun stopShizuku(context: Context): Boolean {
  * notification goes with it. Home's cancel button and the notification share this one copy.
  */
 fun cancelStart(context: Context, reason: String) {
-    cancelPendingStart(context, reason)
+    ShizukuSettings.setManuallyStopped(true)
+    // Best effort: there may be no WorkManager to cancel anything in, and the cancel the user
+    // asked for must still happen when there is none.
+    if (context.ensureWorkManager()) {
+        runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+        }
+    }
+    LockedBootStartService.cancelRun(reason) {}
+    clearStartingStatus()
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
 }
 
 /**
- * Calls off whatever start is pending and ends the progress it put on the screen.
+ * Ends the progress a start put on the screen.
  *
  * Every route that calls a start off needs this: no worker is left to report an end, and
- * while the screen still shows a start in flight, Start stays unusable. The request
- * generation moves on too, so a start that finishes late cannot report over the cancel.
+ * while the screen still shows a start in flight, Start stays unusable.
  */
-internal fun cancelPendingStart(context: Context, reason: String) {
-    ShizukuSettings.setManuallyStopped(true)
-    ShizukuReceiverStarter.cancelRequest()
-    // Best effort: before the first unlock WorkManager has not been set up and asking for it
-    // throws, and the cancel the user asked for must still happen when there is none.
-    ShizukuReceiverStarter.cancelAdbStart(context)
-    // And the start the foreground service began before the unlock, if it is still going.
-    LockedBootStartService.cancelRun(reason) {}
-    NoWifiStart.reset()
+fun clearStartingStatus() {
     if (StartStatusReporter.status.value is StartStatus.Starting) {
         StartStatusReporter.clear()
     }
 }
 
 suspend fun openAdbPortAndStart(context: Context) {
-    val generation = ShizukuReceiverStarter.beginRequest()
-    StartStatusReporter.starting(ShizukuSettings.StartMethod.USB)
+    StartStatusReporter.starting()
 
     val result = runCatching {
         AdbStarter.openTcpPort(context, ShizukuSettings.getTcpPort())
-    }.onFailure {
-        if (it is CancellationException) {
-            if (ShizukuReceiverStarter.isCurrentRequest(generation)) StartStatusReporter.clear()
-            throw it
-        }
     }
-    if (!ShizukuReceiverStarter.isCurrentRequest(generation)) return
 
     if (result.getOrDefault(false)) {
         ShizukuReceiverStarter.start(
