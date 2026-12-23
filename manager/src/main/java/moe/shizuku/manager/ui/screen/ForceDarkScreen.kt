@@ -129,7 +129,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     // One UI opens on Forced, as the prototype does: the apps this mode is doing something to.
-    val oneUiStart = LocalDesign.current == Design.ONEUI && !LocalWatch.current
+    val oneUiStart = !LocalWatch.current
     var showOnlyForced by remember { mutableStateOf(oneUiStart) }
     var version by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
@@ -279,8 +279,9 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // One UI (prototype `forcedark`): large title, the stopped note, the master On/Off bar and
     // the mode's card, the system-theme switch, search, Forced | Not forced and one grouped
     // list. The order lives in the header's Filter sheet.
-    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+    if (!LocalWatch.current) {
         var filterSheet by remember { mutableStateOf(false) }
+        val design = LocalDesign.current
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_force_dark)) },
@@ -315,7 +316,8 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             )
                         }
                     }
-                    item("master") {
+                    // One UI carries the switch in its On bar too; the other designs only in the card.
+                    if (design == Design.ONEUI) item("master") {
                         ProtoMasterBar(
                             on = gateOn,
                             label = stringResource(if (gateOn) R.string.proto_on else R.string.proto_off),
@@ -332,7 +334,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 plain = stringResource(R.string.force_dark_count, forced.size) + " · " +
                                     stringResource(R.string.proto_forcedark_plain),
                                 tone = if (gateOn) ProtoTone.OK else ProtoTone.OFF,
-                                control = { ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }) }
+                                control = { ExpressiveSwitch(checked = gateOn, onCheckedChange = { setGate(it) }, onAccent = design == Design.BENTO && gateOn) }
                             )
                         }
                     }

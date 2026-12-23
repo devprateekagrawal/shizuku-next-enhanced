@@ -352,8 +352,9 @@ fun AppDetailScreen(
                     }
                 } else if (loaded?.uninstalled != true) {
                     IconButton(onClick = { showAppInfo() }) {
+                        // The prototype's (i): the platform's App info page. The watch keeps its arrow.
                         Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
+                            if (LocalWatch.current) Icons.AutoMirrored.Filled.OpenInNew else ProtoIcons.info,
                             contentDescription = stringResource(R.string.app_open_info)
                         )
                     }
@@ -379,7 +380,7 @@ fun AppDetailScreen(
         // Non-null from here on: everything below reads it directly.
         val app = loaded
 
-        if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        if (!LocalWatch.current) {
             // One UI: the prototype's order. The app card with Open, then Actions, Permissions,
             // App ops, and More (rotation, battery, network, data, facts). Same controls as
             // the stock list, each once; the stock notes become each group's plain line.
