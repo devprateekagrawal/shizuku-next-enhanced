@@ -486,7 +486,6 @@ fun SettingsScreen(
     // of the list costs. Remembered across a rotation, so a wall that was opened stays open, and not
     // across a restart: somebody who opened it once is not asking for it every time.
     var creditsOpen by rememberSaveable { mutableStateOf(false) }
-    val contributors = rememberContributors()
 
     // Whether the experiment can write the setting it is made of, which is what decides if it
     // is offered at all. It arrives without this screen being told - a running Shizuku grants
@@ -1606,105 +1605,6 @@ fun SettingsScreen(
                                 context.startActivity(Intent(context, BugReportDialogActivity::class.java))
                             }
                         )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Translate) },
-                            headlineContent = {
-                                Text(stringResource(R.string.settings_translate))
-                            },
-                            // The note says where the translating happens, because the row leads
-                            // out of the app rather than to another screen of it.
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_translate_note))
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(
-                                    context,
-                                    context.getString(R.string.crowdin_url)
-                                )
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Coffee) },
-                            headlineContent = {
-                                Text(stringResource(R.string.settings_support_coffee))
-                            },
-                            // Says what the tap does, because the row is a link out of the app
-                            // rather than another screen of it.
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_support_coffee_note))
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(
-                                    context,
-                                    context.getString(R.string.buymeacoffee_url)
-                                )
-                            }
-                        )
-                    }
-                    if (flat && contributors.isNotEmpty()) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(ProtoIcons.people) },
-                                headlineContent = { Text(stringResource(R.string.settings_contributors)) },
-                                trailingContent = {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                                },
-                                onClick = { onOpenDetail(Detail.CONTRIBUTORS) }
-                            )
-                        }
-                    }
-                }
-            }
-            // Nothing to credit is better than an empty card: a build with no snapshot at all - an
-            // asset that failed to make it in - simply has no credits section. One UI opens the
-            // wall on a page of its own from a row in the About group instead (ContributorsScreen).
-            if (contributors.isNotEmpty() && !flat) {
-                // The heading and the card are separate items so the list's own spacing sits
-                // between them; inside one item the badge came to rest on the card's edge.
-                //
-                // The heading is also what opens the card, so the wall is not composed at all until
-                // it is asked for: folding it away is what keeps it out of scrolling somebody else
-                // came here to do. The badge carries the number either way, so a closed section
-                // still says who is being credited.
-                item {
-                    SettingsSectionHeader(
-                        titleRes = R.string.settings_contributors,
-                        badge = contributors.size.toString(),
-                        expanded = creditsOpen,
-                        onClick = { creditsOpen = !creditsOpen }
-                    )
-                }
-                if (creditsOpen) {
-                    item {
-                        SegmentedCard {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                ContributorWall(
-                                    contributors = contributors,
-                                    onSelect = { selectedContributor = it }
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_contributors_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
             }
