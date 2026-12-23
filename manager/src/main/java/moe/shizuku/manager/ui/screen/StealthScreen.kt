@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,8 +219,9 @@ fun StealthScreen(onBack: () -> Unit) {
                     cursorBrush = SolidColor(cs.primary),
                     modifier = Modifier.width(150.dp),
                     decorationBox = { inner ->
+                        // Grey like every other ProtoKit placeholder, so an empty field never reads as filled in.
                         Box(contentAlignment = Alignment.CenterEnd) {
-                            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = cs.primary, textAlign = TextAlign.End)
+                            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant.copy(alpha = 0.7f), textAlign = TextAlign.End)
                             inner()
                         }
                     }
@@ -244,20 +246,21 @@ fun StealthScreen(onBack: () -> Unit) {
                     item("names") {
                         // The prototype's short labels; the stock helper texts sit under the group.
                         ProtoGroup(
-                            foot = stringResource(R.string.stealth_package_name_helper_text) + "\n" +
-                                stringResource(R.string.stealth_display_name_helper_text),
+                            // App name first, as on the stock screen: it is what people recognise in the launcher.
+                            foot = stringResource(R.string.stealth_display_name_helper_text) + "\n" +
+                                stringResource(R.string.stealth_package_name_helper_text),
                             rows = listOf(
-                                {
-                                    ProtoRow(
-                                        label = stringResource(R.string.proto_stealth_pkg),
-                                        plain = packageNameError?.let { stringResource(it) }
-                                    ) { Field(packageName, { packageName = it }, "com.notes.helper") }
-                                },
                                 {
                                     ProtoRow(
                                         label = stringResource(R.string.proto_stealth_app),
                                         plain = displayNameError?.let { stringResource(it, MAX_DISPLAY_NAME_LENGTH) }
                                     ) { Field(displayName, { displayName = it }, "Notes Helper") }
+                                },
+                                {
+                                    ProtoRow(
+                                        label = stringResource(R.string.proto_stealth_pkg),
+                                        plain = packageNameError?.let { stringResource(it) }
+                                    ) { Field(packageName, { packageName = it }, "com.notes.helper") }
                                 },
                             )
                         )
@@ -286,7 +289,8 @@ fun StealthScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            ProtoFloatActions(
+            // While typing, the floating button would sit on the field being typed in, so it waits for the keyboard to close.
+            if (!WindowInsets.isImeVisible) ProtoFloatActions(
                 actions = listOf(
                     ProtoAction(
                         stringResource(
