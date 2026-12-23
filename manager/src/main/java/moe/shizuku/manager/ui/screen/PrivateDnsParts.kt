@@ -343,6 +343,8 @@ internal fun PdDialogText(text: String) {
     val apple = LocalDesign.current == Design.APPLE
     Text(
         text, fontSize = if (apple) 13.sp else 14.sp, lineHeight = if (apple) 18.sp else 19.6.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = if (apple) TextAlign.Center else TextAlign.Start,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
     )
 }

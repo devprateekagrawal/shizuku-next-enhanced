@@ -20,4 +20,7 @@ public class AppConstants {
     /** Upstream 7608a953: the Shell tile opens the app on the Shell. */
     public static final String EXTRA_OPEN_SHELL = "open_shell";
     public static final String EXTRA_OPEN_SHELL_TILE = "open_shell_tile";
+    /** Upstream d3ec5960: the Network mode screen and its tile explainer. */
+    public static final String EXTRA_OPEN_NETWORK_MODE = "open_network_mode";
+    public static final String EXTRA_OPEN_NETWORK_MODE_TILE = "open_network_mode_tile";
 }

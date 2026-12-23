@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.Alignment
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -145,9 +148,11 @@ fun ShellTileScreen(
         )
         // One UI and Expressive lift the two actions out of the list (`.ou-acts` / `.mx-fab`).
         val floatActs = design == Design.ONEUI || design == Design.EXPRESSIVE
+        val listState = rememberLazyListState()
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(
                     top = if (design == Design.APPLE) 8.dp else 4.dp,
                     bottom = bottomPadding + 16.dp + if (floatActs) protoFloatActionsInset(2) else 0.dp
@@ -300,6 +305,7 @@ fun ShellTileScreen(
                 ),
                 bottomPadding = bottomPadding
             )
+            ScrollToTopButton(listState, bottomPadding, Modifier.align(Alignment.BottomEnd), extraBottom = if (floatActs) protoFloatActionsInset(2) else 0.dp)
         }
     }
 }

@@ -167,6 +167,12 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_SHELL_TILE, false)) {
             moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.SHELL_TILE
         }
+        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_NETWORK_MODE, false)) {
+            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.NETWORK_MODE
+        }
+        if (intent.getBooleanExtra(AppConstants.EXTRA_OPEN_NETWORK_MODE_TILE, false)) {
+            moe.shizuku.manager.ui.OpenDetail.request = moe.shizuku.manager.ui.Detail.NETWORK_MODE_TILE
+        }
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, false)) {
             // Asked for by the pairing accessibility service as it connects. A throw here would

@@ -140,7 +140,7 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
     // first, then the tools. Entries the device cannot run are left out, as before, and a tool
     // that is a tab of its own in this design (Apple: Hiding; the others: Modules) is not a tile.
     val design = LocalDesign.current
-    val entries = labEntries(design, firewallAvailable)
+    val entries = labEntries(design, firewallAvailable, hasMobileRadio(context))
     val tiles = entries.map { e ->
         ProtoTileItem(
             icon = e.icon,
@@ -263,6 +263,8 @@ internal fun labEntries(
     // Android 13 is known to have chain 3; before that the caller asks the device.
     firewallAvailable: Boolean = FirewallChain.supportsFirewall() &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+    // A Wi-Fi-only device has no network mode; the screen itself also says so if reached.
+    mobileRadio: Boolean = true,
 ): List<LabEntry> = listOfNotNull(
     if (design != Design.APPLE) LabEntry(R.string.tab_hiding, R.string.labs_plain_hiding, ProtoIcons.hiding, Detail.HIDING) else null,
     // Chain 3 exists from Android 11, but not every older ROM exposes it. The tile is shown
@@ -291,6 +293,8 @@ internal fun labEntries(
     LabEntry(R.string.labs_quick_tiles, R.string.labs_plain_qstiles, ProtoIcons.tile, Detail.QUICK_TILES),
     LabEntry(R.string.tab_device_info, R.string.labs_plain_devinfo, ProtoIcons.phone, Detail.DEVICE_INFO),
     LabEntry(R.string.lab_more_apps, R.string.labs_plain_catalog, ProtoIcons.apps, Detail.MORE_APPS),
+    // New tiles go at the end so the colours Apple and Expressive give by position stay put.
+    if (mobileRadio) LabEntry(R.string.tab_network_mode, R.string.labs_network_mode_plain, ProtoIcons.netmode, Detail.NETWORK_MODE) else null,
 )
 
 /** One row of the list: what it is called, what is on it, and where it goes. */
