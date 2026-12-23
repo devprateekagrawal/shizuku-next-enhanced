@@ -3,6 +3,7 @@ package moe.shizuku.manager.authorization
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import moe.shizuku.manager.manage.firewallKey
 
 /**
  * The Apps list as it was last read from the server, kept for while the server is stopped.
@@ -20,7 +21,9 @@ object AppsSnapshot {
     fun save(context: Context, apps: List<PackageInfo>, allowed: Set<String>) {
         val rows = apps.mapNotNull { pi ->
             val uid = pi.applicationInfo?.uid ?: return@mapNotNull null
-            "${pi.packageName}|$uid|${if (pi.packageName in allowed) 1 else 0}"
+            // [allowed] is keyed by user too ("10:pkg" for a work copy); a restore reads this
+            // app's own user only, where the key is the bare package name.
+            "${pi.packageName}|$uid|${if (pi.firewallKey() in allowed) 1 else 0}"
         }.toSet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY, rows).apply()
     }

@@ -107,6 +107,8 @@ fun ProtoNote(
     modifier: Modifier = Modifier,
     title: String? = null,
     icon: ImageVector = ProtoIcons.info,
+    /** `.note.tone-warn`: the leading icon in the design's warn colour. */
+    iconTint: Color? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -151,7 +153,7 @@ fun ProtoNote(
         }
     }
     Row(modifier.then(box).padding(pad), horizontalArrangement = Arrangement.spacedBy(if (design == Design.BENTO || design == Design.APPLE) 10.dp else 12.dp)) {
-        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconColor)
+        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconTint ?: iconColor)
         Column(Modifier.weight(1f)) {
             if (title != null) {
                 Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
@@ -464,6 +466,8 @@ fun ProtoRow(
     plain: String? = null,
     lead: (@Composable () -> Unit)? = null,
     badge: String? = null,
+    /** A glyph before the badge text (the work profile's briefcase). */
+    badgeIcon: ImageVector? = null,
     below: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -500,7 +504,7 @@ fun ProtoRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f, maxLines = labelMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (badge != null) ProtoBadge(badge)
+                if (badge != null) ProtoBadge(badge, badgeIcon)
             }
             if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             below?.invoke()
@@ -510,12 +514,19 @@ fun ProtoRow(
 }
 
 @Composable
-fun ProtoBadge(text: String) {
+fun ProtoBadge(text: String, icon: ImageVector? = null) {
     val cs = MaterialTheme.colorScheme
-    Text(
+    if (icon == null) Text(
         text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
         modifier = Modifier.background(cs.surfaceVariant, RoundedCornerShape(99.dp)).padding(horizontal = 7.dp, vertical = 1.dp)
-    )
+    ) else Row(
+        Modifier.background(cs.surfaceVariant, RoundedCornerShape(99.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // `.badge .wpb`: an 11px glyph, 3px before the text.
+        Icon(icon, null, Modifier.padding(end = 3.dp).size(11.dp), tint = cs.onSurfaceVariant)
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
+    }
 }
 
 /** `.chev` */

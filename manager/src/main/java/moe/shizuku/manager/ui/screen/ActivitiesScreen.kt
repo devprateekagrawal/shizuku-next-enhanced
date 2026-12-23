@@ -75,6 +75,12 @@ import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.manage.InstalledPackages
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.utils.UserHandleCompat
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.rememberWorkState
+import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.ChipEmphasis
 import moe.shizuku.manager.ui.component.statusChipMinWidth
@@ -131,6 +137,8 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     var apps by remember { mutableStateOf<List<PackageInfo>>(emptyList()) }
     var chosen by remember { mutableStateOf<String?>(null) }
+    // Which copy of [chosen] was opened: a work copy lists and starts its activities as its user.
+    var chosenUser by remember { mutableIntStateOf(UserHandleCompat.myUserId()) }
     var activities by remember { mutableStateOf<List<Activities.Activity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var activitiesLoading by remember { mutableStateOf(false) }
@@ -166,11 +174,18 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         loading = false
     }
 
-    LaunchedEffect(chosen) {
+    LaunchedEffect(chosen, chosenUser) {
         val packageName = chosen ?: return@LaunchedEffect
         activitiesLoading = true
         message = null
-        activities = withContext(Dispatchers.IO) { Activities.of(context, packageName) }
+        val user = chosenUser
+        activities = withContext(Dispatchers.IO) {
+            if (WorkProfiles.isWork(user)) {
+                apps.firstOrNull { it.packageName == packageName && WorkProfiles.userOf(it) == user }
+                    ?.let { Activities.of(pm, it) }
+                    ?: Activities.of(context, packageName, user)
+            } else Activities.of(context, packageName)
+        }
         activitiesLoading = false
     }
 
@@ -203,7 +218,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
      * package on its own is not an activity.
      */
     fun prefill(activity: Activities.Activity) {
-        draft.prefill(activity.packageName, activity.name)
+        draft.prefill(activity.packageName, activity.name, activity.userId)
         picking = false
         tab = 1
     }
@@ -223,9 +238,11 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
         val intent = draft.build()
         val broadcast = draft.operation == IntentOperation.BROADCAST
+        val asUser = draft.userId
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 if (broadcast) Activities.broadcast(context, intent)
+                else if (WorkProfiles.isWork(asUser)) Activities.launchAsUser(intent, asUser)
                 else Activities.launch(context, intent)
             }
             draft.message = when (outcome) {
@@ -377,6 +394,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ShizukuStateMachine.addListener(listener)
             onDispose { ShizukuStateMachine.removeListener(listener) }
         }
+        val workState = rememberWorkState(version, running)
         // One UI splits the first list in two: Browse (apps, then one app's activities) and Saved.
         // 0 = Browse, 2 = Saved, 1 = the intent builder, so the stock back handling still holds.
         Column(modifier = Modifier.fillMaxSize()) {
@@ -482,6 +500,11 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }
                     item("seg") { seg() }
+                    if (tab == 0 && workState.live &&
+                        (if (packageName == null) apps.any { WorkProfiles.isWork(it) } else WorkProfiles.isWork(chosenUser))
+                    ) item("wpnote") {
+                        ProtoBlock { ProtoNote(stringResource(R.string.wp_activities_note), icon = WorkIcons.work) }
+                    }
                     if (tab == 0) item("search") {
                         ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.proto_act_search)) }
                     }
@@ -519,17 +542,26 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             }
                         } else protoGroupItems(shownApps, key = { it.rowKey() }) { pi ->
                             val label = appLabel(pm, pi)
+                            val work = WorkProfiles.isWork(pi)
+                            val count = pi.activities?.size ?: 0
                             ProtoRow(
                                 label = label,
-                                plain = (pi.activities?.size ?: 0).let { n -> pluralStringResource(R.plurals.proto_act_count, n, n) },
+                                plain = if (work) {
+                                    stringResource(R.string.wp_activities_count, count, WorkProfiles.userOf(pi))
+                                } else pluralStringResource(R.plurals.proto_act_count, count, count),
+                                badge = if (work) workBadge(workState.paused) else null,
+                                badgeIcon = if (work) WorkIcons.work else null,
                                 lead = {
-                                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
-                                        AppIcon(pi.packageName, size = protoAvatarSize())
+                                    WorkAvatar(work) {
+                                        ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                            AppIcon(pi.packageName, size = protoAvatarSize())
+                                        }
                                     }
                                 },
                                 onClick = {
                                     query = ""
                                     message = null
+                                    chosenUser = WorkProfiles.userOf(pi)
                                     chosen = pi.packageName
                                 }
                             ) { ProtoChevron() }
@@ -818,9 +850,10 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 modifier = Modifier.clickable {
                                     query = ""
                                     message = null
+                                    chosenUser = WorkProfiles.userOf(pi)
                                     chosen = pi.packageName
                                 },
-                                leadingContent = { AppIcon(pi) },
+                                leadingContent = { WorkAvatar(WorkProfiles.isWork(pi)) { AppIcon(pi) } },
                                 headlineContent = { Text(appLabel(pm, pi)) },
                                 supportingContent = {
                                     Text(

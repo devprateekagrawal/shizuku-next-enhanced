@@ -220,8 +220,11 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
                 if (Hiding.isSignalEnabled(feature.signal)) Hiding.appsFor(feature.signal).size
                 else 0
 
+            // The effective modes, every user's (upstream 228b0014), and only while the list is on.
             feature == AppToggleFeature.AUTOSTART ->
-                PackageTools.readOpDeniedInstalled(feature.op).size
+                if (moe.shizuku.manager.manage.AutoStartGate.supported && moe.shizuku.manager.manage.AutoStartGate.isOn())
+                    moe.shizuku.manager.manage.AutoStartGate.restrictions()?.blocked?.size ?: 0
+                else 0
             else -> PackageTools.readFirewallBlockedInstalled(context).size
         }
 

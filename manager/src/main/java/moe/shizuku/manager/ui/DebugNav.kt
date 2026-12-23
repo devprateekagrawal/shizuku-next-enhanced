@@ -18,7 +18,13 @@ import moe.shizuku.manager.ui.theme.ThemeState
  *     --es dbg 1 --es design apple --es theme dark --ei tab 1 --es detail FIREWALL
  *
  * `tab` is the page index (0 Home ...), `detail` a [Detail] name or "none". `pkg` with
- * `detail APP_OPS` opens that app's detail page.
+ * `detail APP_OPS` opens that app's detail page (`10:PKG` opens its work copy).
+ *
+ * Work profile captures on a phone without one: `--es wp on` (or `paused`) adds a fake work
+ * copy of three user apps to every list while Shizuku runs; `--es wpprof work|personal` sets the
+ * Profile filter, `--es wpauto busy|fail|old|result` an Autostart state, `--ez wpfdfail true` the
+ * force dark write failure, `--ez wpuninstall true` the work detail's uninstall confirm.
+ * `--es wp off` removes the seed.
  */
 object DebugNav {
     data class Request(val tab: Int?, val detail: Detail?, val clearDetail: Boolean, val nonce: Long, val pkg: String? = null)
@@ -56,6 +62,17 @@ object DebugNav {
         sub = intent.getStringExtra("sub")
         adbPort = intent.getStringExtra("adbport")
         alerts = intent.getBooleanExtra("alerts", false)
+        when (intent.getStringExtra("wp")) {
+            null -> Unit
+            "off" -> moe.shizuku.manager.manage.WorkProfiles.seed = null
+            else -> moe.shizuku.manager.manage.WorkProfiles.seed = moe.shizuku.manager.manage.WorkProfiles.Seed(
+                paused = intent.getStringExtra("wp") == "paused",
+                profile = intent.getStringExtra("wpprof"),
+                autostart = intent.getStringExtra("wpauto"),
+                forceDarkFail = intent.getBooleanExtra("wpfdfail", false),
+                uninstall = intent.getBooleanExtra("wpuninstall", false),
+            )
+        }
         // `--es hold PKG`: hold PKG as if it just left the screen, 6:41 of its grace left (row 6).
         moe.shizuku.manager.manage.Hiding.debugHold(intent.getStringExtra("hold"), 401_000L)
         setupPage = if (intent.hasExtra("setup")) intent.getIntExtra("setup", 0) else null

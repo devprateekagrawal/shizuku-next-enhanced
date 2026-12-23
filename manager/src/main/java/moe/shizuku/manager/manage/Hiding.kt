@@ -28,6 +28,8 @@ import rikka.shizuku.Shizuku
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import java.util.concurrent.ConcurrentHashMap
+import moe.shizuku.manager.utils.ShizukuSystemApis
+import moe.shizuku.manager.utils.UserHandleCompat
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -763,8 +765,22 @@ object Hiding {
      * where a watch that cannot see is still better than no watch - and where the transport
      * lists are refused for exactly this reason.
      */
-    fun foregroundPackage(): String? =
-        if (hasUsageAccess()) foregroundFromUsage() else foregroundFromShell()
+    fun foregroundPackage(): String? {
+        if (!hasUsageAccess()) return foregroundFromShell()
+        if (!hasOtherUser()) return foregroundFromUsage()
+
+        // Usage events are answered for this app's user only. With a work profile, an app in
+        // that profile can be in front while the events name nothing, so the shell is asked:
+        // its line names both the package and the user. A failed read falls back to the events.
+        return foregroundFromShell() ?: foregroundFromUsage()
+    }
+
+    /** Whether another Android user, such as a work profile, holds apps. */
+    private fun hasOtherUser(): Boolean =
+        ShizukuSystemApis.getUsers().any { it.id != UserHandleCompat.myUserId() }
+
+    /** The Android user of the app in front, as far as the last read could tell. */
+    fun foregroundUser(): Int = cachedForegroundUser ?: UserHandleCompat.myUserId()
 
     /**
      * The activity last resumed and not paused since, as far as the usage events say.
@@ -831,7 +847,12 @@ object Hiding {
      */
     private var settledUntil = 0L
     private var settledTop: TopActivity? = null
+    @Volatile
     private var cachedForeground: String? = null
+    // The user the cached foreground belongs to. Usage events are the calling user's; the
+    // shell's activity line names the user, which is what a work profile app needs.
+    @Volatile
+    private var cachedForegroundUser: Int? = null
 
     /**
      * When the app the last foreground read named was resumed, or null when that read was live
@@ -869,6 +890,9 @@ object Hiding {
         settledUntil = maxOf(since, settleBefore)
         settledTop = settled
         cachedForeground = top?.packageName
+        // Usage events are answered for the user this app runs as, so that is the user they
+        // describe.
+        cachedForegroundUser = UserHandleCompat.myUserId()
         foregroundResumedAt = top?.resumedAt?.takeIf { it > 0L }
         return cachedForeground
     }
@@ -889,12 +913,14 @@ object Hiding {
         ) ?: return null
 
         // topResumedActivity=ActivityRecord{91967062 u0 com.example/.MainActivity t429}
+        cachedForegroundUser = FOREGROUND_USER.find(line)?.groupValues?.get(1)?.toIntOrNull()
         return FOREGROUND.find(line)?.groupValues?.get(1)
     }
 
     private const val FIRST_LOOK_BACK_MILLIS = 10 * 60 * 1000L
 
     private val FOREGROUND = Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""")
+    private val FOREGROUND_USER = Regex("""\bu(\d+)\s+""")
 
     /**
      * One pass of the rule: the app in front decides.

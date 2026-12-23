@@ -162,6 +162,11 @@ import moe.shizuku.manager.shell.ShellSuggestions
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.manage.InstalledPackages
+import moe.shizuku.manager.manage.RemovedPackageInfo
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.rememberWorkState
 import moe.shizuku.manager.shell.ShellLine
 import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -202,6 +207,12 @@ private val QUICK = listOf(
     QuickCommand(R.string.shell_quick_app_ops, "cmd appops set ", insertOnly = true),
     QuickCommand(R.string.shell_quick_force_stop, "am force-stop ", insertOnly = true, needsArgument = false)
 )
+
+/**
+ * Shown first while a work profile is live: clearing one copy of an app is the command that
+ * most needs to name its user, since without `--user` it clears the personal copy.
+ */
+private val CLEAR_QUICK = QuickCommand(R.string.wp_shell_clear_chip, "pm clear ", insertOnly = true, needsArgument = false)
 
 /**
  * A `su` with nothing to run, which is the form that needs a terminal: `su -c id` carries
@@ -256,6 +267,9 @@ fun ShellScreen(
     // A chip that needs an app to act on asks for one, rather than handing over a template
     // with a hole where the package goes.
     var pickFor by remember { mutableStateOf<QuickCommand?>(null) }
+    // The work copy last picked for a chip (its user and label), for the note that says why the
+    // command names a user.
+    var workPick by remember { mutableStateOf<Pair<Int, String>?>(null) }
 
     /** Whether the list of what has been run is open. */
     var historyOpen by remember { mutableStateOf(false) }
@@ -332,6 +346,8 @@ fun ShellScreen(
     var historyIndex by remember { mutableIntStateOf(-1) }
 
     val shizukuRunning = ShizukuStateMachine.isRunning()
+    val workState = rememberWorkState(shizukuRunning)
+    val quicks = if (workState.live) listOf(CLEAR_QUICK) + QUICK else QUICK
 
     fun feed(line: ShellLine) {
         incoming.trySend(line)
@@ -488,11 +504,16 @@ fun ShellScreen(
         focus.requestFocus()
     }
 
-    fun fillFromChip(quick: QuickCommand, packageName: String) {
+    fun fillFromChip(quick: QuickCommand, pi: PackageInfo) {
+        // A work copy is named with its user, or the command would act on the personal copy.
+        val user = WorkProfiles.userOf(pi)
+        val work = WorkProfiles.isWork(user)
+        workPick = if (work) user to appLabel(context.packageManager, pi) else null
         fill(
             buildString {
                 append(quick.command)
-                append(packageName)
+                if (work) append("--user ").append(user).append(' ')
+                append(pi.packageName)
                 if (quick.needsArgument) append(' ')
             }
         )
@@ -732,6 +753,8 @@ fun ShellScreen(
         // keyboard up it is below the fold: bring it into view when a command starts, the
         // way a terminal shows the answer under what was typed. Only when it is not already
         // fully on screen, so a reader who placed the page is not moved for nothing.
+        // Only while the command still names the work copy's user: edited away, the note is stale.
+        val showWorkNote = !expanded && workPick?.let { (user, _) -> "--user $user " in field.text } == true
         LaunchedEffect(running) {
             if (!running) return@LaunchedEffect
             val info = pageState.layoutInfo
@@ -743,6 +766,7 @@ fun ShellScreen(
                     !shizukuRunning && rootAvailable != true, // stopped
                     !expanded, // note
                     true, // backend
+                    showWorkNote, // wpnote
                     true, // input
                     !expanded // chips
                 ).count { it }
@@ -836,6 +860,12 @@ fun ShellScreen(
                             }
                         }
                     }
+                    if (showWorkNote) item("wpnote") {
+                        val (user, label) = workPick ?: return@item
+                        ProtoBlock {
+                            ProtoNote(stringResource(R.string.wp_shell_note, user, label), icon = WorkIcons.work)
+                        }
+                    }
                     item("input") {
                         ProtoBlock {
                             Row(
@@ -899,7 +929,7 @@ fun ShellScreen(
                         ProtoBlock {
                             ProtoChips {
                                 if (field.text.isBlank()) {
-                                    QUICK.forEach { quick ->
+                                    quicks.forEach { quick ->
                                         ProtoChip(
                                             stringResource(quick.label),
                                             on = false,
@@ -1265,7 +1295,7 @@ fun ShellScreen(
                         )
                     }
                     if (field.text.isBlank()) {
-                        items(QUICK) { quick ->
+                        items(quicks) { quick ->
                             AssistChip(
                                 onClick = {
                                     if (quick.insertOnly) {
@@ -1429,8 +1459,8 @@ fun ShellScreen(
             title = stringResource(R.string.shell_variables_pick_app),
             installed = installed,
             onDismiss = { packageFor = null }
-        ) { packageName ->
-            values = values + (name to packageName)
+        ) { pi ->
+            values = values + (name to pi.packageName)
             packageFor = null
         }
     }
@@ -1560,9 +1590,9 @@ fun ShellScreen(
             title = stringResource(quick.label),
             installed = installed,
             onDismiss = { pickFor = null }
-        ) { packageName ->
+        ) { pi ->
             pickFor = null
-            fillFromChip(quick, packageName)
+            fillFromChip(quick, pi)
         }
     }
 }
@@ -1712,13 +1742,17 @@ private fun PackagePickerDialog(
     title: String,
     installed: List<PackageInfo>,
     onDismiss: () -> Unit,
-    onPick: (String) -> Unit
+    onPick: (PackageInfo) -> Unit
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
     var query by remember { mutableStateOf("") }
     val loading = installed.isEmpty()
-    val apps = remember(installed) { installed.sortedBy { appLabel(pm, it).lowercase() } }
+    // A copy shown as removed from the work profile has nothing to run a command on.
+    val apps = remember(installed) {
+        installed.filter { it !is RemovedPackageInfo }.sortedBy { appLabel(pm, it).lowercase() }
+    }
+    val anyWork = remember(apps) { apps.any { WorkProfiles.isWork(it) } }
 
     val shown = remember(apps, query) {
         val q = query.trim()
@@ -1745,6 +1779,14 @@ private fun PackagePickerDialog(
                     singleLine = true
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (anyWork) {
+                    Text(
+                        stringResource(R.string.wp_shell_pick_plain),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                }
                 when {
                     loading -> Box(
                         modifier = Modifier.fillMaxWidth().height(120.dp),
@@ -1760,13 +1802,18 @@ private fun PackagePickerDialog(
 
                     else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                         items(shown, key = { it.rowKey() }) { pi ->
+                            val work = WorkProfiles.isWork(pi)
                             ListItem(
-                                modifier = Modifier.clickable { onPick(pi.packageName) },
-                                leadingContent = { AppIcon(pi) },
-                                headlineContent = { Text(appLabel(pm, pi)) },
+                                modifier = Modifier.clickable { onPick(pi) },
+                                leadingContent = { WorkAvatar(work) { AppIcon(pi) } },
+                                headlineContent = {
+                                    Text(if (work) appLabel(pm, pi) + " · " + stringResource(R.string.wp_badge) else appLabel(pm, pi))
+                                },
                                 supportingContent = {
                                     Text(
-                                        pi.packageName,
+                                        if (work) {
+                                            stringResource(R.string.wp_shell_package_user, pi.packageName, WorkProfiles.userOf(pi))
+                                        } else pi.packageName,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

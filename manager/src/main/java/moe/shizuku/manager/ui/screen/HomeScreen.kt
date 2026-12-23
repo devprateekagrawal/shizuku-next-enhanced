@@ -581,7 +581,7 @@ fun HomeScreen(
         if (firewall) firewallOn = on else autostartOn = on
         scope.launch {
             val done = withContext(Dispatchers.IO) {
-                val ok = if (firewall) FirewallGate.setOn(context, on) else AutoStartGate.setOn(context, on)
+                val ok = if (firewall) FirewallGate.setOn(context, on) else AutoStartGate.setOn(on)
                 HidingWatchService.refresh(context)
                 ok
             }

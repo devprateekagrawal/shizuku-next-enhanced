@@ -374,7 +374,9 @@ fun ProcessCountChip(
 fun appRowKey(packageName: String, uid: Int): String = "$packageName#$uid"
 
 /** The key for a row, taken from the package record itself. */
-fun PackageInfo.rowKey(): String = appRowKey(packageName, applicationInfo?.uid ?: 0)
+fun PackageInfo.rowKey(): String =
+    if (this is moe.shizuku.manager.manage.RemovedPackageInfo) "$packageName#removed@$removedUser"
+    else appRowKey(packageName, applicationInfo?.uid ?: 0)
 
 /**
  * The user a row belongs to, when it is not the one holding the phone, and null when it is.

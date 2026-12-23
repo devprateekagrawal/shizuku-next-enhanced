@@ -98,6 +98,13 @@ import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
+import moe.shizuku.manager.manage.firewallKey
+import moe.shizuku.manager.ui.component.ProfileFilter
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.WorkListNotes
+import moe.shizuku.manager.ui.component.rememberWorkState
+import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.WatchDialogPanel
@@ -140,14 +147,16 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // The order this list was last left in. Defaults to A-Z with configured apps on top.
     val sort = rememberAppSort("ROTATION")
     val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
+    val workState = rememberWorkState(version, running)
 
     LaunchedEffect(version) {
         loading = true
         apps = withContext(Dispatchers.IO) {
             val all = InstalledPackages.all(context, 0)
-            val launchable = InstalledPackages.launchable()
+            val launchable = InstalledPackages.launchableKeys()?.let { moe.shizuku.manager.manage.WorkProfiles.seedLaunchable(it) }
             if (launchable != null) {
-                all.filter { it.packageName in launchable }
+                all.filter { it.firewallKey() in launchable }
             } else {
                 all.filter {
                     runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }
@@ -161,12 +170,15 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         loading = false
     }
 
-    fun choose(packageName: String, mode: RotationMode) {
+    fun choose(pi: PackageInfo, mode: RotationMode) {
         picking = null
         if (!running || !gateOn) return
+        val packageName = pi.packageName
+        // A work copy keeps its own mode, under its own user.
+        val userId = moe.shizuku.manager.manage.WorkProfiles.userOf(pi)
         scope.launch {
             val changed = withContext(Dispatchers.IO) {
-                runCatching { RotationOverride.setMode(packageName, mode) }
+                runCatching { RotationOverride.setMode(userId, packageName, mode) }
                     .getOrDefault(false)
             }
             if (!changed) {
@@ -201,11 +213,12 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    val shown = remember(apps, modes, query, showOnlyConfigured, sort.order, sort.keepInPlace) {
+    val shown = remember(apps, modes, query, showOnlyConfigured, sort.order, sort.keepInPlace, profile, workState.live) {
+        val byProfile = if (workState.live) apps.filter { profile.keeps(it) } else apps
         val byState = if (showOnlyConfigured) {
-            apps.filter { it.packageName in modes }
+            byProfile.filter { it.firewallKey() in modes }
         } else {
-            apps
+            byProfile
         }
         val trimmed = query.trim()
         val searched = if (trimmed.isBlank()) {
@@ -220,11 +233,11 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         // opens this screen for is usually one already set. A stable sort keeps the chosen order
         // inside each group, and keeping them in place is the same list without that second pass.
         val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-        if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in modes }
+        if (sort.keepInPlace) ordered else ordered.sortedBy { it.firewallKey() !in modes }
     }
 
     picking?.let { app ->
-        val current = modes[app.packageName] ?: RotationMode.OFF
+        val current = modes[app.firewallKey()] ?: RotationMode.OFF
         if (LocalWatch.current) {
             WatchDialogPanel(
                 title = stringResource(R.string.rotation_mode_title),
@@ -236,7 +249,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         selected = current == option,
                         label = stringResource(option.labelRes),
                         supporting = stringResource(option.noteRes),
-                        onClick = { choose(app.packageName, option) }
+                        onClick = { choose(app, option) }
                     )
                 }
             }
@@ -255,7 +268,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 selected = current == option,
                                 label = stringResource(option.labelRes),
                                 supporting = stringResource(option.noteRes),
-                                onClick = { choose(app.packageName, option) }
+                                onClick = { choose(app, option) }
                             )
                         }
                     }
@@ -313,6 +326,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }))
                 }
+                item("wpnotes") { WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL } }
                 item("search") {
                     ProtoBlock(Modifier.alpha(if (gateOn) 1f else GateOffAlpha)) {
                         ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
@@ -323,7 +337,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         ProtoSeg(
                             options = listOf(
                                 false to stringResource(R.string.apps_filter_all) + " · " + apps.size,
-                                true to stringResource(R.string.rotation_filter_configured) + " · " + apps.count { it.packageName in modes }
+                                true to stringResource(R.string.rotation_filter_configured) + " · " + apps.count { it.firewallKey() in modes }
                             ),
                             selected = showOnlyConfigured,
                             onSelect = { showOnlyConfigured = it },
@@ -345,16 +359,21 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         )
                     )
                 } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
-                    val mode = modes[pi.packageName] ?: RotationMode.OFF
+                    val mode = modes[pi.firewallKey()] ?: RotationMode.OFF
                     val label = appLabel(pm, pi)
                     val can = running && gateOn
+                    val work = moe.shizuku.manager.manage.WorkProfiles.isWork(pi)
                     ProtoRow(
                         label = label,
-                        plain = pi.packageName,
+                        plain = pi.packageLine(),
+                        badge = if (work) workBadge(workState.paused) else null,
+                        badgeIcon = if (work) WorkIcons.work else null,
                         modifier = if (gateOn) Modifier else Modifier.alpha(GateOffAlpha),
                         lead = {
-                            ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
-                                AppIcon(pi.packageName, size = protoAvatarSize())
+                            WorkAvatar(work) {
+                                ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                    AppIcon(pi.packageName, size = protoAvatarSize())
+                                }
                             }
                         },
                         onClick = if (can) ({ picking = pi }) else null
@@ -449,7 +468,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.rotation_filter_configured),
-                count = apps.count { it.packageName in modes },
+                count = apps.count { it.firewallKey() in modes },
                 selected = showOnlyConfigured,
                 enabled = gateOn,
                 onClick = { showOnlyConfigured = true }
@@ -521,12 +540,12 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
-                    val mode = modes[pi.packageName] ?: RotationMode.OFF
+                    val mode = modes[pi.firewallKey()] ?: RotationMode.OFF
                     SegmentedCard {
                         ListItem(
                             onClick = { picking = pi },
                             enabled = running && gateOn,
-                            leadingContent = { AppIcon(pi) },
+                            leadingContent = { WorkAvatar(moe.shizuku.manager.manage.WorkProfiles.isWork(pi)) { AppIcon(pi) } },
                             supportingContent = {
                                 AppRowLine(pi.packageLine()) {
                                     AppStatusChips(pi, hidden = false)

@@ -8,10 +8,12 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
 import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
 import moe.shizuku.manager.manage.AutoStartGate
+import moe.shizuku.manager.manage.FirewallKey
 import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.shell.ShellBookmarks
+import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.worker.UpdateCheckWorker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,6 +74,9 @@ object SettingsBackup {
         "hiding_kbd_turned_off",
         "hotspot_displaces_wifi_build",
         "lastPromptedVersion",
+        // Incomplete AppOps writes belong to the current device.
+        AutoStartGate.PENDING,
+        AutoStartGate.DISARMING,
         "last_notified_update",
         "last_adb_port",
         "last_adb_port_boot",
@@ -160,7 +165,8 @@ object SettingsBackup {
             val accessibility = encode(accessibilityPreferences(context))
             val bookmarks = encode(bookmarkPreferences(context))
             val autostart = if (shellAvailable()) {
-                PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+                // Every user, not the reader's: a work copy is its own autostart entry.
+                PackageTools.readOpDeniedInstalledKeys(context, AutoStartGate.OP)
             } else {
                 null
             }
@@ -216,34 +222,35 @@ object SettingsBackup {
      * Existing user-facing keys are removed first, not the whole preference file: clearing it
      * would also take the auth token and the ADB key, which are deliberately not in the backup.
      */
-    fun apply(context: Context, backup: Backup): Int? {
+    fun apply(context: Context, backup: Backup): Int? = synchronized(AutoStartGate) {
+        val preferences = ShizukuSettings.getPreferences()
+        // The backup covers the current user's AppOps, but local recovery can span profiles.
+        if (preferences.contains(AutoStartGate.DISARMING) ||
+            !preferences.getStringSet(AutoStartGate.PENDING, null).isNullOrEmpty()
+        ) {
+            Diag.warn("SettingsBackup", "Finish the pending autostart operation before restoring a backup")
+            return@synchronized null
+        }
         val oldAutostart = if (backup.autostart != null && shellAvailable()) {
-            PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+            PackageTools.readOpDeniedInstalledKeys(context, AutoStartGate.OP)
         } else {
             null
         }
 
-        val preferences = ShizukuSettings.getPreferences()
         val editor = preferences.edit()
-        preferences.all.keys
-            .filter { isEligible(it) }
-            .forEach { editor.remove(it) }
+        preferences.all.keys.filter(::isEligible).forEach(editor::remove)
+        val settings = backup.settings.filterKeys(::isEligible)
+        settings.forEach { (key, value) -> value.write(editor, key) }
+        if (!editor.commit()) return@synchronized null
 
-        var applied = 0
-        backup.settings.forEach { (key, value) ->
-            if (!isEligible(key)) return@forEach
-            value.write(editor, key)
-            applied++
-        }
-        if (!editor.commit()) return null
-
+        var applied = settings.size
         val accessibility = accessibilityPreferences(context)
         val accessibilityEditor = accessibility.edit().clear()
         backup.accessibility.forEach { (key, value) ->
             value.write(accessibilityEditor, key)
             applied++
         }
-        if (!accessibilityEditor.commit()) return null
+        if (!accessibilityEditor.commit()) return@synchronized null
 
         backup.bookmarks?.let { bookmarks ->
             val bookmarksEditor = bookmarkPreferences(context).edit().clear()
@@ -251,7 +258,7 @@ object SettingsBackup {
                 value.write(bookmarksEditor, key)
                 applied++
             }
-            if (!bookmarksEditor.commit()) return null
+            if (!bookmarksEditor.commit()) return@synchronized null
         }
 
         // Put the services that are driven by these preferences back in step with them.
@@ -263,18 +270,26 @@ object SettingsBackup {
         UpdateCheckWorker.schedule(context)
 
         if (backup.autostart != null && oldAutostart != null) {
-            (oldAutostart - backup.autostart).forEach { packageName ->
-                PackageTools.setOpBlocked(context, packageName, AutoStartGate.OP, false)
+            // The keys name the user as well as the package. A backup written before that holds
+            // bare package names, and those parse as the owner's, which is where they were from.
+            (oldAutostart - backup.autostart).forEach { key ->
+                PackageTools.setOpBlocked(
+                    context, FirewallKey.packageOf(key), AutoStartGate.OP, false,
+                    FirewallKey.userIdOf(key)
+                )
             }
-            (backup.autostart - oldAutostart).forEach { packageName ->
-                PackageTools.setOpBlocked(context, packageName, AutoStartGate.OP, true)
+            (backup.autostart - oldAutostart).forEach { key ->
+                PackageTools.setOpBlocked(
+                    context, FirewallKey.packageOf(key), AutoStartGate.OP, true,
+                    FirewallKey.userIdOf(key)
+                )
             }
         }
 
+        applied
+    }.also { applied ->
         // The firewall list is this app's own record; the platform has to be asked to apply it.
-        PackageTools.reapplyNetworkBlocked(context)
-
-        return applied
+        if (applied != null) PackageTools.reapplyNetworkBlocked(context)
     }
 
     private fun accessibilityPreferences(context: Context): SharedPreferences =

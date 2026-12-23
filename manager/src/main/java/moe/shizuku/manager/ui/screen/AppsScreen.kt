@@ -16,6 +16,7 @@ import moe.shizuku.manager.ui.component.protoSheetButtonHeight
 import moe.shizuku.manager.ui.component.ProtoMenuSheet
 import moe.shizuku.manager.ui.component.ProtoNote
 import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoEmpty
 import moe.shizuku.manager.ui.component.ProtoRowIcon
 import moe.shizuku.manager.ui.component.ProtoSearch
 import moe.shizuku.manager.ui.component.ProtoSeg
@@ -125,6 +126,16 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.manage.firewallKey
+import moe.shizuku.manager.ui.component.ProfileFilter
+import moe.shizuku.manager.ui.component.ProfileFilterSection
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.WorkListNotes
+import moe.shizuku.manager.ui.component.profileEmptyText
+import moe.shizuku.manager.ui.component.rememberWorkState
+import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
@@ -196,6 +207,8 @@ fun AppsScreen(
     var kind by remember { mutableStateOf(ManageFilter.ALL) }
     // The filter sheet's Show chips: any mix of kinds; none picked shows every app.
     var show by remember { mutableStateOf(setOf<ManageFilter>()) }
+    // The Profile section of the filter sheet: personal and work copies are separate rows.
+    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
     var filterSheet by remember { mutableStateOf(false) }
     // With Keep in place on, an app flipped while Allowed or Denied is shown stays in the
     // list until the filter changes, instead of jumping out from under the finger.
@@ -248,7 +261,7 @@ fun AppsScreen(
             // Stopped: the list as the server last gave it, switches greyed out below.
             else AppsSnapshot.load(context).first
         }
-        all = loaded
+        all = if (running) WorkProfiles.withSeed(loaded, removed = false) else loaded
         clientProcessesByUid = withContext(Dispatchers.IO) {
             val uids = loaded.mapNotNull { it.applicationInfo?.uid }.distinct().toIntArray()
             if (uids.isEmpty() || !running) {
@@ -281,7 +294,7 @@ fun AppsScreen(
             val granted = if (running) all.filter {
                 val uid = it.applicationInfo?.uid ?: return@filter false
                 runCatching { AuthorizationManager.granted(it.packageName, uid) }.getOrDefault(false)
-            }.map { it.packageName }.toSet().also { AppsSnapshot.save(context, all, it) }
+            }.map { it.firewallKey() }.toSet().also { AppsSnapshot.save(context, all, it) }
             else AppsSnapshot.load(context).second
 
             // An app with no launcher entry is what "hidden" means: it is in the list, but
@@ -299,7 +312,7 @@ fun AppsScreen(
     // the switch off because there is no permanent grant to switch off.
     val oneTimeNames = remember(all, clientProcessesByUid, permanentGrantedNames) {
         val namesByUid = all.mapNotNull { pi ->
-            pi.applicationInfo?.uid?.let { uid -> uid to pi.packageName }
+            pi.applicationInfo?.uid?.let { uid -> uid to pi.firewallKey() }
         }.toMap()
         clientProcessesByUid
             .filterValues { processes -> processes.any { it.allowed } }
@@ -316,47 +329,49 @@ fun AppsScreen(
     // already, so these three are worked out from the list the package manager just handed over.
     val systemPackages = remember(all) {
         all.filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-            .map { it.packageName }.toSet()
+            .map { it.firewallKey() }.toSet()
     }
     val userPackages = remember(all, systemPackages) {
-        all.filter { it.applicationInfo != null && it.packageName !in systemPackages }
-            .map { it.packageName }.toSet()
+        all.filter { it.applicationInfo != null && it.firewallKey() !in systemPackages }
+            .map { it.firewallKey() }.toSet()
     }
     val disabledPackages = remember(all) {
         all.filter {
             val ai = it.applicationInfo ?: return@filter false
             !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-        }.map { it.packageName }.toSet()
+        }.map { it.firewallKey() }.toSet()
     }
 
+    val workState = rememberWorkState(version, running)
     val shown = remember(
-        all, query, sort.order, filter, kind, show, sticky,
+        all, query, sort.order, filter, kind, show, sticky, profile, workState.live, running,
         userPackages, systemPackages, disabledPackages, launcherless, grantedNames
     ) {
         val q = query.trim()
         fun inKind(pi: PackageInfo, k: ManageFilter) = when (k) {
             ManageFilter.ALL -> true
-            ManageFilter.USER -> pi.packageName in userPackages
-            ManageFilter.SYSTEM -> pi.packageName in systemPackages
-            ManageFilter.DISABLED -> pi.packageName in disabledPackages
-            ManageFilter.HIDDEN -> pi.packageName in launcherless
+            ManageFilter.USER -> pi.firewallKey() in userPackages
+            ManageFilter.SYSTEM -> pi.firewallKey() in systemPackages
+            ManageFilter.DISABLED -> pi.firewallKey() in disabledPackages
+            ManageFilter.HIDDEN -> pi.firewallKey() in launcherless
         }
         val byKind = if (show.isNotEmpty()) all.filter { pi -> show.any { inKind(pi, it) } } else when (kind) {
             ManageFilter.ALL -> all
-            ManageFilter.USER -> all.filter { it.packageName in userPackages }
-            ManageFilter.SYSTEM -> all.filter { it.packageName in systemPackages }
-            ManageFilter.DISABLED -> all.filter { it.packageName in disabledPackages }
-            ManageFilter.HIDDEN -> all.filter { it.packageName in launcherless }
+            ManageFilter.USER -> all.filter { it.firewallKey() in userPackages }
+            ManageFilter.SYSTEM -> all.filter { it.firewallKey() in systemPackages }
+            ManageFilter.DISABLED -> all.filter { it.firewallKey() in disabledPackages }
+            ManageFilter.HIDDEN -> all.filter { it.firewallKey() in launcherless }
         }
         val byFilter = when (filter) {
             AppFilter.ALL -> byKind
-            AppFilter.GRANTED -> byKind.filter { it.packageName in grantedNames || it.packageName in sticky }
-            AppFilter.REVOKED -> byKind.filter { it.packageName !in grantedNames || it.packageName in sticky }
+            AppFilter.GRANTED -> byKind.filter { it.firewallKey() in grantedNames || it.firewallKey() in sticky }
+            AppFilter.REVOKED -> byKind.filter { it.firewallKey() !in grantedNames || it.firewallKey() in sticky }
         }
+        val byProfile = if (workState.live && running) byFilter.filter { profile.keeps(it) } else byFilter
         val filtered = if (q.isBlank()) {
-            byFilter
+            byProfile
         } else {
-            byFilter.filter {
+            byProfile.filter {
                 val label = runCatching { it.applicationInfo?.loadLabel(pm)?.toString() ?: "" }.getOrDefault("")
                 label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
             }
@@ -400,7 +415,7 @@ fun AppsScreen(
      * being created. Revoking needs no proof: it only takes access away.
      */
     fun updateGrant(pi: PackageInfo, grant: Boolean) {
-        if (sort.keepInPlace) sticky = sticky + pi.packageName
+        if (sort.keepInPlace) sticky = sticky + pi.firewallKey()
         if (!grant) {
             val result = runCatching { AuthorizationManager.revoke(pi.packageName, pi.applicationInfo!!.uid) }
             if (result.exceptionOrNull() is SecurityException) permissionLimited = true
@@ -516,7 +531,7 @@ fun AppsScreen(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.app_management_action_select_all)) },
                                 onClick = {
-                                    selected = shown.map { it.packageName }.toSet()
+                                    selected = shown.map { it.firewallKey() }.toSet()
                                     selectionMenu = false
                                 }
                             )
@@ -657,7 +672,7 @@ fun AppsScreen(
                                         moreMenu = false
                                         scope.launch {
                                             val allGranted = shown.all {
-                                                it.packageName in grantedNames
+                                                it.firewallKey() in grantedNames
                                             }
                                             pendingToggleAll = !allGranted
                                         }
@@ -733,11 +748,11 @@ fun AppsScreen(
                 val permanentGranted = remember(pi.packageName, version) {
                     runCatching { AuthorizationManager.granted(pi.packageName, uid) }.getOrDefault(false)
                 }
-                val oneTime = pi.packageName in oneTimeNames
+                val oneTime = pi.firewallKey() in oneTimeNames
                 // The switch is on while either kind of access is held, so turning it off
                 // revokes the temporary grant as well as the permanent one.
                 val granted = permanentGranted || oneTime
-                val isSelected = pi.packageName in selected
+                val isSelected = pi.firewallKey() in selected
                 val processes = clientProcessesByUid[uid].orEmpty().filter { it.allowed }
 
                 SegmentedCard(
@@ -754,16 +769,16 @@ fun AppsScreen(
                             modifier = Modifier.combinedClickable(
                                 onClick = {
                                     if (selectionMode) {
-                                        selected = if (isSelected) selected - pi.packageName else selected + pi.packageName
+                                        selected = if (isSelected) selected - pi.firewallKey() else selected + pi.firewallKey()
                                     } else {
                                         updateGrant(pi, !granted)
                                     }
                                 },
                                 onLongClick = {
-                                    selected = if (isSelected) selected - pi.packageName else selected + pi.packageName
+                                    selected = if (isSelected) selected - pi.firewallKey() else selected + pi.firewallKey()
                                 }
                             ),
-                            leadingContent = { AppIcon(pi) },
+                            leadingContent = { WorkAvatar(WorkProfiles.isWork(pi)) { AppIcon(pi) } },
                             headlineContent = {
                                 Text(
                                     runCatching { pi.applicationInfo!!.loadLabel(pm).toString() }
@@ -786,7 +801,7 @@ fun AppsScreen(
                                     }
                                     AppStatusChips(
                                         pi,
-                                        hidden = pi.packageName in launcherless,
+                                        hidden = pi.firewallKey() in launcherless,
                                         oneTime = oneTime
                                     )
                                     if (selectionMode) {
@@ -847,13 +862,14 @@ fun AppsScreen(
                 if (selectionMode) item("selbar") {
                     ProtoBlock {
                         ProtoSelBar(pluralStringResource(R.plurals.proto_n_selected, selected.size, selected.size)) {
-                            ProtoButton(stringResource(R.string.proto_select_all), { selected = shown.map { it.packageName }.toSet() }, kind = ProtoBtnKind.TEXT, small = true)
+                            ProtoButton(stringResource(R.string.proto_select_all), { selected = shown.map { it.firewallKey() }.toSet() }, kind = ProtoBtnKind.TEXT, small = true)
                             ProtoButton(stringResource(R.string.proto_grant), { pendingBatch = true }, small = true)
                             ProtoButton(stringResource(R.string.proto_revoke), { pendingBatch = false }, kind = ProtoBtnKind.DANGER, small = true)
                             ProtoButton(stringResource(R.string.proto_cancel), { selected = emptySet() }, kind = ProtoBtnKind.TEXT, small = true)
                         }
                     }
                 }
+                item("wpnotes") { WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL } }
                 item("search") {
                     ProtoBlock {
                         ProtoSearch(query, { query = it }, stringResource(R.string.app_management_search_hint))
@@ -872,34 +888,45 @@ fun AppsScreen(
                         )
                     }
                 }
+                if (shown.isEmpty() && !loading && running && query.isBlank() && workState.live && profile != ProfileFilter.ALL) item("wpempty") {
+                    ProtoBlock { ProtoEmpty(profileEmptyText(profile)!!) }
+                }
                 if (shown.isNotEmpty()) item("rows") {
                     val oneUiRows = LocalDesign.current == Design.ONEUI
+                    val workBadgeText = workBadge(workState.paused)
                     val rows = shown.flatMap { pi ->
                         val uid = pi.applicationInfo!!.uid
-                        val oneTime = pi.packageName in oneTimeNames
-                        val granted = pi.packageName in permanentGrantedNames || oneTime
-                        val isSelected = pi.packageName in selected
+                        val oneTime = pi.firewallKey() in oneTimeNames
+                        val granted = pi.firewallKey() in permanentGrantedNames || oneTime
+                        val isSelected = pi.firewallKey() in selected
                         val processes = clientProcessesByUid[uid].orEmpty().filter { it.allowed }
                         val open = expandedProcessUid == uid && processes.isNotEmpty()
-                        val toggleSel = { selected = if (isSelected) selected - pi.packageName else selected + pi.packageName }
+                        val toggleSel = { selected = if (isSelected) selected - pi.firewallKey() else selected + pi.firewallKey() }
+                        val work = WorkProfiles.isWork(pi)
                         val badge = when {
                             isSelected -> context.getString(R.string.proto_selected_badge)
+                            work -> workBadgeText
                             oneTime -> context.getString(R.string.proto_one_time_badge)
-                            pi.packageName in disabledPackages -> context.getString(R.string.manage_filter_disabled)
-                            pi.packageName in launcherless -> context.getString(R.string.manage_filter_hidden)
-                            pi.packageName in systemPackages -> context.getString(R.string.manage_filter_system)
+                            pi.firewallKey() in disabledPackages -> context.getString(R.string.manage_filter_disabled)
+                            pi.firewallKey() in launcherless -> context.getString(R.string.manage_filter_hidden)
+                            pi.firewallKey() in systemPackages -> context.getString(R.string.manage_filter_system)
                             else -> null
                         }
                         val label = appLabel(pm, pi)
                         val row: @Composable () -> Unit = {
                             ProtoRow(
                                 label = label,
+                                // A work copy has its own grant, apart from the personal copy's.
+                                plain = if (work) stringResource(R.string.wp_apps_plain, WorkProfiles.userOf(pi)) else null,
                                 lead = {
-                                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
-                                        AppIcon(pi, size = protoAvatarSize())
+                                    WorkAvatar(work) {
+                                        ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                            AppIcon(pi, size = protoAvatarSize())
+                                        }
                                     }
                                 },
                                 badge = badge,
+                                badgeIcon = if (work && !isSelected) WorkIcons.work else null,
                                 // One UI's `.row.sel` has no fill: the Selected badge marks it, and the
                                 // process link and switch stay as they are (oneui.css, core.js apps rows).
                                 selected = isSelected && !oneUiRows,
@@ -1006,6 +1033,9 @@ fun AppsScreen(
                         ) { Text(stringResource(R.string.action_start)) }
                     }
 
+                    // The list's own empty line already says the Profile filter emptied it.
+                    workState.live && profile != ProfileFilter.ALL -> Unit
+
                     query.isNotBlank() -> Text(
                         text = stringResource(R.string.apps_no_match),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1052,6 +1082,7 @@ fun AppsScreen(
                     }
                 }
             }
+            if (workState.live && running) ProfileFilterSection(profile, all) { profile = it }
             ProtoMenuSection(stringResource(R.string.proto_sort)) {
                 ProtoChips {
                     listOf(
@@ -1081,7 +1112,7 @@ fun AppsScreen(
                     stringResource(R.string.proto_apps_toggle_all),
                     {
                         filterSheet = false
-                        pendingToggleAll = !shown.all { it.packageName in grantedNames }
+                        pendingToggleAll = !shown.all { it.firewallKey() in grantedNames }
                     },
                     Modifier.fillMaxWidth(),
                     enabled = running && shown.isNotEmpty(),
@@ -1184,7 +1215,7 @@ fun AppsScreen(
                 PillButton(onClick = {
                     // Same path as Toggle all, so a hand-picked batch can be taken back
                     // just as easily.
-                    val target = all.filter { it.packageName in selected }
+                    val target = all.filter { it.firewallKey() in selected }
                     pendingBatch = null
                     selected = emptySet()
                     applyBatch(grant, target)
