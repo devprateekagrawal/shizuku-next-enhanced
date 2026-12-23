@@ -99,6 +99,10 @@ fun ProtoNotifCard(
     nowLabel: String = "now",
     actions: List<Pair<String, () -> Unit>> = emptyList(),
     actionsEnabled: Boolean = true,
+    /** The channel icon when it is not the hiding shield/timer (Start without Wi-Fi: bolt). */
+    headIcon: ImageVector? = null,
+    /** Idle card with a progress bar and [actions] (Start without Wi-Fi's start notification). */
+    progress: Float? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -123,7 +127,7 @@ fun ProtoNotifCard(
     val live = remainingMillis != null
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(bg).padding(start = padH, end = padH, top = padT, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (live) ProtoIcons.grace else ProtoIcons.shield, null, Modifier.size(15.dp), tint = cs.onSurfaceVariant)
+            Icon(headIcon ?: if (live) ProtoIcons.grace else ProtoIcons.shield, null, Modifier.size(15.dp), tint = cs.onSurfaceVariant)
             Text(channel, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text(
                 if (live) countdown(remainingMillis!!) else nowLabel,
@@ -133,6 +137,13 @@ fun ProtoNotifCard(
         if (!live) {
             Text(title, fontSize = titleSize, fontWeight = titleWeight, color = cs.onSurface, modifier = Modifier.padding(top = 6.dp))
             Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+            if (progress == null) return@Column
+            Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(cs.surfaceVariant)) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(accent))
+            }
+            if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).offset(x = 8.dp), horizontalArrangement = Arrangement.End) {
+                actions.forEach { (label, onClick) -> ProtoButton(label, onClick, kind = ProtoBtnKind.TEXT, enabled = actionsEnabled) }
+            }
             return@Column
         }
         val pct = if (totalMillis > 0) (remainingMillis!!.toFloat() / totalMillis).coerceIn(0f, 1f) else 0f
@@ -282,7 +293,10 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                     Row(
                         Modifier.heightIn(min = if (first) 64.dp else 56.dp)
                             .then(if (a.enabled) Modifier.shadow(4.dp, shape) else Modifier)
-                            .clip(shape).background(bg.copy(alpha = bg.alpha * alpha))
+                            .clip(shape)
+                            // A disabled FAB is the faded colour laid on the page, not see-through:
+                            // list text scrolling under it must not show through the label.
+                            .background(if (a.enabled) bg else bg.copy(alpha = bg.alpha * alpha).compositeOver(cs.background))
                             .clickable(enabled = a.enabled, onClick = a.onClick)
                             .padding(horizontal = if (first) 26.dp else 22.dp),
                         verticalAlignment = Alignment.CenterVertically,

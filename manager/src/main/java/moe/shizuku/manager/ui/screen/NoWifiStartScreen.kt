@@ -86,6 +86,7 @@ import moe.shizuku.manager.ui.component.ProtoBtnKind
 import moe.shizuku.manager.ui.component.ProtoButton
 import moe.shizuku.manager.ui.component.ProtoChevron
 import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoNotifCard
 import moe.shizuku.manager.ui.component.ProtoGroup
 import moe.shizuku.manager.ui.component.ProtoHero
 import moe.shizuku.manager.ui.component.ProtoIcons
@@ -310,7 +311,8 @@ fun NoWifiStartScreen(bottomPadding: Dp, onBack: () -> Unit, onOpenDetail: (Deta
     val bad = LocalDesignColors.current.bad
     val old = sdk < 30
     val actions: List<ProtoAction> = if (old) emptyList() else when (phase) {
-        NoWifiPhase.IDLE, NoWifiPhase.OK -> if (phase == NoWifiPhase.OK) emptyList() else listOf(
+        // Off: no start action at all (the switch is the way in), as in the prototype.
+        NoWifiPhase.IDLE, NoWifiPhase.OK -> if (phase == NoWifiPhase.OK || !on) emptyList() else listOf(
             ProtoAction(startLabel, ProtoIcons.play, ProtoBtnKind.PRIMARY, enabled = on && !running) { start() }
         )
         NoWifiPhase.STARTING -> listOf(
@@ -434,6 +436,28 @@ fun NoWifiStartScreen(bottomPadding: Dp, onBack: () -> Unit, onOpenDetail: (Deta
                 if (a17 && phase == NoWifiPhase.IDLE) item("a17") {
                     ProtoBlock {
                         ProtoNote(stringResource(R.string.nw_a17_plain), title = stringResource(R.string.nw_a17_title), icon = ProtoIcons.usb)
+                    }
+                }
+                // `.nw-shade`: the start notification as it shows in the shade, live, with its Stop.
+                if (busy) item("shade") {
+                    ProtoBlock {
+                        Text(
+                            stringResource(R.string.nw_shade_title), fontSize = 13.sp, lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp)
+                        )
+                        val fb = phase == NoWifiPhase.FALLBACK
+                        val stepText = stringResource(
+                            when (live.step) { 1 -> R.string.nw_shade_step1; 2 -> R.string.nw_shade_step2; else -> R.string.nw_shade_step3 }
+                        )
+                        ProtoNotifCard(
+                            channel = stringResource(R.string.nw_shade_channel),
+                            title = stringResource(if (fb) R.string.nw_fallback_title else R.string.nw_shade_starting),
+                            text = if (fb) stringResource(R.string.nw_shade_fallback_plain) else stringResource(R.string.nw_shade_attempt, live.attempt, stepText),
+                            nowLabel = stringResource(if (fb) R.string.nw_shade_waiting else R.string.nw_shade_now),
+                            headIcon = ProtoIcons.bolt,
+                            progress = if (fb) 1f else live.step * .3f,
+                            actions = listOf(stringResource(R.string.nw_stop) to { cancel() })
+                        )
                     }
                 }
                 item("steps") {
@@ -622,17 +646,23 @@ private class NwStep(val title: String, val plain: String, val done: Boolean, va
 private fun NwSteps(steps: List<NwStep>) {
     val cs = MaterialTheme.colorScheme
     val done = Color(0xFF34C759)
+    // `.steps .sn`: techbg everywhere, Apple's quiet fill, Expressive's primary container.
+    val (snBg, snFg) = when (LocalDesign.current) {
+        Design.APPLE -> LocalDesignColors.current.pill to cs.onSurface
+        Design.EXPRESSIVE -> cs.primaryContainer to cs.onPrimaryContainer
+        else -> LocalDesignColors.current.techBackground to cs.onSurface
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         steps.forEachIndexed { i, s ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     Modifier.size(26.dp)
-                        .background(if (s.done) done else LocalDesignColors.current.techBackground, CircleShape)
+                        .background(if (s.done) done else snBg, CircleShape)
                         .then(if (s.active) Modifier.border(2.dp, cs.primary, CircleShape) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     if (s.done) Icon(ProtoIcons.check, null, Modifier.size(15.dp), tint = Color.White)
-                    else Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (s.active) cs.primary else cs.onSurface)
+                    else Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (s.active) cs.primary else snFg)
                 }
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

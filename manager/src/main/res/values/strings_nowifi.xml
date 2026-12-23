@@ -70,6 +70,17 @@
     <string name="nw_step_done">Done</string>
     <string name="nw_step_now">Now</string>
 
+    <!-- In the notification shade (shown while a start runs) -->
+    <string name="nw_shade_title">In the notification shade</string>
+    <string name="nw_shade_channel">Shizuku · Starting</string>
+    <string name="nw_shade_starting">Starting without Wi-Fi</string>
+    <string name="nw_shade_attempt">Attempt %1$d of 3 · %2$s</string>
+    <string name="nw_shade_step1">asking for wireless debugging</string>
+    <string name="nw_shade_step2">finding the debugging port</string>
+    <string name="nw_shade_step3">connecting</string>
+    <string name="nw_shade_fallback_plain">Starts with normal wireless debugging when Wi-Fi connects.</string>
+    <string name="nw_shade_now">now</string>
+    <string name="nw_shade_waiting">waiting</string>
     <!-- This attempt -->
     <string name="nw_log_title">This attempt</string>
     <string name="nw_log_empty">Nothing logged for this attempt yet.</string>
