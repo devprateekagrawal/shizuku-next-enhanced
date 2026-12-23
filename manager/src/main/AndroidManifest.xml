@@ -141,6 +141,44 @@
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
 
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <!-- Split handoff queries candidates before launching a compatible installer. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/x-apks" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/vnd.apkm" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/x-apkm" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/x-xapk" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/zip" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/octet-stream" />
+        </intent>
+
         <!-- Without this, Android 11+ hides every other app's accessibility service and the
              manager would be a list of this app's own. -->
         <intent>
@@ -230,6 +268,35 @@
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/Theme.App.DialogHost" />
+        <!-- Feature #7: "Install with Shizuku", what a tap on a package file in another app opens. -->
+        <activity
+            android:name=".install.InstallIntentActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.App.DialogHost">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+                <data android:scheme="content" android:mimeType="application/x-apks" />
+                <data android:scheme="content" android:mimeType="application/vnd.apkm" />
+                <data android:scheme="content" android:mimeType="application/x-apkm" />
+                <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
+                <data android:scheme="content" android:mimeType="application/x-xapk" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+                <data android:scheme="content" android:mimeType="application/x-apks" />
+                <data android:scheme="content" android:mimeType="application/vnd.apkm" />
+                <data android:scheme="content" android:mimeType="application/x-apkm" />
+                <data android:scheme="content" android:mimeType="application/xapk-package-archive" />
+                <data android:scheme="content" android:mimeType="application/x-xapk" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".ui.screen.NetworkModePickerActivity"
             android:excludeFromRecents="true"

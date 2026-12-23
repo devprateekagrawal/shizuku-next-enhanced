@@ -477,6 +477,10 @@ fun ProtoRow(
     labelColor: Color? = null,
     /** Caps the label (a long package name ends with "…" instead of breaking mid-word). */
     labelMaxLines: Int = Int.MAX_VALUE,
+    /** `.f7warn .rp`: the plain line in another colour (red for a blocker). */
+    plainColor: Color? = null,
+    /** `.f7hi .rl`: a heavier label for the option the page points at. */
+    labelWeight: FontWeight? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -499,10 +503,10 @@ fun ProtoRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(label, fontSize = t.label, fontWeight = t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f, maxLines = labelMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(label, fontSize = t.label, fontWeight = labelWeight ?: t.labelWeight, color = labelColor ?: cs.onSurface, lineHeight = t.label * 1.3f, maxLines = labelMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (badge != null) ProtoBadge(badge)
             }
-            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (plain != null) Text(plain, fontSize = t.plain, lineHeight = t.plain * 1.4f, color = plainColor ?: cs.onSurfaceVariant, maxLines = plainMaxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             below?.invoke()
         }
         if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = trailing)

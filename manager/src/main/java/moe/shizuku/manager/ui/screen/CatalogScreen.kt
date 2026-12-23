@@ -84,17 +84,13 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.files.PrivilegedFiles
+import moe.shizuku.manager.utils.ExternalApkInstaller
 import moe.shizuku.manager.install.AppInstall
 import moe.shizuku.manager.module.ModuleCatalog
-import moe.shizuku.manager.module.ModuleCatalogException
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.PillButton
@@ -332,23 +328,21 @@ fun CatalogScreen(
         if (installing != null) return
         installing = repo.fullName
 
-        scope.launch {
-            val extension = release.apkUrl.substringBefore('?').substringBefore('#').substringAfterLast('/')
-                .substringAfterLast('.', "").lowercase().takeIf { it in setOf("apk", "apks", "apkm", "xapk") }
-            val name = UUID.randomUUID().toString() + extension?.let { ".$it" }.orEmpty()
-            val outcome = try {
-                val path = ModuleCatalog.stream(release) { AppInstall.stage(it, name) }
-                    ?: throw ModuleCatalogException(context.getString(R.string.catalog_install_failed))
+        installOutcome = null
 
-                AppInstall.install(path, AppInstall.Options())
+        scope.launch {
+            // Upstream 14cd6649: one snapshot for the handoff and the built-in fallback.
+            val source = ExternalApkInstaller.catalogSource(release.apkUrl)
+            val outcome = try {
+                source.prepare(context) { consume -> ModuleCatalog.stream(release, consume) }
+                if (source.dispatch()) return@launch
+                source.install(AppInstall.Options())
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 AppInstall.Outcome.Failed(e.message ?: context.getString(R.string.catalog_install_failed))
             } finally {
-                withContext(NonCancellable) {
-                    runCatching { PrivilegedFiles.delete("${AppInstall.ShellWorkspace}/$name") }
-                    installing = null
-                }
+                source.release()
+                installing = null
             }
 
             // What the install said, in its own words: a package the platform refused says why,

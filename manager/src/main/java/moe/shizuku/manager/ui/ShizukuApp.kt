@@ -236,6 +236,9 @@ enum class Detail(
     /** Upstream 4a170aab: every allow, deny and revoke, from the Apps tab and from Labs. */
     PERMISSION_HISTORY,
 
+    /** Feature #7: removing apps, system apps for this user too, from Labs and the App installer. */
+    UNINSTALLER,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -260,6 +263,8 @@ enum class Detail(
             // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
             SHELL_TILE -> shellTileParent
             NETWORK_MODE_TILE -> nmTileParent
+            // The App installer's trash button opens it; Back returns there.
+            UNINSTALLER -> uninstallerParent
             else -> null
         }
 
@@ -274,6 +279,9 @@ var shellTileParent: Detail? = null
 
 /** Where Back from the Network mode tile explainer goes. */
 var nmTileParent: Detail? = null
+
+/** Where Back from the App uninstaller goes: the App installer when opened there, else the grid. */
+var uninstallerParent: Detail? = null
 
 /** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
 object OpenDetail {
@@ -437,6 +445,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
                         else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
                         else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
+                        else if (current.backParent == Detail.INSTALL) stringResource(R.string.tab_install)
                         else if (pagerState.currentPage == 0) homeTitle
                         else tabLabels.getOrNull(pagerState.currentPage)
                     Box(Modifier.fillMaxSize()) {
@@ -573,9 +582,18 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.INSTALL -> InstallerScreen(
-                                path = null,
+                                initial = null,
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null }
+                                onBack = { detail = null },
+                                onOpenUninstaller = { uninstallerParent = Detail.INSTALL; detail = Detail.UNINSTALLER },
+                                onOpenSettings = { detail = null; jumpScope.launch { pagerState.scrollToPage(4.coerceAtMost(tabs.size - 1)) } },
+                                takeHandoff = true
+                            )
+
+                            Detail.UNINSTALLER -> moe.shizuku.manager.ui.screen.UninstallerScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenInstaller = { detail = Detail.INSTALL }
                             )
 
 
@@ -653,6 +671,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         returnFocus = tvReturn,
                         onOpenDetail = {
                             tvReturn.detail = it
+                            if (it == Detail.UNINSTALLER) uninstallerParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -666,7 +685,10 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 ShizukuSettings.setAlwaysShowNavigationBar(it)
                                 alwaysShowNavigationBar = it
                             },
-                            onOpenDetail = { detail = it },
+                            onOpenDetail = {
+                                if (it == Detail.UNINSTALLER) uninstallerParent = null
+                                detail = it
+                            },
                             onRunSetup = onRunSetup,
                             grantedCount = grantedCount,
                             onGrantedCount = { grantedCount = it }

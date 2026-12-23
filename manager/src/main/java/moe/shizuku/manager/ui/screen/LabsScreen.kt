@@ -296,6 +296,7 @@ internal fun labEntries(
     // New tiles go at the end so the colours Apple and Expressive give by position stay put.
     if (mobileRadio) LabEntry(R.string.tab_network_mode, R.string.labs_network_mode_plain, ProtoIcons.netmode, Detail.NETWORK_MODE) else null,
     LabEntry(R.string.tab_permission_history, R.string.labs_plain_permission_history, ProtoIcons.history, Detail.PERMISSION_HISTORY),
+    LabEntry(R.string.tab_uninstaller, R.string.labs_plain_uninstaller, ProtoIcons.trash, Detail.UNINSTALLER),
 )
 
 /** One row of the list: what it is called, what is on it, and where it goes. */

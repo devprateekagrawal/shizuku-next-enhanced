@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -336,14 +337,41 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { m, c ->
     layout(c.maxWidth, pl.height) { pl.place(-p, 0) }
 }
 
+/**
+ * `.dialog .rows`: rows grouped the way each design draws `.rows`. Apple: an inset group on a fill
+ * with 0.5 dp lines; Expressive: separate tinted rows 2 dp apart, 24 dp outer corners; Bento and
+ * One UI: plain rows (their `.rows` matches the dialog card).
+ */
+@Composable
+internal fun PdRows(rows: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    when (LocalDesign.current) {
+        Design.APPLE -> Column(modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(moe.shizuku.manager.ui.component.appleFill())) {
+            rows.forEachIndexed { i, r ->
+                if (i > 0) Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(0.5.dp).background(cs.outlineVariant))
+                Box(Modifier.padding(horizontal = 12.dp)) { r() }
+            }
+        }
+        Design.EXPRESSIVE -> Column(modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val bg = if (cs.background.luminance() < .5f) cs.surfaceContainer else cs.surfaceContainerLowest
+            rows.forEachIndexed { i, r ->
+                val top = if (i == 0) 20.dp else 4.dp
+                val bottom = if (i == rows.lastIndex) 20.dp else 4.dp
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(bg).padding(horizontal = 14.dp)) { r() }
+            }
+        }
+        else -> Column(modifier.fillMaxWidth()) { rows.forEach { it() } }
+    }
+}
+
 /** Body copy in a dialog (`.dialog p`). */
 @Composable
-internal fun PdDialogText(text: String) {
+internal fun PdDialogText(text: String, color: androidx.compose.ui.graphics.Color? = null) {
     // `.dialog p`: 14 px label2 (Apple 13 px), 6 px under it in a form.
     val apple = LocalDesign.current == Design.APPLE
     Text(
         text, fontSize = if (apple) 13.sp else 14.sp, lineHeight = if (apple) 18.sp else 19.6.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = if (apple) TextAlign.Center else TextAlign.Start,
         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
     )
