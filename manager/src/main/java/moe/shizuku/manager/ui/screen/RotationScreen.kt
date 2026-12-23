@@ -271,7 +271,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     // One UI (prototype `rotation`): stopped note, the feature switch with the stock note,
     // search, All / Configured, then one "Per app" group whose value is the app's mode.
-    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+    if (!LocalWatch.current) {
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_rotation)) },

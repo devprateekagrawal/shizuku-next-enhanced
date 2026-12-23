@@ -408,7 +408,7 @@ fun ManageScreen(
 
     // One UI (prototype `appops`): large title, the stopped note, a note, the page's search and
     // one grouped list; filter and sort live in the header's sheet, touch and hold selects.
-    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
+    if (!LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(

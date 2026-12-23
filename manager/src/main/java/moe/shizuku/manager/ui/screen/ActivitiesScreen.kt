@@ -370,7 +370,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ?.let { appLabel(pm, it) } ?: packageName.orEmpty()
     }
 
-    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+    if (!LocalWatch.current) {
         var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
         DisposableEffect(Unit) {
             val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
