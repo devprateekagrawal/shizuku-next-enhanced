@@ -48,6 +48,7 @@ import moe.shizuku.manager.ui.component.ProtoRow
 import moe.shizuku.manager.ui.component.protoAvatarSize
 import moe.shizuku.manager.ui.screen.PdBtn
 import moe.shizuku.manager.ui.screen.PdDialog
+import moe.shizuku.manager.ui.screen.PdRows
 import moe.shizuku.manager.ui.screen.PdDialogText
 import moe.shizuku.manager.ui.screen.PdPreview
 import moe.shizuku.manager.ui.screen.failureReason
@@ -261,19 +262,21 @@ class InstallIntentActivity : FragmentActivity() {
                 return@PdDialog
             }
             if (stage == Stage.BAD) {
-                PdDialogText(stringResource(R.string.inst_intent_bad, fileName))
+                PdDialogText(stringResource(R.string.inst_intent_bad, fileName), color = MaterialTheme.colorScheme.error)
                 return@PdDialog
             }
             if (d != null) {
-                ProtoRow(
-                    label, plain = d.packageName,
-                    lead = {
-                        val color = seedColor
-                        if (color != null) ProtoAvatar(label, color)
-                        else ProtoAvatar(label, MaterialTheme.colorScheme.primary) { AppIcon(d.packageName, size = protoAvatarSize()) }
-                    },
-                    padding = PaddingValues(vertical = 6.dp)
-                )
+                PdRows(listOf<@Composable () -> Unit>({
+                    ProtoRow(
+                        label, plain = d.packageName,
+                        lead = {
+                            val color = seedColor
+                            if (color != null) ProtoAvatar(label, color)
+                            else ProtoAvatar(label, MaterialTheme.colorScheme.primary) { AppIcon(d.packageName, size = protoAvatarSize()) }
+                        },
+                        padding = PaddingValues(vertical = 6.dp)
+                    )
+                }))
                 val size = picked?.size ?: seedSize
                 val kv = buildList {
                     add(stringResource(R.string.inst_kv_file) to fileName)

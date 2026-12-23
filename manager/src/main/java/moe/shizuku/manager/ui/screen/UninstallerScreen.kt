@@ -246,6 +246,9 @@ internal fun UninstallerScreen(bottomPadding: Dp, onBack: () -> Unit, onOpenInst
             }
         )
         val listState = rememberLazyListState()
+        // The result note is a new first item: the list keeps "intro" in place and would leave the
+        // note scrolled off the top, so go to the top when it appears.
+        LaunchedEffect(done) { if (done != null) listState.scrollToItem(0) }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize(), state = listState,
@@ -429,12 +432,17 @@ internal fun UninstallDialog(
     }
 
     when (stage) {
+        // Prototype `uninst-run`: the same dialog (title + app row), a "Removing…" line and a bar, no buttons.
         UnStage.RUNNING -> PdDialog(
-            title = stringResource(R.string.un_removing, app.label),
+            title = stringResource(R.string.un_dialog_title, app.label),
             onDismiss = {}, dismissLabel = "", buttons = emptyList()
         ) {
-            PdDialogText(command)
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp))
+            PdRows(listOf<@Composable () -> Unit>({ UnDialogApp(app) }))
+            Text(
+                stringResource(R.string.un_removing, app.label), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp))
         }
         UnStage.FAILED -> {
             val admin = output.contains("DEVICE_POLICY_MANAGER")
@@ -456,7 +464,9 @@ internal fun UninstallDialog(
                     })
                 }
             ) {
-                PdDialogText(text)
+                // Prototype `uninst-err`: the app row, the reason in red, then Android's output.
+                PdRows(listOf<@Composable () -> Unit>({ UnDialogApp(app) }))
+                DialogWarn(text)
                 PdPreview(stringResource(R.string.inst_output), output)
             }
         }
@@ -482,45 +492,60 @@ internal fun UninstallDialog(
             confirmDanger = true,
             onConfirm = { if (critical) stage = UnStage.CONFIRM else run() }
         ) {
-            val sizeText = app.size?.let { Formatter.formatShortFileSize(context, it) }
-            ProtoRow(
-                app.label, plain = listOfNotNull(app.packageName, sizeText).joinToString(" · "),
-                lead = {
-                    if (app.color != null) ProtoAvatar(app.label, app.color)
-                    else ProtoAvatar(app.label, MaterialTheme.colorScheme.primary) { AppIcon(app.packageName, size = protoAvatarSize()) }
-                },
-                padding = PaddingValues(vertical = 6.dp)
-            )
+            PdRows(listOf<@Composable () -> Unit>({ UnDialogApp(app) }))
             if (isRefused) DialogWarn(stringResource(R.string.un_refused_shell))
             else if (critical) DialogWarn(
                 stringResource(if (isTelephony(app.packageName)) R.string.un_critical_calls else R.string.un_critical_android, app.label)
             )
-            ProtoRow(
-                stringResource(R.string.un_keep), plain = stringResource(R.string.un_keep_plain),
-                onClick = { keep = !keep }, padding = PaddingValues(vertical = 8.dp)
-            ) { ExpressiveSwitch(checked = keep, onCheckedChange = { keep = it }) }
-            ProtoRow(
-                stringResource(R.string.un_this_user),
-                plain = stringResource(if (app.system) R.string.un_this_user_sys else R.string.un_this_user_app),
-                lead = { PdRadio(!allUsers || app.system) },
-                onClick = { allUsers = false }, padding = PaddingValues(vertical = 8.dp)
-            )
-            ProtoRow(
-                stringResource(R.string.un_all_users),
-                plain = stringResource(if (app.system) R.string.un_all_users_sys else R.string.un_all_users_app),
-                lead = { PdRadio(allUsers && !app.system) },
-                onClick = if (app.system) null else ({ allUsers = true }),
-                padding = PaddingValues(vertical = 8.dp),
-                modifier = if (app.system) Modifier.alpha(0.45f) else Modifier
-            )
+            PdRows(listOf<@Composable () -> Unit>(
+            {
+                ProtoRow(
+                    stringResource(R.string.un_keep), plain = stringResource(R.string.un_keep_plain),
+                    onClick = { keep = !keep }, padding = PaddingValues(vertical = 8.dp)
+                ) { ExpressiveSwitch(checked = keep, onCheckedChange = { keep = it }) }
+            },
+            {
+                ProtoRow(
+                    stringResource(R.string.un_this_user),
+                    plain = stringResource(if (app.system) R.string.un_this_user_sys else R.string.un_this_user_app),
+                    lead = { PdRadio(!allUsers || app.system) },
+                    onClick = { allUsers = false }, padding = PaddingValues(vertical = 8.dp)
+                )
+            },
+            {
+                ProtoRow(
+                    stringResource(R.string.un_all_users),
+                    plain = stringResource(if (app.system) R.string.un_all_users_sys else R.string.un_all_users_app),
+                    lead = { PdRadio(allUsers && !app.system) },
+                    onClick = if (app.system) null else ({ allUsers = true }),
+                    padding = PaddingValues(vertical = 8.dp),
+                    modifier = if (app.system) Modifier.alpha(0.45f) else Modifier
+                )
+            }
+            ))
             PdPreview(stringResource(R.string.un_this_runs), command)
         }
     }
 }
 
+/** The app at the top of the uninstall dialog: avatar, name, package · size. */
+@Composable
+private fun UnDialogApp(app: UnApp) {
+    val context = LocalContext.current
+    val sizeText = app.size?.let { Formatter.formatShortFileSize(context, it) }
+    ProtoRow(
+        app.label, plain = listOfNotNull(app.packageName, sizeText).joinToString(" · "),
+        lead = {
+            if (app.color != null) ProtoAvatar(app.label, app.color)
+            else ProtoAvatar(app.label, MaterialTheme.colorScheme.primary) { AppIcon(app.packageName, size = protoAvatarSize()) }
+        },
+        padding = PaddingValues(vertical = 6.dp)
+    )
+}
+
 @Composable
 private fun DialogWarn(text: String) {
-    Text(text, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+    Text(text, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
 }
 
 private fun openAdminSettings(context: Context) {

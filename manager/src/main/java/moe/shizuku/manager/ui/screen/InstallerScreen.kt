@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -578,11 +579,14 @@ internal fun InstallerScreen(
                 item("options") {
                     val sdkOk = seed == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                     val release = if (seed != null) "12" else Build.VERSION.RELEASE
+                    // Prototype `inst-down`: the option that unblocks an older package is set in bold.
+                    val dd = details
+                    val olderPkg = dd != null && !bad && dd.versionCode > 0 && installed?.versionCode != null && dd.versionCode < installed!!.versionCode!!
                     ProtoGroup(
                         title = stringResource(R.string.install_options_heading),
                         rows = listOf(
                             { OptionRow(R.string.install_replace, stringResource(R.string.install_replace_desc), options.replace, !running) { options = options.copy(replace = it) } },
-                            { OptionRow(R.string.install_downgrade, stringResource(R.string.install_downgrade_desc), options.downgrade, !running) { options = options.copy(downgrade = it) } },
+                            { OptionRow(R.string.install_downgrade, stringResource(R.string.install_downgrade_desc), options.downgrade, !running, strong = olderPkg) { options = options.copy(downgrade = it) } },
                             { OptionRow(R.string.install_grant_all, stringResource(R.string.install_grant_all_desc), options.grantAll, !running) { options = options.copy(grantAll = it) } },
                             { OptionRow(R.string.install_allow_test, stringResource(R.string.install_allow_test_desc), options.allowTest, !running) { options = options.copy(allowTest = it) } },
                             { OptionRow(R.string.install_keep_running, stringResource(R.string.install_keep_running_desc), options.keepRunning, !running) { options = options.copy(keepRunning = it) } },
@@ -822,8 +826,8 @@ internal fun InstallerScreen(
 
 /** A switch row of the options groups. */
 @Composable
-private fun OptionRow(label: Int, plain: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    ProtoRow(stringResource(label), plain = plain, onClick = if (enabled) ({ onChange(!checked) }) else null) {
+private fun OptionRow(label: Int, plain: String, checked: Boolean, enabled: Boolean, strong: Boolean = false, onChange: (Boolean) -> Unit) {
+    ProtoRow(stringResource(label), plain = plain, labelWeight = if (strong) FontWeight.Bold else null, onClick = if (enabled) ({ onChange(!checked) }) else null) {
         ExpressiveSwitch(checked = checked, onCheckedChange = if (enabled) onChange else null, enabled = enabled)
     }
 }
@@ -841,6 +845,7 @@ private fun DetailsGroup(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val unknown = installed != null && installed.versionName == null && installed.versionCode == null
+    val older = !unknown && installed != null && d.versionCode > 0 && installed.versionCode != null && d.versionCode < installed.versionCode
     val compare = when {
         installed == null -> stringResource(R.string.install_details_not_installed_note)
         unknown -> stringResource(R.string.install_details_unknown_note)
@@ -863,7 +868,7 @@ private fun DetailsGroup(
         }
         add { ProtoRow(stringResource(R.string.install_details_version)) { ProtoValue(d.versionName ?: d.versionCode.toString()) } }
         add {
-            ProtoRow(stringResource(R.string.install_details_installed), plain = compare) {
+            ProtoRow(stringResource(R.string.install_details_installed), plain = compare, plainColor = if (older) cs.error else null) {
                 ProtoValue(
                     installed?.versionName ?: installed?.versionCode?.toString()
                     ?: stringResource(if (installed == null) R.string.install_details_not_installed else R.string.install_details_unknown)
