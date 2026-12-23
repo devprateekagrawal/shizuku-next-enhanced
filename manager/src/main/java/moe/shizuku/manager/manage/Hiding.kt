@@ -15,16 +15,21 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.inputmethod.InputMethodManager
 import androidx.annotation.StringRes
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.accessibility.canonicalAccessibilityId
 import moe.shizuku.manager.utils.runShellCommand
+import moe.shizuku.manager.start.writeGlobalSetting
 import rikka.shizuku.Shizuku
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import java.util.concurrent.ConcurrentHashMap
+import moe.shizuku.manager.utils.ShizukuSystemApis
+import moe.shizuku.manager.utils.UserHandleCompat
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -125,6 +130,19 @@ enum class Signal(
     VPN(
         R.string.hiding_signal_vpn,
         emptyList()
+    ),
+
+    /**
+     * The keyboard in use, when it is one some apps refuse to work with.
+     *
+     * Carries no keys for the same reason as [VPN]: the value to write depends on a keyboard the
+     * user picks, so it is not a fixed lie. Hiding switches `default_input_method` to that safe
+     * keyboard and, in the stronger mode, also takes the custom one out of
+     * `enabled_input_methods`. See [Hiding.hideKeyboard].
+     */
+    CUSTOM_KEYBOARD(
+        R.string.hiding_signal_custom_keyboard,
+        emptyList()
     )
 }
 
@@ -151,9 +169,11 @@ object Hiding {
     private const val PREF_PREFIX_APPS = "hiding_apps_"
     private const val PREF_PAUSED = "hiding_paused"
     private const val PREF_DISABLED = "hiding_disabled_signals"
+    private const val PREF_MASTER_SAVED = "hiding_master_saved_signals"
     private const val PREF_HIDDEN_KEYS = "hiding_hidden_keys"
     private const val PREF_HIDDEN_SINCE = "hiding_since"
     private const val PREF_RESTART_ON_OPEN = "hiding_restart_on_open"
+    private const val PREF_DROP_COMPUTERS = "hiding_drop_computers"
 
     /**
      * Per-app recovery grace, in minutes, stored as a set of `package\u001fminutes` entries.
@@ -174,6 +194,15 @@ object Hiding {
 
     /** The two fixed choices the grace picker offers before "last used" and "custom". */
     val GRACE_PRESETS = listOf(5, 10)
+
+    /**
+     * The grace an app gets when it is first put on a list. The user can still pick Off, 5, 10 or
+     * Custom for it afterwards; a value they picked, Off included, is never replaced by this.
+     */
+    const val GRACE_DEFAULT_MINUTES = 10
+
+    /** Set once the apps listed before the default existed have been given it. */
+    private const val PREF_GRACE_DEFAULT_DONE = "hiding_grace_default_done"
 
     const val ACTION_RESTORE_HIDING = "moe.shizuku.manager.action.RESTORE_HIDING"
     const val ACTION_RESUME_HIDING = "moe.shizuku.manager.action.RESUME_HIDING"
@@ -249,6 +278,7 @@ object Hiding {
      */
     fun isHidden(signal: Signal): Boolean = when (signal) {
         Signal.VPN -> vpnTakenDown()
+        Signal.CUSTOM_KEYBOARD -> keyboardHidden()
         else -> signal.keys.all { key ->
             if (isRedacted(key)) key.id in hiddenKeys() else readKey(key) == key.hidden
         }
@@ -358,6 +388,34 @@ object Hiding {
             .apply()
     }
 
+    /**
+     * The Hiding screen's one switch: on while any mode is on.
+     *
+     * There is no switch of its own underneath, because the modes already are the switches and a
+     * second one over them would be a third state to explain. Turning it off turns every mode off
+     * and remembers which were on; turning it on brings back exactly those (all of them when
+     * nothing was remembered), so one flip off and on again leaves the screen as it was.
+     */
+    fun isOn(): Boolean = Signal.entries.any { isSignalEnabled(it) }
+
+    fun setOn(on: Boolean) {
+        val prefs = ShizukuSettings.getPreferences()
+        if (on) {
+            val saved = prefs.getStringSet(PREF_MASTER_SAVED, emptySet()).orEmpty()
+            val restore = Signal.entries.map { it.name }.filter { saved.isEmpty() || it in saved }
+            prefs.edit()
+                .putStringSet(PREF_DISABLED, Signal.entries.map { it.name }.filter { it !in restore }.toSet())
+                .remove(PREF_MASTER_SAVED)
+                .apply()
+        } else {
+            val enabled = Signal.entries.filter { isSignalEnabled(it) }.map { it.name }.toSet()
+            prefs.edit()
+                .putStringSet(PREF_MASTER_SAVED, enabled)
+                .putStringSet(PREF_DISABLED, Signal.entries.map { it.name }.toSet())
+                .apply()
+        }
+    }
+
     private fun disabledSignals(): Set<String> =
         ShizukuSettings.getPreferences().getStringSet(PREF_DISABLED, emptySet()).orEmpty().toSet()
 
@@ -395,16 +453,32 @@ object Hiding {
         ShizukuSettings.getPreferences().edit().putBoolean(PREF_RESTART_ON_OPEN, enabled).apply()
     }
 
+    /**
+     * Whether [dropComputerConnections] runs before a listed app opens. On by default: it is what
+     * let PayZapp open while a computer was connected, and it only costs Shizuku a restart it was
+     * getting anyway from the hide.
+     */
+    fun isDropComputersEnabled(): Boolean =
+        ShizukuSettings.getPreferences().getBoolean(PREF_DROP_COMPUTERS, true)
+
+    fun setDropComputers(enabled: Boolean) {
+        ShizukuSettings.getPreferences().edit().putBoolean(PREF_DROP_COMPUTERS, enabled).apply()
+    }
+
     // ---- recovery grace ----------------------------------------------------------
 
     /**
-     * The whole per-app grace table, package to minutes.
+     * The whole per-app grace table, package to minutes, including apps the user set to Off (0).
      *
-     * A grace of 0 is the same as not being in the table and is stored as absence, so the common
-     * case - no grace anywhere - is an empty set and the behaviour that was there before this
-     * feature: the settings go back the moment the app is no longer in front.
+     * Off is written down as 0 rather than left out, so "the user chose Off" stays apart from
+     * "this app was never given a grace" - only the second gets [GRACE_DEFAULT_MINUTES].
      */
-    private fun graceTable(): Map<String, Int> =
+    private fun graceTable(): Map<String, Int> {
+        giveDefaultGraceOnce()
+        return readGraceTable()
+    }
+
+    private fun readGraceTable(): Map<String, Int> =
         ShizukuSettings.getPreferences().getStringSet(PREF_GRACE_MINUTES, emptySet())
             .orEmpty()
             .mapNotNull { entry ->
@@ -412,23 +486,46 @@ object Hiding {
                 if (at <= 0) return@mapNotNull null
                 val pkg = entry.substring(0, at)
                 val minutes = entry.substring(at + 1).toIntOrNull() ?: return@mapNotNull null
-                if (minutes <= 0) null else pkg to minutes.coerceAtMost(GRACE_MINUTES_MAX)
+                pkg to minutes.coerceIn(0, GRACE_MINUTES_MAX)
             }
             .toMap()
 
-    /** The grace this app is given, in minutes; 0 means the old behaviour of an immediate restore. */
-    fun graceMinutesFor(packageName: String): Int = graceTable()[packageName] ?: 0
-
-    fun setGraceMinutesFor(packageName: String, minutes: Int) {
-        val clamped = minutes.coerceIn(0, GRACE_MINUTES_MAX)
-        val entries = graceTable().toMutableMap()
-        if (clamped <= 0) entries.remove(packageName) else entries[packageName] = clamped
+    private fun writeGraceTable(entries: Map<String, Int>) {
         ShizukuSettings.getPreferences().edit()
             .putStringSet(
                 PREF_GRACE_MINUTES,
                 entries.map { (pkg, m) -> "$pkg$GRACE_SEP$m" }.toSet()
             )
             .apply()
+    }
+
+    /**
+     * One time only: apps that were already listed before the default existed and have no grace
+     * get [GRACE_DEFAULT_MINUTES], as if they had just been added. Before this, Off was stored as
+     * absence, so an app with no entry is treated as never set.
+     */
+    private fun giveDefaultGraceOnce() {
+        val prefs = ShizukuSettings.getPreferences()
+        if (prefs.getBoolean(PREF_GRACE_DEFAULT_DONE, false)) return
+        val entries = readGraceTable().toMutableMap()
+        appsOnAnyList().forEach { pkg -> entries.putIfAbsent(pkg, GRACE_DEFAULT_MINUTES) }
+        writeGraceTable(entries)
+        prefs.edit().putBoolean(PREF_GRACE_DEFAULT_DONE, true).apply()
+    }
+
+    /** The grace this app is given, in minutes; 0 means the old behaviour of an immediate restore. */
+    fun graceMinutesFor(packageName: String): Int = graceTable()[packageName] ?: 0
+
+    fun setGraceMinutesFor(packageName: String, minutes: Int) {
+        val entries = graceTable().toMutableMap()
+        entries[packageName] = minutes.coerceIn(0, GRACE_MINUTES_MAX)
+        writeGraceTable(entries)
+    }
+
+    /** A newly listed app gets the default grace, unless the user already picked one for it. */
+    private fun giveDefaultGraceIfNew(packageName: String) {
+        val entries = graceTable()
+        if (packageName !in entries) setGraceMinutesFor(packageName, GRACE_DEFAULT_MINUTES)
     }
 
     /**
@@ -510,6 +607,25 @@ object Hiding {
     private fun primaryGraceApp(): String? =
         graceDeadlines.maxByOrNull { it.value }?.key
 
+    /** Set only by [debugHold]: a debug capture's hold that the watch's passes leave alone. */
+    @Volatile
+    private var debugPinned = false
+
+    /**
+     * Debug captures only (DebugNav): hold [packageName] with [leftMillis] of grace to run, kept
+     * through the watch's passes; null ends a hold an earlier capture left.
+     */
+    fun debugHold(packageName: String?, leftMillis: Long) {
+        if (packageName == null) {
+            if (debugPinned) { debugPinned = false; endGraceNow() }
+            return
+        }
+        debugPinned = true
+        graceDeadlines[packageName] = SystemClock.elapsedRealtime() + leftMillis
+        sessionStart[packageName] = System.currentTimeMillis()
+        graceActiveInFront = false
+    }
+
     /** Whether a grace is holding the settings off for an app that is not in front right now. */
     fun graceHolding(): Boolean =
         primaryGraceApp() != null && !graceActiveInFront && graceRemainingMillis() > 0L
@@ -540,6 +656,7 @@ object Hiding {
      * for the server back.
      */
     fun endGraceNow() {
+        if (debugPinned) return
         graceDeadlines.clear()
         sessionStart.clear()
         graceActiveInFront = false
@@ -587,7 +704,7 @@ object Hiding {
         // app's own last use: that is the moment the app is really gone and the server can come
         // straight back for it. The boundary is kept past the prune, so a stale report that names the
         // closed app again cannot re-arm it while another app's grace still holds.
-        graceDeadlines.entries.removeAll { (pkg, until) ->
+        if (!debugPinned) graceDeadlines.entries.removeAll { (pkg, until) ->
             until <= now || closedByUserSince(pkg, sessionStartFor(pkg))
         }
         // The held apps, plus the genuine foreground when it is one we hide for even at grace 0.
@@ -648,8 +765,22 @@ object Hiding {
      * where a watch that cannot see is still better than no watch - and where the transport
      * lists are refused for exactly this reason.
      */
-    fun foregroundPackage(): String? =
-        if (hasUsageAccess()) foregroundFromUsage() else foregroundFromShell()
+    fun foregroundPackage(): String? {
+        if (!hasUsageAccess()) return foregroundFromShell()
+        if (!hasOtherUser()) return foregroundFromUsage()
+
+        // Usage events are answered for this app's user only. With a work profile, an app in
+        // that profile can be in front while the events name nothing, so the shell is asked:
+        // its line names both the package and the user. A failed read falls back to the events.
+        return foregroundFromShell() ?: foregroundFromUsage()
+    }
+
+    /** Whether another Android user, such as a work profile, holds apps. */
+    private fun hasOtherUser(): Boolean =
+        ShizukuSystemApis.getUsers().any { it.id != UserHandleCompat.myUserId() }
+
+    /** The Android user of the app in front, as far as the last read could tell. */
+    fun foregroundUser(): Int = cachedForegroundUser ?: UserHandleCompat.myUserId()
 
     /**
      * The activity last resumed and not paused since, as far as the usage events say.
@@ -716,7 +847,12 @@ object Hiding {
      */
     private var settledUntil = 0L
     private var settledTop: TopActivity? = null
+    @Volatile
     private var cachedForeground: String? = null
+    // The user the cached foreground belongs to. Usage events are the calling user's; the
+    // shell's activity line names the user, which is what a work profile app needs.
+    @Volatile
+    private var cachedForegroundUser: Int? = null
 
     /**
      * When the app the last foreground read named was resumed, or null when that read was live
@@ -754,6 +890,9 @@ object Hiding {
         settledUntil = maxOf(since, settleBefore)
         settledTop = settled
         cachedForeground = top?.packageName
+        // Usage events are answered for the user this app runs as, so that is the user they
+        // describe.
+        cachedForegroundUser = UserHandleCompat.myUserId()
         foregroundResumedAt = top?.resumedAt?.takeIf { it > 0L }
         return cachedForeground
     }
@@ -774,12 +913,14 @@ object Hiding {
         ) ?: return null
 
         // topResumedActivity=ActivityRecord{91967062 u0 com.example/.MainActivity t429}
+        cachedForegroundUser = FOREGROUND_USER.find(line)?.groupValues?.get(1)?.toIntOrNull()
         return FOREGROUND.find(line)?.groupValues?.get(1)
     }
 
     private const val FIRST_LOOK_BACK_MILLIS = 10 * 60 * 1000L
 
     private val FOREGROUND = Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""")
+    private val FOREGROUND_USER = Regex("""\bu(\d+)\s+""")
 
     /**
      * One pass of the rule: the app in front decides.
@@ -837,7 +978,24 @@ object Hiding {
         // The observed app in front, plus - once an app leaves - every app a grace is still holding
         // the settings off for, until each one's grace runs out or the user is seen to close it.
         // A set, so several listed apps open together each keep their own hold at once.
-        val held = activeWithGrace(observedInFront)
+        val graceHeld = activeWithGrace(observedInFront)
+        // No app in front at all is not an app leaving. Some apps (Pehchaan's face check, a
+        // system dialog over a banking app) leave the platform reporting nothing for a few
+        // seconds while they are still on screen; ending the hide there put debugging back on
+        // and the app caught it a moment later. So the app last hidden for is held on through a
+        // short run of "nothing", unless the user is seen closing it. A real other app or the
+        // launcher in front still ends the hide at once.
+        val now = SystemClock.elapsedRealtime()
+        if (observedInFront != null && observedInFront in graceHeld) {
+            lastFrontApp = observedInFront to now
+        }
+        val front = lastFrontApp
+        val nothingHeld = if (foreground == null && front != null &&
+            now - front.second < NOTHING_IN_FRONT_HOLD_MS &&
+            !closedByUserSince(front.first, sessionStartFor(front.first))
+        ) front.first else null
+        if (foreground != null && foreground != front?.first) lastFrontApp = null
+        val held = if (nothingHeld != null) graceHeld + nothingHeld else graceHeld
         // An app this app just launched still counts as active for the hiding itself until the
         // platform names it, so the hide is in place before the app reads the settings - but the
         // opening hold does not arm a grace above.
@@ -869,7 +1027,13 @@ object Hiding {
             val wanted = active.any { it in apps }
             when {
                 wanted -> {
-                    if (!isHidden(signal)) hide(signal)
+                    if (!isHidden(signal)) {
+                        if (signal in hiddenThisSession && cameBackWarned.add(signal)) {
+                            Diag.warn(TAG, "${signal.name} came back on while hidden for $displayApp; hiding it again")
+                        }
+                        hide(signal)
+                    }
+                    if (isHidden(signal)) hiddenThisSession.add(signal)
                     // Only a signal that is really hidden names the app, so the notification says
                     // what is true rather than what was asked for.
                     if (isHidden(signal)) hidingFor = displayApp
@@ -905,6 +1069,8 @@ object Hiding {
         lastHidingFor = hidingFor
 
         if (hidingFor == null) {
+            hiddenThisSession.clear()
+            cameBackWarned.clear()
             // Nothing is held, so a grace still counting down is holding nothing off and only
             // keeping the server from coming back. End it here as well as on close and expiry.
             endGraceNow()
@@ -913,6 +1079,18 @@ object Hiding {
         }
         return hidingFor
     }
+
+    /** The app last seen in front while hidden for, and when, for [NOTHING_IN_FRONT_HOLD_MS]. */
+    private var lastFrontApp: Pair<String, Long>? = null
+
+    /** How long a hide is held on while the platform reports no app in front at all. */
+    private const val NOTHING_IN_FRONT_HOLD_MS = 15_000L
+
+    /** Signals seen hidden since the hide began, so one that turns back on by itself is noticed. */
+    private val hiddenThisSession = mutableSetOf<Signal>()
+
+    /** Signals already reported as coming back on, so the log says it once per hide. */
+    private val cameBackWarned = mutableSetOf<Signal>()
 
     /** The app the last pass hid for, so the pass that lets go can say why. */
     private var lastHidingFor: String? = null
@@ -992,15 +1170,55 @@ object Hiding {
      * it the only thing that could have put the setting back. Measured rather than guessed - with
      * Shizuku started over wireless debugging, hiding it left three writes unwritten and the
      * server dead, the watchdog brought the server back, and the next pass killed it again.
+     *
+     * Which toggle that is comes from the transport the start actually used, not from the method
+     * that was asked for: a wireless start in TCP mode reaches adbd over the classic port, and
+     * that port rides on USB debugging. A start without Wi-Fi follows the same rule for the
+     * transport it recorded; only when no transport was recorded are both toggles refused, since
+     * either could be the one carrying the server.
      */
-    fun carriesSession(signal: Signal): Boolean = !hasUsageAccess() && when (signal) {
-        Signal.WIRELESS_DEBUGGING ->
-            runningStartMethod() == ShizukuSettings.StartMethod.WIRELESS
+    fun carriesSession(signal: Signal): Boolean =
+        !hasUsageAccess() && carriesSignal(
+            signal,
+            runningStartMethod(),
+            ShizukuSettings.getLastAdbTransport()
+        )
 
-        Signal.USB_DEBUGGING ->
-            runningStartMethod() == ShizukuSettings.StartMethod.USB
+    /**
+     * The transport rule behind [carriesSession], split out so it can be decided without a device.
+     *
+     * [method] is how the running server was started and [transport] is the transport its start
+     * recorded. A method that did not come over ADB has no toggle to protect. An unknown
+     * transport falls back to the method's own toggle, or to both toggles for a start without
+     * Wi-Fi, so an older record cannot turn the guard off.
+     */
+    internal fun carriesSignal(signal: Signal, method: Int, transport: Int): Boolean {
+        if (signal != Signal.USB_DEBUGGING && signal != Signal.WIRELESS_DEBUGGING) return false
+        if (method != ShizukuSettings.StartMethod.USB &&
+            method != ShizukuSettings.StartMethod.WIRELESS &&
+            method != ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+        ) {
+            return false
+        }
+        // A start without Wi-Fi can use either port: the classic one on Android 17, the
+        // wireless one on older platforms. The running server only needs the toggle behind
+        // the port it actually used, so the recorded transport decides. With no record, both
+        // are refused because either one could be the one carrying the server.
+        if (method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) {
+            return when (transport) {
+                ShizukuSettings.ADB_TRANSPORT_TCP -> signal == Signal.USB_DEBUGGING
+                ShizukuSettings.ADB_TRANSPORT_TLS -> signal == Signal.WIRELESS_DEBUGGING
+                else -> true
+            }
+        }
 
-        else -> false
+        val onClassicPort = when (transport) {
+            ShizukuSettings.ADB_TRANSPORT_TCP -> true
+            ShizukuSettings.ADB_TRANSPORT_TLS -> false
+            // No start of ours recorded a transport: judge it by the method it used.
+            else -> method == ShizukuSettings.StartMethod.USB
+        }
+        return signal == if (onClassicPort) Signal.USB_DEBUGGING else Signal.WIRELESS_DEBUGGING
     }
 
     /**
@@ -1023,6 +1241,7 @@ object Hiding {
         val apps = appsFor(signal).toMutableSet()
         if (listed) apps.add(packageName) else apps.remove(packageName)
         ShizukuSettings.getPreferences().edit().putStringSet(appsPref(signal), apps).apply()
+        if (listed) giveDefaultGraceIfNew(packageName)
         // Changing a list is asking for the rule to run, so it also ends a suspension.
         setPaused(false)
         return appsFor(signal).contains(packageName) == listed
@@ -1055,6 +1274,10 @@ object Hiding {
      * back, before the app had even drawn.
      */
     fun openWithHiding(signal: Signal, packageName: String): Boolean {
+        // The hold first, so the server dying in the drop is not restarted under the app.
+        openingRef.set(packageName to System.currentTimeMillis())
+        runCatching { dropComputerConnections(packageName) }
+            .onFailure { Diag.warn(TAG, "drop computer connections failed", it) }
         val hidden = hide(signal)
 
         val intent = ShizukuApplication.appContext.packageManager
@@ -1094,6 +1317,81 @@ object Hiding {
 
     /** Whether [packageName] is the app a hide-then-open is waiting for. */
     fun isOpening(packageName: String): Boolean = openingPackage() == packageName
+
+    /**
+     * Drops every computer that is connected over adb, before a listed app opens.
+     *
+     * Some apps (HDFC PayZapp, measured on a OnePlus 13R) refuse to open while a computer holds
+     * a live adb connection, even with every debugging setting hidden, and do not mind wireless
+     * debugging merely being on. Nothing from here can close one connection: the only way is to
+     * stop adbd, which happens when both debugging toggles are off. So both go to 0, this waits
+     * for the Shizuku server to go with adbd (it is the sign adbd is down), and both are put back
+     * to what the shell read before. Shizuku's server goes down too; the hold the caller has
+     * already taken keeps the watchdog from fighting it, and the watch starts it again once the
+     * app is closed.
+     *
+     * Best effort: a computer that was connected can reconnect by itself a few seconds later.
+     * Skipped when there is no shell, because then adbd's state cannot be read to put it back.
+     */
+    fun dropComputerConnections(packageName: String) {
+        if (!isDropComputersEnabled()) return
+        if (!shellAvailable()) {
+            Diag.info(TAG, "drop computer connections: skipped, no shell to read adb state")
+            return
+        }
+        val usb = runShellCommand("settings get global adb_enabled")?.trim()
+        val wifi = runShellCommand("settings get global adb_wifi_enabled")?.trim()
+        if (usb == null || wifi == null) {
+            Diag.info(TAG, "drop computer connections: skipped, adb state unreadable")
+            return
+        }
+        // A toggle this app's list hides anyway is hidden here, through the normal hide, so its
+        // original is recorded while it is still on and it stays off. Turning it back on for a
+        // moment and hiding it again straight after is what left wireless debugging coming back
+        // on by itself while PayZapp was open: the platform was still acting on the "on".
+        val hideUsb = willHide(Signal.USB_DEBUGGING, packageName)
+        val hideWifi = willHide(Signal.WIRELESS_DEBUGGING, packageName)
+        val context = ShizukuApplication.appContext
+        val started = SystemClock.elapsedRealtime()
+        var off = true
+        if (hideWifi) off = runCatching { hide(Signal.WIRELESS_DEBUGGING) }.getOrDefault(false) and off
+        else off = context.writeGlobalSetting("adb_wifi_enabled", 0) and off
+        if (hideUsb) off = runCatching { hide(Signal.USB_DEBUGGING) }.getOrDefault(false) and off
+        else off = context.writeGlobalSetting("adb_enabled", 0) and off
+        if (!off) {
+            Diag.warn(TAG, "drop computer connections: debugging write refused")
+        }
+        while (shellAvailable() && SystemClock.elapsedRealtime() - started < DROP_WAIT_MS) {
+            SystemClock.sleep(DROP_POLL_MS)
+        }
+        val down = !shellAvailable()
+        val putBack = mutableListOf<String>()
+        if ((!hideWifi && wifi == "1") || (!hideUsb && usb == "1")) {
+            // Short gap so adbd is really stopped before it is asked to start again.
+            SystemClock.sleep(DROP_SETTLE_MS)
+            if (!hideWifi && wifi == "1") {
+                context.writeGlobalSetting("adb_wifi_enabled", 1); putBack += "wifi"
+            }
+            if (!hideUsb && usb == "1") {
+                context.writeGlobalSetting("adb_enabled", 1); putBack += "usb"
+            }
+        }
+        Diag.info(
+            TAG,
+            "drop computer connections: adbd ${if (down) "stopped" else "NOT stopped"} " +
+                "in ${SystemClock.elapsedRealtime() - started} ms, was usb=$usb wifi=$wifi, " +
+                "left hidden ${listOfNotNull("usb".takeIf { hideUsb }, "wifi".takeIf { hideWifi }).ifEmpty { listOf("none") }.joinToString(",")}, " +
+                "put back ${putBack.ifEmpty { listOf("none") }.joinToString(",")}"
+        )
+    }
+
+    /** Whether the hide for [packageName] is going to hide [signal]: the same test [hideAllFor] uses. */
+    private fun willHide(signal: Signal, packageName: String): Boolean =
+        isSignalEnabled(signal) && packageName in appsFor(signal) && !carriesSession(signal)
+
+    private const val DROP_WAIT_MS = 3_000L
+    private const val DROP_POLL_MS = 100L
+    private const val DROP_SETTLE_MS = 300L
 
     /**
      * Hides every signal whose list names [packageName], and takes the hold that keeps them
@@ -1301,6 +1599,7 @@ object Hiding {
         }
 
         if (signal == Signal.VPN) return takeVpnDown()
+        if (signal == Signal.CUSTOM_KEYBOARD) return hideKeyboard()
         if (isHidden(signal)) return true
 
         val saved = originals(signal)
@@ -1337,6 +1636,7 @@ object Hiding {
      */
     fun restore(signal: Signal): Boolean {
         if (signal == Signal.VPN) return bringVpnBack()
+        if (signal == Signal.CUSTOM_KEYBOARD) return bringKeyboardBack()
 
         val saved = originals(signal)
         var applied = true
@@ -1381,7 +1681,7 @@ object Hiding {
                 return@forEach
             }
 
-            if (!writeKey(key, restoreTo)) {
+            if (!writeKey(key, restoreTo, restoring = true)) {
                 Diag.warn(TAG, "restoring ${key.id} would not take")
                 applied = false
                 saved[key.id] = value
@@ -1396,6 +1696,42 @@ object Hiding {
 
     /** Puts everything back, which is what anything that stops hiding does. */
     fun restoreAll(): Boolean = Signal.entries.fold(true) { all, signal -> restore(signal) && all }
+
+    private const val PDNS_MODE_ID = "global/private_dns_mode"
+    private const val PDNS_HOST_ID = "global/private_dns_specifier"
+
+    /**
+     * The Private DNS this app will put back - mode to hostname - while Hiding holds it off, or
+     * null when nothing is held. The Private DNS screen shows this instead of the "off" the
+     * hidden app is being shown.
+     */
+    fun heldPrivateDns(): Pair<String?, String?>? {
+        val saved = originals(Signal.PRIVATE_DNS)
+        if (saved.isEmpty()) return null
+        // A mode not written down was "off" (the hidden value is never recorded); one recorded
+        // as unset is Android's default, automatic.
+        val mode = if (saved.containsKey(PDNS_MODE_ID)) saved[PDNS_MODE_ID] ?: "opportunistic" else "off"
+        return mode to saved[PDNS_HOST_ID]
+    }
+
+    /**
+     * Changes what Hiding puts back for Private DNS, so a pick made while it holds is the one that
+     * comes back when the app closes or its grace ends, and the hidden app never sees it. Returns
+     * false when nothing is held, and the caller writes the setting itself.
+     */
+    fun replaceHeldPrivateDns(mode: String, hostname: String?): Boolean {
+        val saved = originals(Signal.PRIVATE_DNS)
+        if (saved.isEmpty()) return false
+        saved[PDNS_MODE_ID] = mode
+        if (!hostname.isNullOrEmpty()) saved[PDNS_HOST_ID] = hostname
+        writeOriginals(Signal.PRIVATE_DNS, saved)
+        return true
+    }
+
+    /** The app Hiding holds Private DNS for: the one in grace, else one on its list; null if none. */
+    fun privateDnsHolder(): String? =
+        if (heldPrivateDns() == null) null
+        else graceAppName() ?: appsFor(Signal.PRIVATE_DNS).firstOrNull()
 
     /**
      * Puts a signal back only when this app recorded hiding it.
@@ -1422,14 +1758,343 @@ object Hiding {
     /** Whether this app holds a record (saved originals, VPN client, or redacted marker) for [signal]. */
     private fun hasRecord(signal: Signal): Boolean = when (signal) {
         Signal.VPN -> rememberedVpnClient() != null
+        Signal.CUSTOM_KEYBOARD -> keyboardRecorded()
         else -> originals(signal).isNotEmpty() || run {
             val hidden = hiddenKeys()
             signal.keys.any { isRedacted(it) && it.id in hidden }
         }
     }
 
+    /**
+     * Whether this app has written a debugging toggle off and not yet put it back.
+     *
+     * The watch hides first and says who it hides for afterwards, so for a moment the toggle is
+     * off with no app named. The server dies in that moment, and a restart taken then turned
+     * wireless debugging back on under Pehchaan while the card said "Holding settings".
+     */
+    fun holdsDebuggingOff(): Boolean =
+        hasRecord(Signal.USB_DEBUGGING) || hasRecord(Signal.WIRELESS_DEBUGGING)
+
     /** Whether a signal is hidden, or a record says it is being hidden right now. */
     fun isHeld(signal: Signal): Boolean = hasRecord(signal) || isHidden(signal)
+
+    // ---- the keyboard ------------------------------------------------------------
+
+    private const val PREF_KBD_SAFE = "hiding_kbd_safe"
+    private const val PREF_KBD_MODE = "hiding_kbd_mode"
+    private const val PREF_KBD_ORIG_DEFAULT = "hiding_kbd_orig_default"
+    private const val PREF_KBD_ORIG_ENABLED = "hiding_kbd_orig_enabled"
+    /** The keyboards the stronger mode turned off, so exactly those come back. */
+    private const val PREF_KBD_TURNED_OFF = "hiding_kbd_turned_off"
+
+    /** Stored for "the setting was not there", which is not the same as an empty one. */
+    private const val KBD_UNSET = "\u0000"
+
+    private val KBD_DEFAULT = SettingKey("secure", "default_input_method", "")
+    private val KBD_ENABLED = SettingKey("secure", "enabled_input_methods", "")
+
+    /** How far hiding the keyboard goes. The key is what the prototype calls it. */
+    enum class KeyboardMode(val key: String) {
+        /** Switch to the safe keyboard while a listed app is open, then back. */
+        SWITCH("A"),
+
+        /**
+         * Also turn off every keyboard that did not come with the phone, for apps that look at
+         * the enabled list too (HDFC PayZapp refuses while any one is on, not only the one in use).
+         */
+        SWITCH_AND_DISABLE("B");
+
+        companion object {
+            fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: SWITCH
+        }
+    }
+
+    /** A keyboard turned on in system settings: its IME id and the name it shows. */
+    data class Keyboard(val id: String, val label: String)
+
+    /**
+     * The keyboards turned on in system settings, which are the only ones safe to switch to.
+     *
+     * Asked of the input method service in-process (it needs the `<queries>` entry for
+     * `android.view.InputMethod`); the settings list is the fallback, labelled by package.
+     */
+    fun enabledKeyboards(): List<Keyboard> {
+        val app = ShizukuApplication.application
+        val listed = runCatching {
+            app.getSystemService(InputMethodManager::class.java).enabledInputMethodList
+                .map { Keyboard(it.id, it.loadLabel(app.packageManager).toString()) }
+        }.getOrDefault(emptyList())
+        if (listed.isNotEmpty()) return listed
+        return KeyboardIds.ids(readKey(KBD_ENABLED)).map { Keyboard(it, it.substringBefore('/')) }
+    }
+
+    /**
+     * The turned-on keyboards in the settings format (`id;subtype;subtype:id…`).
+     *
+     * Android 17 (and apps targeting 36) answer an empty `enabled_input_methods` to an app's
+     * read, though the shell still sees the list; on the 13R that made every hide refuse with
+     * "the safe keyboard is not turned on". So the input method service is asked instead, which
+     * also gives each keyboard's turned-on subtypes (their hash codes are what the setting holds).
+     * The settings read is used only when it has something in it.
+     */
+    private fun enabledList(): String {
+        readKey(KBD_ENABLED)?.takeIf { it.isNotBlank() }?.let { return it }
+        return runCatching {
+            val imm = ShizukuApplication.application.getSystemService(InputMethodManager::class.java)
+            imm.enabledInputMethodList.joinToString(":") { imi ->
+                (listOf(imi.id) + imm.getEnabledInputMethodSubtypeList(imi, false).map { it.hashCode().toString() })
+                    .joinToString(";")
+            }
+        }.getOrDefault("")
+    }
+
+    /**
+     * Writes the turned-on list and says whether the service took it. Checked by ids through
+     * [enabledList], since the setting may not read back; never writes an empty list.
+     */
+    private fun writeEnabledList(value: String): Boolean {
+        if (KeyboardIds.ids(value).isEmpty()) {
+            kbTrace("refused to write an empty keyboard list")
+            return false
+        }
+        val put = runCatching { Settings.Secure.putString(resolver, KBD_ENABLED.name, value) }
+            .onFailure { Diag.warn(KB_TAG, "writing enabled_input_methods threw", it) }
+            .getOrDefault(false)
+        if (!put) return false
+        val want = KeyboardIds.ids(value)
+        repeat(5) {
+            SystemClock.sleep(100)
+            val now = KeyboardIds.ids(enabledList())
+            if (now.size == want.size && want.all { w -> now.any { KeyboardIds.same(it, w) } }) return true
+        }
+        kbTrace("enabled list written but the service shows something else")
+        return false
+    }
+
+    /** The keyboard in use now, or null when none is set. */
+    fun currentKeyboard(): String? = readKey(KBD_DEFAULT)?.takeIf { it.isNotBlank() }
+
+    fun chosenSafeKeyboard(): String? =
+        ShizukuSettings.getPreferences().getString(PREF_KBD_SAFE, null)
+
+    fun chooseSafeKeyboard(id: String) {
+        ShizukuSettings.getPreferences().edit().putString(PREF_KBD_SAFE, id).apply()
+    }
+
+    fun keyboardMode(): KeyboardMode =
+        KeyboardMode.fromKey(ShizukuSettings.getPreferences().getString(PREF_KBD_MODE, null))
+
+    fun setKeyboardMode(mode: KeyboardMode) {
+        ShizukuSettings.getPreferences().edit().putString(PREF_KBD_MODE, mode.key).apply()
+    }
+
+    private fun keyboardRecorded(): Boolean =
+        ShizukuSettings.getPreferences().contains(PREF_KBD_ORIG_DEFAULT)
+
+    private fun recordedKeyboard(pref: String): String? =
+        ShizukuSettings.getPreferences().getString(pref, null)?.takeIf { it != KBD_UNSET }
+
+    /**
+     * Hidden means: the safe keyboard is the one in use and, in the stronger mode, the keyboard
+     * it replaced is no longer turned on.
+     */
+    private fun keyboardHidden(): Boolean {
+        val safe = chosenSafeKeyboard() ?: return false
+        if (!KeyboardIds.same(currentKeyboard(), safe)) return false
+        if (keyboardMode() != KeyboardMode.SWITCH_AND_DISABLE) return true
+        val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
+        return KeyboardIds.ids(enabledList()).none { mustTurnOff(it, safe, custom) }
+    }
+
+    /** Whether the phone itself ships [id]'s app (a system app, updated or not). */
+    private fun systemKeyboard(id: String): Boolean = runCatching {
+        val info = ShizukuApplication.application.packageManager.getApplicationInfo(id.substringBefore('/'), 0)
+        info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+    }.getOrDefault(false)
+
+    /** In the stronger mode: every keyboard but the safe one that is the custom one or not the phone's own. */
+    private fun mustTurnOff(id: String, safe: String, custom: String?): Boolean =
+        !KeyboardIds.same(id, safe) && (KeyboardIds.same(id, custom) || !systemKeyboard(id))
+
+    /**
+     * Switches to the safe keyboard and, in the stronger mode, turns the custom one off.
+     *
+     * Refuses rather than guesses: with no safe keyboard chosen, or one that is not turned on,
+     * there would be nothing to type with. What was there is recorded once, before the first
+     * write, and the stronger mode never strips a list that would leave the safe one out.
+     */
+    fun hideKeyboard(): Boolean {
+        kbTrace("hide: start")
+        val ok = hideKeyboardSteps()
+        kbTrace("hide: ${if (ok) "done" else "FAILED"}")
+        return ok
+    }
+
+    private fun hideKeyboardSteps(): Boolean {
+        val safe = chosenSafeKeyboard()
+        if (safe == null) {
+            Diag.warn(TAG, "no safe keyboard chosen, so the custom keyboard is left as it is")
+            return false
+        }
+        if (keyboardHidden()) return true
+
+        val enabledNow = enabledList()
+        if (!KeyboardIds.contains(enabledNow, safe)) {
+            Diag.warn(TAG, "the safe keyboard $safe is not turned on, so it cannot be switched to")
+            return false
+        }
+
+        val prefs = ShizukuSettings.getPreferences()
+        if (!keyboardRecorded()) {
+            val current = currentKeyboard()
+            // Already on the safe keyboard: nothing to hide and nothing to put back.
+            if (current == null || KeyboardIds.same(current, safe)) return true
+            prefs.edit()
+                .putString(PREF_KBD_ORIG_DEFAULT, current)
+                .putString(PREF_KBD_ORIG_ENABLED, enabledNow ?: KBD_UNSET)
+                .commit()
+        }
+
+        if (!switchKeyboard(safe)) {
+            Diag.warn(TAG, "switching to the safe keyboard would not take")
+            return false
+        }
+
+        if (keyboardMode() == KeyboardMode.SWITCH_AND_DISABLE) {
+            val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
+            val list = enabledList()
+            val off = KeyboardIds.ids(list).filter { mustTurnOff(it, safe, custom) }
+            if (off.isEmpty()) return true
+            val stripped = KeyboardIds.keepOnly(list) { id -> off.none { KeyboardIds.same(it, id) } }
+            if (!KeyboardIds.contains(stripped, safe)) {
+                Diag.warn(TAG, "turning keyboards off would leave no safe keyboard, so they stay on")
+                return false
+            }
+            // Recorded before the write, added to what an earlier pass turned off.
+            val before = KeyboardIds.split(prefs.getString(PREF_KBD_TURNED_OFF, null))
+            val all = before + off.filter { id -> before.none { KeyboardIds.same(it, id) } }
+            prefs.edit().putString(PREF_KBD_TURNED_OFF, KeyboardIds.join(all)).commit()
+            if (!writeEnabledList(stripped)) {
+                Diag.warn(TAG, "turning the other keyboards off would not take")
+                return false
+            }
+            Diag.info(TAG, "turned off while hidden: ${off.joinToString()}")
+        }
+        return true
+    }
+
+    /**
+     * Puts the custom keyboard back: turned on first, then in use, because the platform will not
+     * make a keyboard the default while it is off.
+     *
+     * Only the custom keyboard's own entry goes back into the enabled list, so a keyboard the user
+     * turned on or off meanwhile stays that way. And if they picked a third keyboard while this
+     * was hidden, that choice stands: only the safe keyboard is switched away from.
+     */
+    private fun bringKeyboardBack(): Boolean {
+        if (!keyboardRecorded()) return true
+        kbTrace("restore: start")
+        val ok = bringKeyboardBackSteps()
+        kbTrace("restore: ${if (ok) "done" else "FAILED"}")
+        return ok
+    }
+
+    private fun bringKeyboardBackSteps(): Boolean {
+        val custom = recordedKeyboard(PREF_KBD_ORIG_DEFAULT)
+        val originalList = recordedKeyboard(PREF_KBD_ORIG_ENABLED)
+
+        val forget = {
+            ShizukuSettings.getPreferences().edit()
+                .remove(PREF_KBD_ORIG_DEFAULT)
+                .remove(PREF_KBD_ORIG_ENABLED)
+                .remove(PREF_KBD_TURNED_OFF)
+                .commit()
+            true
+        }
+
+        // Every keyboard the stronger mode turned off goes back on (the custom one too, for a
+        // record from before this list was kept), each with its own subtypes.
+        val turnedOff = KeyboardIds.split(ShizukuSettings.getPreferences().getString(PREF_KBD_TURNED_OFF, null))
+        val toRestore = (turnedOff + listOfNotNull(custom)).filter(::keyboardInstalled)
+        val enabledNow = enabledList()
+        val merged = toRestore.fold(enabledNow) { acc, id -> KeyboardIds.withEntryFrom(acc, originalList, id) }
+        if (toRestore.any { !KeyboardIds.contains(enabledNow, it) } && !writeEnabledList(merged)) {
+            Diag.warn(TAG, "turning the keyboards back on would not take")
+            return false
+        }
+
+        if (custom == null) return forget()
+        if (!keyboardInstalled(custom)) {
+            Diag.warn(TAG, "$custom is no longer installed, so it cannot be put back")
+            return forget()
+        }
+
+        val current = currentKeyboard()
+        val safe = chosenSafeKeyboard()
+        val userChoseAnother = current != null && !KeyboardIds.same(current, custom) &&
+            (safe == null || !KeyboardIds.same(current, safe))
+        if (!userChoseAnother && !KeyboardIds.same(current, custom) && !switchKeyboard(custom)) {
+            Diag.warn(TAG, "switching back to $custom would not take")
+            return false
+        }
+        return forget()
+    }
+
+    private fun keyboardInstalled(id: String): Boolean = runCatching {
+        ShizukuApplication.application.packageManager.getPackageInfo(id.substringBefore('/'), 0)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Makes [id] the keyboard in use, and says whether the platform kept it.
+     *
+     * The settings provider first, in-process like every other write here; the input method
+     * service listens to that key. Read back after a moment, because the service puts the old
+     * value back when it refuses one. The shell's `ime set` is the fallback when it is there.
+     */
+    private fun switchKeyboard(id: String): Boolean {
+        val wrote = writeKey(KBD_DEFAULT, id)
+        if (settledOn(id)) {
+            kbTrace("switch to $id: settings write kept")
+            return true
+        }
+        val shell = shellAvailable()
+        kbTrace("switch to $id: settings write ${if (wrote) "accepted but not kept" else "refused"}; shell ${if (shell) "there, trying ime set" else "not there"}")
+        if (!shell) return false
+        runShellCommand("ime set $id")
+        return settledOn(id).also { kbTrace("switch to $id: ime set ${if (it) "kept" else "not kept"}") }
+    }
+
+    /**
+     * One "Keyboard" line in the app's own log, which is kept on the phone and needs no adb:
+     * what happened, then the state it left (in use, turned on, mode, safe one, foreground app,
+     * whether the shell is there). Ids are shortened to their package.
+     */
+    private fun kbTrace(event: String) {
+        runCatching {
+            val short = { id: String? -> id?.substringBefore('/') ?: "-" }
+            val on = KeyboardIds.ids(enabledList()).joinToString(",") { short(it) }
+            val off = KeyboardIds.split(ShizukuSettings.getPreferences().getString(PREF_KBD_TURNED_OFF, null))
+                .joinToString(",") { short(it) }
+            val fg = runCatching { foregroundPackage() }.getOrNull()
+            Diag.info(
+                KB_TAG,
+                "$event | in use ${short(currentKeyboard())} | on [$on] | turned off by us [$off] | " +
+                    "mode ${keyboardMode().key} | safe ${short(chosenSafeKeyboard())} | front ${fg ?: "-"} | " +
+                    "shell ${if (shellAvailable()) "yes" else "no"}"
+            )
+        }
+    }
+
+    private const val KB_TAG = "Keyboard"
+
+    private fun settledOn(id: String): Boolean {
+        repeat(3) {
+            SystemClock.sleep(150)
+            if (!KeyboardIds.same(currentKeyboard(), id)) return false
+        }
+        return true
+    }
 
     // ---- the tunnel --------------------------------------------------------------
 
@@ -1606,7 +2271,40 @@ object Hiding {
             .apply()
     }
 
-    private fun writeKey(key: SettingKey, value: String): Boolean = runCatching {
+    private const val IDENTIFIER = """[\p{L}_$][\p{L}\p{N}_$]*"""
+    private const val QUALIFIED_NAME = "$IDENTIFIER(?:\\.$IDENTIFIER)*"
+    private val SERVICE_COMPONENT = Regex("$QUALIFIED_NAME/\\.?$QUALIFIED_NAME")
+
+    private fun serviceIds(value: String): Set<String>? {
+        val ids = mutableSetOf<String>()
+        for (id in value.split(':')) {
+            if (id.isEmpty()) continue
+            if (!SERVICE_COMPONENT.matches(id)) return null
+            ids.add(canonicalAccessibilityId(id))
+        }
+        return ids
+    }
+
+    /** Android may reorder the restored services and shorten their class names. */
+    internal fun restoredServicesMatch(expected: String?, actual: String?): Boolean {
+        if (expected == null || actual == null) return expected == actual
+        val wanted = serviceIds(expected) ?: return false
+        return serviceIds(actual) == wanted
+    }
+
+    internal fun restoredShellServicesMatch(expected: String?, output: String?): Boolean {
+        if (output == null || !output.startsWith('[') || !output.endsWith("\n]")) return false
+        val actual = output.substring(1, output.length - 2).takeUnless { it == "null" }
+        return restoredServicesMatch(expected, actual)
+    }
+
+    private fun writeKey(key: SettingKey, value: String, restoring: Boolean = false): Boolean = runCatching {
+        writeKeyChecked(key, value, restoring)
+    }.onFailure {
+        if (key == KBD_DEFAULT || key == KBD_ENABLED) Diag.warn(KB_TAG, "writing ${key.name} threw", it)
+    }.getOrDefault(false)
+
+    private fun writeKeyChecked(key: SettingKey, value: String, restoring: Boolean = false): Boolean = run {
         val put = when (key.namespace) {
             "global" -> Settings.Global.putString(resolver, key.name, value)
             "secure" -> Settings.Secure.putString(resolver, key.name, value)
@@ -1619,9 +2317,13 @@ object Hiding {
             isRedacted(key) -> true
             // Read back, always: a write the provider accepted is not the same as a setting the
             // platform is using, and the switches have to be able to say which happened.
+            // A restored accessibility list can come back reordered or with short class
+            // names, so it is compared as a set of services, not as text.
+            restoring && key.id == "secure/enabled_accessibility_services" ->
+                restoredServicesMatch(value, readKey(key))
             else -> readKey(key) == value
         }
-    }.getOrDefault(false)
+    }
 
     /**
      * Removes a key rather than setting it to nothing, which is the only way back to a key that

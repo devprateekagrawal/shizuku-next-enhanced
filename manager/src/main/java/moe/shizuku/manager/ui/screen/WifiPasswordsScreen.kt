@@ -1,5 +1,27 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.pageSearchTarget
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -42,7 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -227,17 +249,25 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
+    val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current
+    fun startExport() {
+        exportRows = readable.map { WifiBackup.Network(it.ssid, it.password, it.security) }
+        exportPassword = ""
+        choosingExport = true
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.tab_wifi_passwords)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {
-                IconButton(onClick = { version++ }) {
+                // One UI moves Refresh into the ••• menu: the prototype's bar has only Search and •••.
+                if (!oneUi) IconButton(onClick = { version++ }) {
                     Icon(
                         Icons.Outlined.Refresh,
                         contentDescription = stringResource(R.string.device_refresh)
@@ -250,7 +280,7 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Box {
                     IconButton(onClick = { actionsMenu = true }) {
                         Icon(
-                            Icons.Outlined.MoreVert,
+                            if (oneUi) ProtoIcons.more else Icons.Outlined.MoreVert,
                             contentDescription = stringResource(R.string.wifi_passwords_all_actions)
                         )
                     }
@@ -258,16 +288,21 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         expanded = actionsMenu,
                         onDismissRequest = { actionsMenu = false }
                     ) {
-                    DropdownMenuItem(
+                    if (oneUi) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.device_refresh)) },
+                        onClick = {
+                            actionsMenu = false
+                            version++
+                        }
+                    )
+                    // One UI draws Export and Forget all as the page's own buttons, so the menu
+                    // keeps only Import there: each action is offered once.
+                    if (!oneUi) DropdownMenuItem(
                         text = { Text(stringResource(R.string.wifi_backup_export)) },
                         enabled = !busy,
                         onClick = {
                             actionsMenu = false
-                            exportRows = readable.map {
-                                WifiBackup.Network(it.ssid, it.password, it.security)
-                            }
-                            exportPassword = ""
-                            choosingExport = true
+                            startExport()
                         }
                     )
                     DropdownMenuItem(
@@ -282,7 +317,7 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             openFile.launch(arrayOf("*/*"))
                         }
                     )
-                    DropdownMenuItem(
+                    if (!oneUi) DropdownMenuItem(
                         text = { Text(stringResource(R.string.wifi_passwords_forget_all)) },
                         enabled = !busy,
                         onClick = {
@@ -298,6 +333,40 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val current = outcome
         if (current == null) {
             CenteredMessage { LoadingIndicator() }
+            return@Column
+        }
+
+        if (oneUi) {
+            WifiOneUi(
+                current = current,
+                connected = connected,
+                radioOn = radioOn,
+                ids = ids,
+                revealed = revealed,
+                onReveal = { ssid -> revealed = if (ssid in revealed) revealed - ssid else revealed + ssid },
+                query = query,
+                onQuery = { query = it },
+                busy = busy,
+                bottomPadding = bottomPadding,
+                onCopy = { password ->
+                    if (copyPassword(context, context.getString(R.string.tab_wifi_passwords), password)) {
+                        toast(context, context.getString(R.string.toast_copied_to_clipboard))
+                    }
+                },
+                onConnect = { network ->
+                    perform {
+                        when (WifiControl.connect(network.ssid, network.security, network.password)) {
+                            WifiControl.Join.CONNECTED -> context.getString(R.string.wifi_passwords_connected_toast, network.ssid)
+                            WifiControl.Join.RADIO_OFF -> context.getString(R.string.wifi_passwords_wifi_off)
+                            WifiControl.Join.FAILED -> context.getString(R.string.wifi_passwords_action_failed)
+                        }
+                    }
+                },
+                onForget = { forgetting = it },
+                onExport = { startExport() },
+                onForgetAll = { forgettingAll = true },
+                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "wifi") },
+            )
             return@Column
         }
 
@@ -730,6 +799,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .televisionTextInput(MaterialTheme.shapes.extraLarge)
+            .pageSearchTarget()
     )
 }
 
@@ -810,7 +880,7 @@ private const val Breakable = "\u200B"
 internal fun breakable(password: String): String = password.chunked(4).joinToString(Breakable)
 
 private fun toast(context: Context, message: String) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    AppToast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
 /** Where the screen's own complaints go, for the same reason the control layer's do. */
@@ -851,3 +921,103 @@ private fun copyPassword(context: Context, label: String, value: String): Boolea
     clipboard.setPrimaryClip(clip)
     true
 }.getOrDefault(false)
+
+/** The One UI page, laid out as the prototype draws it: a note, the saved networks as one group
+ * (tap a row to show its key), then Back up and Forget all. Every stock action is here once. */
+@Composable
+private fun WifiOneUi(
+    current: WifiPasswords.Outcome,
+    connected: String?,
+    radioOn: Boolean?,
+    ids: Map<String, Int>,
+    revealed: Set<String>,
+    onReveal: (String) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    busy: Boolean,
+    bottomPadding: Dp,
+    onCopy: (String) -> Unit,
+    onConnect: (WifiRow) -> Unit,
+    onForget: (WifiRow) -> Unit,
+    onExport: () -> Unit,
+    onForgetAll: () -> Unit,
+    onStart: () -> Unit,
+) {
+    val ready = current is WifiPasswords.Outcome.Networks && current.items.isNotEmpty() && !busy
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + protoFloatActionsInset(1) + 16.dp)
+    ) {
+        if (current is WifiPasswords.Outcome.NoServer) {
+            item("stopped") {
+                ProtoBlock(bottom = protoStopNoteBottom()) {
+                    ProtoStopNote(
+                        title = stringResource(R.string.proto_stopped_title),
+                        text = stringResource(R.string.wifi_passwords_needs_shizuku),
+                        startLabel = stringResource(R.string.action_start),
+                        onStart = onStart
+                    )
+                }
+            }
+        }
+        item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_wifi_note)) } }
+        when (current) {
+            is WifiPasswords.Outcome.Unsupported -> item("msg") { ProtoEmpty(stringResource(R.string.wifi_passwords_unsupported)) }
+            is WifiPasswords.Outcome.Failed -> item("msg") { ProtoEmpty(stringResource(R.string.wifi_passwords_failed)) }
+            is WifiPasswords.Outcome.Networks -> {
+                if (current.items.isEmpty()) {
+                    item("msg") { ProtoEmpty(stringResource(R.string.wifi_passwords_empty)) }
+                } else {
+                    item("search") {
+                        ProtoBlock { ProtoSearch(query, onQuery, stringResource(R.string.wifi_passwords_search_hint)) }
+                    }
+                    if (radioOn == false) item("radio") {
+                        ProtoBlock { ProtoNote(stringResource(R.string.wifi_passwords_wifi_off_hint), icon = ProtoIcons.warn) }
+                    }
+                    val rows = current.items
+                        .filter { query.isBlank() || it.ssid.contains(query, ignoreCase = true) }
+                        .sortedWith(compareBy({ it.ssid != connected }, { it.ssid.lowercase() }))
+                        .map { WifiRow(ssid = it.ssid, password = it.password, security = it.security, id = ids[it.ssid.lowercase()]) }
+                    if (rows.isEmpty()) {
+                        item("nomatch") { ProtoEmpty(stringResource(R.string.wifi_passwords_no_match)) }
+                    } else {
+                        protoGroupItems(rows, key = { "n:" + it.ssid }) { network ->
+                            val isConnected = network.ssid == connected
+                            val shown = network.ssid in revealed
+                            val sec = network.security.ifBlank { stringResource(R.string.wifi_passwords_none) }
+                            val plain = when {
+                                network.password.isEmpty() -> stringResource(R.string.wifi_passwords_none)
+                                shown -> "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022  \u2192  " + network.password
+                                else -> sec
+                            } + if (isConnected) " \u00b7 " + stringResource(R.string.wifi_passwords_connected) else ""
+                            ProtoRow(
+                                label = network.ssid,
+                                plain = plain,
+                                lead = { ProtoRowIcon(ProtoIcons.wifikey, "wifi") },
+                                onClick = if (network.password.isNotEmpty()) ({ onReveal(network.ssid) }) else null,
+                            ) {
+                                if (network.password.isNotEmpty()) {
+                                    ProtoIconButton(ProtoIcons.copy, stringResource(R.string.wifi_passwords_copy), { onCopy(network.password) })
+                                }
+                                ProtoIconButton(ProtoIcons.wifi, stringResource(R.string.wifi_passwords_connect), { onConnect(network) },
+                                    enabled = !busy && !isConnected && network.id != null)
+                                ProtoIconButton(ProtoIcons.trash, stringResource(R.string.wifi_passwords_forget), { onForget(network) },
+                                    enabled = !busy && network.id != null)
+                            }
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+    ProtoFloatActions(
+        actions = listOf(
+            ProtoAction(stringResource(R.string.proto_wifi_backup), ProtoIcons.download, enabled = ready, onClick = onExport),
+            ProtoAction(stringResource(R.string.proto_wifi_forget_all), ProtoIcons.trash, ProtoBtnKind.DANGER, enabled = ready, onClick = onForgetAll),
+        ),
+        bottomPadding = bottomPadding
+    )
+    }
+}

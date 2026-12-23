@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Începe să utilizezi depanarea fără fir.</string>
     <string name="home_usb_adb_title"><![CDATA[Pornește prin depanare USB]]></string>
     <string name="home_usb_adb_summary">Pornește folosind depanarea USB.</string>
-    <string name="home_support_body">Shizuku-Next este gratuit și nu are reclame. O cafea este folosită pentru timpul necesar întreținerii.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced este gratuit și nu are reclame. O cafea este folosită pentru timpul necesar întreținerii.</string>
     <string name="diagnostics_title">Diagnostică</string>
     <string name="diagnostics_copy">Copiere informații pentru diagnoză</string>
     <string name="diagnostics_copied">Diagnostice copiate</string>
@@ -881,14 +881,14 @@
     <string name="permissions_pairing_service_restricted">Permite setările restricționate în informațiile aplicației.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">Pasul %1$d din %2$d</string>
     <string name="setup_action_skip">Omite</string>
     <string name="setup_action_continue">Continuă</string>
     <string name="setup_action_done">Finalizat</string>
-    <string name="setup_welcome_title">Bine ai venit la Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next lansează și gestionează serviciul Shizuku, care permite aplicațiilor să utilizeze permisiuni care, în mod normal, necesită adb sau acces root. Toate setările de aici pot fi modificate ulterior în Setări.</string>
+    <string name="setup_welcome_title">Bine ai venit la Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced lansează și gestionează serviciul Shizuku, care permite aplicațiilor să utilizeze permisiuni care, în mod normal, necesită adb sau acces root. Toate setările de aici pot fi modificate ulterior în Setări.</string>
     <string name="setup_start_title">Cum ar trebui să pornească Shizuku?</string>
     <string name="setup_start_body">Această opțiune stabilește de unde își obține serviciul permisiunile. O poți modifica ulterior în Setări, la secțiunea „Metoda de pornire”.</string>
     <string name="setup_root_title">Root</string>
@@ -907,7 +907,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Raportează o eroare</string>
     <string name="settings_support_coffee">Cumpără-mi o cafea</string>
-    <string name="settings_support_coffee_note">Sprijină dezvoltarea Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Sprijină dezvoltarea Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Contribuitori</string>
     <string name="settings_contributors_hint">Trage pentru a explora · Ciupește pentru a mări · Atinge pentru detalii</string>
     <!--
@@ -1360,7 +1360,7 @@
     <string name="accessibility_write_failed">Nu s-a putut schimba serviciul. Verifică dacă Shizuku rulează.</string>
     <string name="accessibility_notification_channel">Servicii de accesibilitate</string>
     <string name="accessibility_notification_title">Servicii de accesibilitate păstrate</string>
-    <string name="accessibility_notification_text">Shizuku-Next reactivează serviciile blocate atunci când Android le dezactivează.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced reactivează serviciile blocate atunci când Android le dezactivează.</string>
     <string name="wifi_passwords_show">Afișează parola</string>
     <string name="wifi_passwords_hide">Ascunde parola</string>
     <string name="wifi_passwords_copy">Copiază parola</string>

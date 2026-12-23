@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -55,7 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -81,10 +84,14 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.utils.ExternalApkInstaller
 import moe.shizuku.manager.files.FileKind
 import moe.shizuku.manager.files.FileOperations
 import moe.shizuku.manager.files.PrivilegedFiles
@@ -97,6 +104,40 @@ import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoSelBar
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.RefreshBox
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
 
 /** How the rows of a folder are ordered. Folders are always first, whatever this says. */
 private enum class Sort {
@@ -169,12 +210,25 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var progress by remember { mutableStateOf<FileOperations.Progress?>(null) }
     val cancelling = remember { AtomicBoolean(false) }
 
-    // Installing is the one thing a package is for, so tapping one goes to the installer rather
-    // than through "open with" - which would offer a package installer the system has to ask
-    // about, where this runs the command itself.
-    var installing by remember { mutableStateOf<String?>(null) }
+    // By default tapping a package goes to the built-in installer rather than through "open with"
+    // - which would offer a package installer the system has to ask about, where this runs the
+    // command itself. With "Use default installer" on, the package is handed to Android's installer
+    // first (upstream 14cd6649), and this screen is the fallback.
+    var installing by remember { mutableStateOf<ExternalApkInstaller.Source?>(null) }
+    var probe by remember { mutableStateOf<Job?>(null) }
+    // Files can leave composition before InstallerScreen takes ownership of the snapshot.
+    DisposableEffect(Unit) { onDispose { installing?.release() } }
 
     val selecting = selected.isNotEmpty()
+    var viewSheet by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+    // Read the folder again once Shizuku is back, so the list is not left at the stopped state.
+    LaunchedEffect(running) { if (running) version++ }
 
     /**
      * Runs one operation, with the progress and the cancelling it needs.
@@ -196,9 +250,39 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
             progress = null
             if (result is FileOperations.Outcome.Failed) {
-                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                AppToast.makeText(context, result.message, Toast.LENGTH_LONG).show()
             }
             version++
+        }
+    }
+
+    fun openPackage(full: String) {
+        probe?.cancel()
+        if (installing != null) return
+        val directory = path
+        val source = ExternalApkInstaller.Source(full)
+        if (!ShizukuSettings.getUseDefaultPackageHandler()) {
+            installing = source
+            return
+        }
+        probe = scope.launch {
+            var dispatched = false
+            try {
+                withContext(Dispatchers.IO) {
+                    val descriptor = PrivilegedFiles.openRead(full)
+                    ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {
+                        source.cache(context, it, descriptor.statSize)
+                    }
+                }
+                if (directory == path && selected.isEmpty()) dispatched = source.dispatch()
+            } catch (_: Exception) {
+                // A file that cannot be cached can still be installed from its shell path.
+            } finally {
+                // Preview and install the same bytes even if the original shell path changes.
+                if (isActive && !dispatched && directory == path && selected.isEmpty()) {
+                    installing = source
+                } else source.release()
+            }
         }
     }
 
@@ -217,7 +301,10 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     // A selection belongs to the folder it was made in; nothing below this is about the old one.
-    LaunchedEffect(path) { selected = emptySet() }
+    LaunchedEffect(path) {
+        probe?.cancel()
+        selected = emptySet()
+    }
 
     val shown = remember(entries, sort, descending, showHidden) {
         val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
@@ -234,7 +321,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     installing?.let { file ->
         InstallerScreen(
-            path = file,
+            initial = file,
             bottomPadding = bottomPadding,
             onBack = {
                 installing = null
@@ -246,9 +333,256 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         return
     }
 
+    // One UI (prototype `files`): large title, the stopped note, where you are as a breadcrumb
+    // (tap the path to go up), the selection bar with every batch action, one grouped list, and
+    // New folder / Paste at the bottom. Sort, hidden files and the start places live in the
+    // header's View sheet; pulling down reads the folder again.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {
+                    Text(
+                        if (selecting) stringResource(R.string.files_selected_count, selected.size)
+                        else stringResource(R.string.tab_files)
+                    )
+                },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    if (selecting) {
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.proto_cancel))
+                        }
+                    } else {
+                        IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                    }
+                },
+                actions = {
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_files_view),
+                        onClick = { viewSheet = true },
+                        active = sort != Sort.NAME || descending || showHidden
+                    )
+                }
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                RefreshBox(
+                    isRefreshing = entries == null && failure == null && running,
+                    onRefresh = { version++ },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(2))
+                    ) {
+                        if (!running) item("stopped") {
+                            ProtoBlock(bottom = protoStopNoteBottom()) {
+                                ProtoStopNote(
+                                    title = stringResource(R.string.proto_stopped_title),
+                                    text = stringResource(R.string.files_needs_shizuku),
+                                    startLabel = stringResource(R.string.action_start),
+                                    onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "files") }
+                                )
+                            }
+                        }
+                        item("crumbs") {
+                            val parent = File(path).parent
+                            val head = if (parent == null) "" else if (parent.endsWith("/")) parent else "$parent/"
+                            val tail = File(path).name.ifEmpty { "/" }
+                            Text(
+                                buildAnnotatedString {
+                                    append(head)
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)) { append(tail) }
+                                },
+                                fontSize = 13.sp,
+                                lineHeight = 18.2.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (parent != null) Modifier.clickable { path = parent } else Modifier)
+                                    .padding(start = ProtoSpace.side() + 4.dp, end = ProtoSpace.side() + 4.dp, top = 4.dp, bottom = 10.dp)
+                            )
+                        }
+                        if (selecting) item("selbar") {
+                            ProtoBlock {
+                                ProtoSelBar(stringResource(R.string.files_selected_count, selected.size)) {
+                                    ProtoButton(stringResource(R.string.files_action_select_all), {
+                                        selected = shown.map { join(path, it.name) }.toSet()
+                                    }, kind = ProtoBtnKind.TEXT, small = true)
+                                    if (selected.size == 1) ProtoButton(stringResource(R.string.files_action_rename), {
+                                        val only = selectedPaths().firstOrNull()
+                                        if (only != null) ask = Ask.Rename(only.substringAfterLast('/'))
+                                    }, kind = ProtoBtnKind.TEXT, small = true)
+                                    ProtoButton(stringResource(R.string.files_action_cut), {
+                                        clipboard = selectedPaths() to true
+                                        selected = emptySet()
+                                    }, kind = ProtoBtnKind.TEXT, small = true)
+                                    ProtoButton(stringResource(R.string.files_action_copy), {
+                                        clipboard = selectedPaths() to false
+                                        selected = emptySet()
+                                    }, kind = ProtoBtnKind.TEXT, small = true)
+                                    ProtoButton(stringResource(R.string.files_action_compress), {
+                                        val only = selectedPaths()
+                                        if (only.size == 1 && only.first().endsWith(".zip", ignoreCase = true)) {
+                                            val archive = only.first()
+                                            start(FileOperations.Stage.EXTRACTING) { report, cancelled ->
+                                                FileOperations.extract(
+                                                    archive,
+                                                    join(path, archive.substringAfterLast('/').removeSuffix(".zip")),
+                                                    report,
+                                                    cancelled
+                                                )
+                                            }
+                                        } else if (only.isNotEmpty()) {
+                                            ask = Ask.Archive(defaultArchiveName(only))
+                                        }
+                                        selected = emptySet()
+                                    }, kind = ProtoBtnKind.TEXT, small = true)
+                                    ProtoButton(stringResource(R.string.files_action_delete), { confirmingDelete = true },
+                                        kind = ProtoBtnKind.TEXT, small = true, danger = true)
+                                    ProtoButton(stringResource(R.string.proto_cancel), { selected = emptySet() },
+                                        kind = ProtoBtnKind.TEXT, small = true)
+                                }
+                            }
+                        }
+                        val current = entries
+                        when {
+                            !running || !PrivilegedFiles.isAvailable() -> Unit
+                            current == null && failure == null -> item("loading") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                            }
+                            failure != null -> item("failed") {
+                                ProtoEmpty(stringResource(R.string.files_failed, path) + "\n\n" + failure.orEmpty())
+                            }
+                            shown.isEmpty() -> item("empty") {
+                                ProtoEmpty(
+                                    stringResource(
+                                        if (!showHidden && current.orEmpty().isNotEmpty()) R.string.files_all_hidden
+                                        else R.string.files_empty
+                                    )
+                                )
+                            }
+                            else -> protoGroupItems(shown, key = { it.name }) { entry ->
+                                val full = join(path, entry.name)
+                                val isSelected = full in selected
+                                ProtoRow(
+                                    label = entry.name,
+                                    plain = if (entry.directory) (if (entry.items >= 0) pluralStringResource(R.plurals.proto_files_items, entry.items, entry.items) + " · " else "") + shortDate(entry.modified)
+                                        else "${sizeText(entry.size)} · ${shortDate(entry.modified)}",
+                                    lead = { ProtoRowIcon(kindOf(entry.name, entry.directory).icon, "files") },
+                                    selected = selecting && isSelected,
+                                    onClick = {
+                                        when {
+                                            selecting -> selected = toggle(selected, full)
+                                            entry.directory -> path = full
+                                            kindOf(entry.name, false) == FileKind.PACKAGE -> openPackage(full)
+                                            !openWith(context, full, entry.name) -> preview = Preview.Loading(full)
+                                        }
+                                    },
+                                    onLongClick = { probe?.cancel(); selected = toggle(selected, full) }
+                                ) {
+                                    if (selecting) Checkbox(checked = isSelected, onCheckedChange = null)
+                                }
+                            }
+                        }
+                    }
+                }
+                val paste = clipboard
+                ProtoFloatActions(
+                    actions = listOf(
+                        ProtoAction(stringResource(R.string.files_action_new_folder), ProtoIcons.plus, enabled = running) {
+                            ask = Ask.Folder()
+                        },
+                        ProtoAction(
+                            stringResource(
+                                when {
+                                    paste == null -> R.string.proto_files_paste
+                                    paste.second -> R.string.files_action_paste_move
+                                    else -> R.string.files_action_paste_copy
+                                }
+                            ),
+                            null,
+                            enabled = running && paste != null
+                        ) {
+                            val (paths, cut) = paste ?: return@ProtoAction
+                            start(if (cut) FileOperations.Stage.MOVING else FileOperations.Stage.COPYING) { report, cancelled ->
+                                if (cut) FileOperations.move(paths, path, report, cancelled)
+                                else FileOperations.copy(paths, path, report, cancelled)
+                            }
+                            // A cut is spent once it is pasted; a copy can go into a second folder.
+                            if (cut) clipboard = null
+                            selected = emptySet()
+                        },
+                    ),
+                    bottomPadding = bottomPadding
+                )
+                ScrollToTopButton(
+                    listState = listState,
+                    bottomPadding = bottomPadding + protoFloatActionsInset(2),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                )
+            }
+        }
+
+        // The header's View sheet (prototype MENUS.files): where to start, the order, and
+        // whether dot-files show.
+        if (viewSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_files_view),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { viewSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.proto_files_location)) {
+                    ProtoChips {
+                        Roots.forEach { root ->
+                            ProtoChip(stringResource(root.label), path == root.path, { path = root.path })
+                        }
+                    }
+                }
+                ProtoMenuSection(stringResource(R.string.proto_sort)) {
+                    ProtoChips {
+                        Sort.entries.forEach { option ->
+                            ProtoChip(
+                                stringResource(
+                                    when (option) {
+                                        Sort.NAME -> R.string.files_sort_name
+                                        Sort.SIZE -> R.string.files_sort_size
+                                        Sort.MODIFIED -> R.string.files_sort_modified
+                                    }
+                                ),
+                                sort == option,
+                                { sort = option }
+                            )
+                        }
+                    }
+                }
+                ProtoMenuSection {
+                    ProtoMenuRows {
+                        ProtoRow(
+                            label = stringResource(R.string.files_sort_descending),
+                            padding = PaddingValues(vertical = 9.dp),
+                            onClick = { descending = !descending }
+                        ) {
+                            ExpressiveSwitch(checked = descending, onCheckedChange = { descending = it })
+                        }
+                        ProtoRow(
+                            label = stringResource(R.string.files_show_hidden),
+                            padding = PaddingValues(vertical = 9.dp),
+                            onClick = { showHidden = !showHidden }
+                        ) {
+                            ExpressiveSwitch(checked = showHidden, onCheckedChange = { showHidden = it })
+                        }
+                    }
+                }
+            }
+        }
+    } else
     Column(modifier = Modifier.fillMaxSize()) {
         if (selecting) {
             TopAppBar(
+                large = false,
                 // One line, and room for it: six action icons in this bar left the title about
                 // seventy points wide, which broke "1 selected" across three lines. They live in
                 // the overflow now and the count is the only thing up here.
@@ -351,7 +685,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(ProtoIcons.back, contentDescription = null)
                     }
                 },
                 actions = {
@@ -541,7 +875,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             // screen is where you are, and its last part is the folder this row
                             // leaves for - saying it twice is what made this row read as a second
                             // heading rather than as a way out.
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = ProtoIcons.back,
                             name = "..",
                             detail = null,
                             selected = false,
@@ -564,12 +898,12 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             when {
                                 selecting -> selected = toggle(selected, full)
                                 entry.directory -> path = full
-                                kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
+                                kindOf(entry.name, false) == FileKind.PACKAGE -> openPackage(full)
                                 !openWith(context, full, entry.name) ->
                                     preview = Preview.Loading(full)
                             }
                         },
-                        onLongClick = { selected = toggle(selected, full) }
+                        onLongClick = { probe?.cancel(); selected = toggle(selected, full) }
                     )
                 }
             }
@@ -992,6 +1326,12 @@ private fun detail(entry: PrivilegedFiles.Entry): String {
 }
 
 /** Sizes as a person reads them, because a byte count in a list is a number nobody parses. */
+/** "2 Dec": the prototype's short date, day and month in the phone's own order. */
+private fun shortDate(millis: Long): String {
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "dMMM")
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(Date(millis))
+}
+
 private fun sizeText(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)

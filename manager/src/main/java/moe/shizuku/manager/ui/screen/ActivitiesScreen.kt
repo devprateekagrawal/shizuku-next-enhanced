@@ -1,5 +1,8 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.ui.res.pluralStringResource
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.content.pm.PackageInfo
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -39,7 +42,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +75,12 @@ import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.manage.InstalledPackages
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.utils.UserHandleCompat
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.rememberWorkState
+import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.ChipEmphasis
 import moe.shizuku.manager.ui.component.statusChipMinWidth
@@ -84,6 +93,30 @@ import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.appLabel
 import rikka.core.util.ClipboardUtils
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoSeg
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.protoGroupItems
 
 /**
  * Two lists: the apps, then the activities one of them declares.
@@ -104,6 +137,8 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     var apps by remember { mutableStateOf<List<PackageInfo>>(emptyList()) }
     var chosen by remember { mutableStateOf<String?>(null) }
+    // Which copy of [chosen] was opened: a work copy lists and starts its activities as its user.
+    var chosenUser by remember { mutableIntStateOf(UserHandleCompat.myUserId()) }
     var activities by remember { mutableStateOf<List<Activities.Activity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var activitiesLoading by remember { mutableStateOf(false) }
@@ -139,11 +174,18 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         loading = false
     }
 
-    LaunchedEffect(chosen) {
+    LaunchedEffect(chosen, chosenUser) {
         val packageName = chosen ?: return@LaunchedEffect
         activitiesLoading = true
         message = null
-        activities = withContext(Dispatchers.IO) { Activities.of(context, packageName) }
+        val user = chosenUser
+        activities = withContext(Dispatchers.IO) {
+            if (WorkProfiles.isWork(user)) {
+                apps.firstOrNull { it.packageName == packageName && WorkProfiles.userOf(it) == user }
+                    ?.let { Activities.of(pm, it) }
+                    ?: Activities.of(context, packageName, user)
+            } else Activities.of(context, packageName)
+        }
         activitiesLoading = false
     }
 
@@ -176,14 +218,14 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
      * package on its own is not an activity.
      */
     fun prefill(activity: Activities.Activity) {
-        draft.prefill(activity.packageName, activity.name)
+        draft.prefill(activity.packageName, activity.name, activity.userId)
         picking = false
         tab = 1
     }
 
     fun copy(text: String) {
         if (ClipboardUtils.put(context, text)) {
-            Toast.makeText(context, context.getString(R.string.activities_copied), Toast.LENGTH_SHORT)
+            AppToast.makeText(context, context.getString(R.string.activities_copied), Toast.LENGTH_SHORT)
                 .show()
         }
     }
@@ -196,9 +238,11 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
         val intent = draft.build()
         val broadcast = draft.operation == IntentOperation.BROADCAST
+        val asUser = draft.userId
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 if (broadcast) Activities.broadcast(context, intent)
+                else if (WorkProfiles.isWork(asUser)) Activities.launchAsUser(intent, asUser)
                 else Activities.launch(context, intent)
             }
             draft.message = when (outcome) {
@@ -267,7 +311,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
             // A toast rather than the note row inside the other list: this one is tapped from the
             // apps list, where there is no line reserved for an answer.
-            text?.let { Toast.makeText(context, context.getString(it), Toast.LENGTH_SHORT).show() }
+            text?.let { AppToast.makeText(context, context.getString(it), Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -343,8 +387,250 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ?.let { appLabel(pm, it) } ?: packageName.orEmpty()
     }
 
+    if (!LocalWatch.current) {
+        var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+        DisposableEffect(Unit) {
+            val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+            ShizukuStateMachine.addListener(listener)
+            onDispose { ShizukuStateMachine.removeListener(listener) }
+        }
+        val workState = rememberWorkState(version, running)
+        // One UI splits the first list in two: Browse (apps, then one app's activities) and Saved.
+        // 0 = Browse, 2 = Saved, 1 = the intent builder, so the stock back handling still holds.
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {
+                    Text(
+                        when {
+                            picking -> stringResource(R.string.intent_choose_activity)
+                            tab == 0 && packageName != null -> appLabelText
+                            else -> stringResource(R.string.proto_act_title)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (picking) {
+                            picking = false
+                            tab = 1
+                        } else if (tab != 0 || packageName == null) {
+                            onBack()
+                        } else {
+                            chosen = null
+                            query = ""
+                            message = null
+                        }
+                    }) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            val seg: @Composable () -> Unit = {
+                ProtoSeg(
+                    options = listOf(
+                        0 to stringResource(R.string.proto_act_browse),
+                        2 to stringResource(R.string.proto_act_saved),
+                        1 to stringResource(R.string.tab_intent_builder)
+                    ),
+                    selected = tab,
+                    onSelect = {
+                        if (it != 0) picking = false
+                        tab = it
+                    }
+                )
+            }
+            if (tab == 1) {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        ProtoBlock { ProtoNote(stringResource(R.string.proto_act_note)) }
+                        seg()
+                        IntentForm(
+                            draft = draft,
+                            bottomPadding = bottomPadding + protoFloatActionsInset(2),
+                            onPick = {
+                                picking = true
+                                tab = 0
+                            }
+                        )
+                    }
+                    ProtoFloatActions(
+                        actions = listOf(
+                            ProtoAction(stringResource(R.string.proto_act_start), ProtoIcons.play, ProtoBtnKind.PRIMARY) {
+                                draft.operation = IntentOperation.ACTIVITY
+                                send()
+                            },
+                            ProtoAction(stringResource(R.string.proto_act_broadcast), null, ProtoBtnKind.TONAL) {
+                                draft.operation = IntentOperation.BROADCAST
+                                send()
+                            }
+                        ),
+                        bottomPadding = bottomPadding
+                    )
+                }
+            } else {
+                val listState = rememberLazyListState()
+                Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "activities") }
+                            )
+                        }
+                    }
+                    item("note") {
+                        ProtoBlock {
+                            ProtoNote(
+                                stringResource(
+                                    when {
+                                        picking -> R.string.intent_picking
+                                        tab == 0 && packageName != null -> R.string.activities_long_press
+                                        else -> R.string.proto_act_note
+                                    }
+                                )
+                            )
+                        }
+                    }
+                    item("seg") { seg() }
+                    if (tab == 0 && workState.live &&
+                        (if (packageName == null) apps.any { WorkProfiles.isWork(it) } else WorkProfiles.isWork(chosenUser))
+                    ) item("wpnote") {
+                        ProtoBlock { ProtoNote(stringResource(R.string.wp_activities_note), icon = WorkIcons.work) }
+                    }
+                    if (tab == 0) item("search") {
+                        ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.proto_act_search)) }
+                    }
+                    message?.let { text ->
+                        item("message") { ProtoBlock { ProtoNote(stringResource(text), icon = ProtoIcons.warn) } }
+                    }
+                    val busy = if (tab == 0 && packageName != null) activitiesLoading else loading
+                    when {
+                        busy -> item("loading") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        }
+                        tab == 2 -> if (shownSaved.isEmpty()) {
+                            item("empty") { ProtoEmpty(stringResource(R.string.proto_act_saved_empty)) }
+                        } else protoGroupItems(shownSaved, key = { "saved:" + it.key }) { entry ->
+                            val pi = apps.firstOrNull { it.packageName == entry.packageName }
+                            ProtoRow(
+                                label = entry.title,
+                                plain = entry.name,
+                                lead = {
+                                    if (pi != null) {
+                                        ProtoAvatar(entry.title, MaterialTheme.colorScheme.primary) {
+                                            AppIcon(pi.packageName, size = protoAvatarSize())
+                                        }
+                                    } else ProtoRowIcon(ProtoIcons.pin)
+                                },
+                                onClick = { startSaved(entry) }
+                            ) {
+                                ProtoIconButton(ProtoIcons.pin, stringResource(R.string.activities_unsave), { unsave(entry) })
+                                ProtoButton(stringResource(R.string.proto_act_open), { startSaved(entry) }, small = true)
+                            }
+                        }
+                        packageName == null -> if (shownApps.isEmpty() && shownSaved.isEmpty()) {
+                            item("empty") {
+                                ProtoEmpty(stringResource(if (query.isNotBlank()) R.string.apps_no_match else R.string.apps_empty))
+                            }
+                        } else protoGroupItems(shownApps, key = { it.rowKey() }) { pi ->
+                            val label = appLabel(pm, pi)
+                            val work = WorkProfiles.isWork(pi)
+                            val count = pi.activities?.size ?: 0
+                            ProtoRow(
+                                label = label,
+                                plain = if (work) {
+                                    stringResource(R.string.wp_activities_count, count, WorkProfiles.userOf(pi))
+                                } else pluralStringResource(R.plurals.proto_act_count, count, count),
+                                badge = if (work) workBadge(workState.paused) else null,
+                                badgeIcon = if (work) WorkIcons.work else null,
+                                lead = {
+                                    WorkAvatar(work) {
+                                        ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                            AppIcon(pi.packageName, size = protoAvatarSize())
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    query = ""
+                                    message = null
+                                    chosenUser = WorkProfiles.userOf(pi)
+                                    chosen = pi.packageName
+                                }
+                            ) { ProtoChevron() }
+                        }
+                        else -> if (shownActivities.isEmpty()) {
+                            item("empty") {
+                                ProtoEmpty(stringResource(if (query.isNotBlank()) R.string.apps_no_match else R.string.activities_empty))
+                            }
+                        } else protoGroupItems(shownActivities, key = { it.name }) { activity ->
+                            val saved = activity.key in savedKeys
+                            ProtoRow(
+                                label = activity.title,
+                                plain = activity.name,
+                                badge = stringResource(
+                                    when {
+                                        activity.launcher -> R.string.activities_launcher
+                                        activity.exported -> R.string.activities_exported
+                                        else -> R.string.activities_not_exported
+                                    }
+                                ),
+                                lead = { ProtoRowIcon(ProtoIcons.open) },
+                                onClick = { if (picking) prefill(activity) else start(activity) },
+                                onLongClick = { details = activity }
+                            ) {
+                                ProtoIconButton(
+                                    ProtoIcons.pin,
+                                    stringResource(if (saved) R.string.activities_unsave else R.string.activities_save),
+                                    { toggleSaved(activity) },
+                                    dim = !saved
+                                )
+                                ProtoButton(
+                                    stringResource(R.string.proto_act_open),
+                                    { if (picking) prefill(activity) else start(activity) },
+                                    small = true
+                                )
+                            }
+                        }
+                    }
+                }
+                ScrollToTopButton(
+                    listState = listState,
+                    bottomPadding = bottomPadding,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                )
+                }
+            }
+        }
+        details?.let { activity ->
+            ActivityDetailsDialog(
+                activity = activity,
+                onOpen = {
+                    details = null
+                    start(activity)
+                },
+                onCopy = { copy(activity.name) },
+                onBuild = {
+                    details = null
+                    prefill(activity)
+                },
+                onDismiss = { details = null }
+            )
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
+            large = false,
             title = {
                 Column {
                     Text(
@@ -392,7 +678,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {
@@ -564,9 +850,10 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 modifier = Modifier.clickable {
                                     query = ""
                                     message = null
+                                    chosenUser = WorkProfiles.userOf(pi)
                                     chosen = pi.packageName
                                 },
-                                leadingContent = { AppIcon(pi) },
+                                leadingContent = { WorkAvatar(WorkProfiles.isWork(pi)) { AppIcon(pi) } },
                                 headlineContent = { Text(appLabel(pm, pi)) },
                                 supportingContent = {
                                     Text(

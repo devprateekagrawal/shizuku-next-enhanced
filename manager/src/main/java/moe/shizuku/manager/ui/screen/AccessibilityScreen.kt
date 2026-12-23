@@ -1,5 +1,30 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.runtime.DisposableEffect
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoSwitchDivider
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.AppToast
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,7 +142,7 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
             if (!ok) {
                 enabled = before
-                Toast.makeText(
+                AppToast.makeText(
                     context,
                     R.string.accessibility_write_failed,
                     Toast.LENGTH_LONG
@@ -155,8 +180,161 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
         searched.sortedWith(compareBy({ it.id !in enabled }, { it.label.lowercase() }))
     }
 
+    // One UI (prototype `a11ysvc`): stopped note, note, search, one group of services with a
+    // pin and a switch each, then the keep-alive and boot rows. On/Off filters sit in the
+    // header's sheet.
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+        DisposableEffect(Unit) {
+            val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+            ShizukuStateMachine.addListener(listener)
+            onDispose { ShizukuStateMachine.removeListener(listener) }
+        }
+        var pinned by remember(refresh, keepAlive) { mutableStateOf(AccessibilityKeepAlive.pinned(context)) }
+        var filterSheet by remember { mutableStateOf(false) }
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_accessibility)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_filter_sort),
+                        onClick = { filterSheet = true },
+                        active = filter != ServiceFilter.ALL
+                    )
+                }
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+                if (!running) item("stopped") {
+                    ProtoBlock(bottom = protoStopNoteBottom()) {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "accessibility") }
+                        )
+                    }
+                }
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_a11y_note)) } }
+                item("search") {
+                    ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.proto_a11y_search)) }
+                }
+                if (shown.isEmpty()) item("empty") {
+                    if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else ProtoEmpty(
+                        stringResource(if (query.isNotBlank()) R.string.accessibility_no_match else R.string.accessibility_empty)
+                    )
+                } else protoGroupItems(shown, key = { it.id }) { entry ->
+                    val on = entry.id in enabled
+                    val isPinned = entry.id in pinned
+                    ProtoRow(
+                        label = entry.label,
+                        plain = entry.packageName,
+                        lead = {
+                            ProtoAvatar(entry.label, MaterialTheme.colorScheme.primary) {
+                                AppIcon(entry.packageName, size = protoAvatarSize())
+                            }
+                        }
+                    ) {
+                        ProtoSwitchDivider()
+                        ProtoIconButton(
+                            ProtoIcons.pin,
+                            stringResource(R.string.proto_a11y_pin),
+                            onClick = {
+                                if (isPinned) {
+                                    AccessibilityKeepAlive.unpin(context, entry.id)
+                                } else {
+                                    AccessibilityKeepAlive.pin(context, entry.id)
+                                    AppToast.makeText(context, R.string.proto_a11y_pinned, Toast.LENGTH_SHORT).show()
+                                }
+                                pinned = AccessibilityKeepAlive.pinned(context)
+                                AccessibilityKeepAliveService.refresh(context)
+                            },
+                            enabled = keepAlive && on && running,
+                            dim = !isPinned
+                        )
+                        ExpressiveSwitch(
+                            checked = on,
+                            enabled = running,
+                            onCheckedChange = { setService(entry.id, it); pinned = AccessibilityKeepAlive.pinned(context) }
+                        )
+                    }
+                }
+                item("keep") {
+                    ProtoGroup(rows = listOf(
+                        {
+                            ProtoRow(
+                                label = stringResource(R.string.proto_a11y_keep),
+                                plain = if (!keepAlive) stringResource(R.string.accessibility_gate_off)
+                                else stringResource(R.string.accessibility_count, onCount)
+                            ) {
+                                ExpressiveSwitch(
+                                    checked = keepAlive,
+                                    onCheckedChange = { checked ->
+                                        keepAlive = checked
+                                        AccessibilityKeepAlive.setEnabled(context, checked)
+                                        if (checked) {
+                                            AccessibilityKeepAlive.pinAll(context, enabled)
+                                            AccessibilityKeepAliveService.refresh(context)
+                                        } else {
+                                            AccessibilityKeepAlive.clearPinned(context)
+                                            AccessibilityKeepAliveService.stop(context)
+                                        }
+                                        pinned = AccessibilityKeepAlive.pinned(context)
+                                    }
+                                )
+                            }
+                        },
+                        {
+                            ProtoRow(
+                                label = stringResource(R.string.accessibility_boot),
+                                plain = stringResource(R.string.accessibility_boot_summary)
+                            ) {
+                                ExpressiveSwitch(
+                                    checked = autoBoot,
+                                    enabled = keepAlive,
+                                    onCheckedChange = {
+                                        autoBoot = it
+                                        AccessibilityKeepAlive.setAutoBoot(context, it)
+                                    }
+                                )
+                            }
+                        }
+                    ))
+                }
+            }
+        }
+        if (filterSheet) ProtoMenuSheet(
+            title = stringResource(R.string.proto_filter_sort),
+            doneLabel = stringResource(R.string.proto_done),
+            onDismiss = { filterSheet = false }
+        ) {
+            ProtoMenuSection(stringResource(R.string.proto_show)) {
+                ProtoChips {
+                    ProtoChip(
+                        stringResource(R.string.accessibility_filter_off) + " · " + (services.size - onCount),
+                        filter == ServiceFilter.OFF,
+                        { filter = if (filter == ServiceFilter.OFF) ServiceFilter.ALL else ServiceFilter.OFF }
+                    )
+                    ProtoChip(
+                        stringResource(R.string.accessibility_filter_on) + " · " + onCount,
+                        filter == ServiceFilter.ON,
+                        { filter = if (filter == ServiceFilter.ON) ServiceFilter.ALL else ServiceFilter.ON }
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
+            large = false,
             title = {
                 Column {
                     Text(
@@ -183,7 +361,7 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {

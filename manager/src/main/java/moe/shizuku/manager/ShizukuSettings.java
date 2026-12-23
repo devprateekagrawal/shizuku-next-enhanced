@@ -66,6 +66,9 @@ public class ShizukuSettings {
         public static final String KEY_HIGH_CONTRAST = "high_contrast";
 
         public static final String KEY_USE_SYSTEM_COLOR = "use_system_color";
+
+        /** The app's look: bento, apple, oneui or expressive. Bento when unset. */
+        public static final String KEY_DESIGN = "design";
         /** Whether the floating navigation bar stays visible when a page scrolls. */
         public static final String KEY_ALWAYS_SHOW_NAVIGATION_BAR = "always_show_navigation_bar";
 
@@ -74,6 +77,14 @@ public class ShizukuSettings {
 
         /** Whether quick tiles refuse changes while the device is locked. */
         public static final String KEY_SECURE_QUICK_TILES = "secure_quick_tiles";
+
+        /** The modes the network mode tile steps through, as comma-separated enum names. */
+        public static final String KEY_NETWORK_MODE_CYCLE = "network_mode_cycle";
+
+        /** The SIM the network mode tile targets: 0 auto, 1 SIM 1, 2 SIM 2, 3 both. */
+        public static final String KEY_NETWORK_MODE_TARGET_SIM = "network_mode_target_sim";
+        /** What a tap on the network mode tile does: false = the next mode, true = ask with a list. */
+        public static final String KEY_NETWORK_MODE_TILE_ASK = "network_mode_tile_ask";
 
         /** Whether creating a grant has to be confirmed with device authentication. */
         public static final String KEY_REQUIRE_GRANT_AUTHENTICATION = "require_grant_authentication";
@@ -86,7 +97,16 @@ public class ShizukuSettings {
         public static final String KEY_LEGACY_PAIRING = "legacy_pairing";
         public static final String KEY_CATEGORY_ADVANCED = "category_advanced";
         public static final String KEY_MANUALLY_STOPPED = "manually_stopped";
+        public static final String KEY_PAIRING_NEEDED = "pairing_needed";
         public static final String KEY_LAST_ADB_TRANSPORT = "last_adb_transport";
+
+        /**
+         * The version of the accessibility service declaration last applied. An enabled
+         * service keeps the declaration it was bound with, so a changed declaration is only
+         * seen after the service is bound again.
+         */
+        public static final String KEY_ACCESSIBILITY_CONFIG_VERSION =
+                "accessibility_config_version";
 
         /** The port a start last reached adbd on, whatever kind of port it was. */
         public static final String KEY_LAST_ADB_PORT = "last_adb_port";
@@ -100,16 +120,15 @@ public class ShizukuSettings {
         /** Whether a Root start with no root may fall back to an ADB start. */
         public static final String KEY_ADB_FALLBACK = "adb_fallback";
         public static final String KEY_FORCE_WIRELESS_DEBUGGING = "force_wireless_debugging";
-        public static final String KEY_PERSIST_ADB_PORT = "persist_adb_port";
 
-        /** Whether the persistent ADB port was written by the no-network fallback, not by the user. */
-        public static final String KEY_PERSIST_ADB_PORT_AUTO = "persist_adb_port_auto";
-
-        /** The user switched the persistent ADB port off, so the fallback must not turn it back on. */
-        public static final String KEY_PERSIST_ADB_PORT_DECLINED = "persist_adb_port_declined";
-
-        /** The build fingerprint on which the platform refused the persistent ADB port. */
-        public static final String KEY_PERSIST_ADB_PORT_REFUSED_BUILD = "persist_adb_port_refused_build";
+        /** How many attempts the current no-network start has made, carried across workers. */
+        public static final String KEY_FORCED_START_ATTEMPTS = "forced_start_attempts";
+        /**
+         * The last port a user write verified (a hint only). The old switch's flags
+         * (persist_adb_port, _auto, _declined, _refused_build) stay in backups only and never
+         * authorize a write.
+         */
+        public static final String KEY_LAST_VERIFIED_ADB_PORT = "last_verified_adb_port";
 
         /** The build fingerprint on which a local-only hotspot was seen to take the Wi-Fi client down. */
         public static final String KEY_HOTSPOT_DISPLACES_WIFI_BUILD = "hotspot_displaces_wifi_build";
@@ -118,6 +137,12 @@ public class ShizukuSettings {
 
         /** Whether the start and stop intents have to carry the auth token. */
         public static final String KEY_REQUIRE_INTENT_TOKEN = "require_intent_token";
+
+        /** Whether single-APK installs and uninstalls hand off directly to Android's default handlers. */
+        public static final String KEY_USE_DEFAULT_PACKAGE_HANDLER = "use_default_package_handler";
+
+        /** Whether split bundles (.apks/.apkm/.xapk) also open in the default installer when enabled. */
+        public static final String KEY_USE_DEFAULT_HANDLER_FOR_SPLITS = "use_default_handler_for_splits";
 
         /** Whether the guided first-run setup has been completed or skipped. */
         public static final String KEY_SETUP_DONE = "setup_done";
@@ -220,30 +245,34 @@ public class ShizukuSettings {
         int ROOT = 3;
 
         /**
-         * Wireless debugging with the no-network experiment pinned on.
-         *
-         * The experiment used to be a setting somebody had to remember to switch on beside
-         * the method, which is two settings that can disagree about how a start should work.
-         * As a method it says what it does, and it is offered only while that experiment is
-         * enabled, since without it there is nothing to choose.
+         * Wireless debugging with the no-network experiment pinned on for this attempt.
+         * Older builds also saved it as a distinct method, offered only while the experiment
+         * was enabled. That kept two settings from disagreeing, but turning on the experiment
+         * could replace an unrelated default. Keep the pin for queued work and derive it from
+         * the wireless option for new requests, leaving ordinary wireless fallback available.
          */
         int WIRELESS_NO_NETWORK = 4;
     }
 
     @StartMethod
-    public static int getStartMethod() {
+    public static synchronized int getStartMethod() {
         SharedPreferences prefs = getPreferences();
         if (prefs.contains(Keys.KEY_START_METHOD)) {
-            int method = prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS);
+            int stored = prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS);
+            int method = stored == StartMethod.WIRELESS_NO_NETWORK ? StartMethod.WIRELESS : stored;
             // Wireless debugging is Android 11 and newer. A setting carried over from a newer
             // device, or stored before this check existed, would otherwise send every start to
             // a method this Android version cannot run. Android never becomes older, so the
             // stored choice can be moved to USB for good.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                    && (method == StartMethod.WIRELESS
-                    || method == StartMethod.WIRELESS_NO_NETWORK)) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && method == StartMethod.WIRELESS) {
                 method = StartMethod.USB;
-                prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
+            }
+            if (method != stored) {
+                SharedPreferences.Editor editor = prefs.edit().putInt(Keys.KEY_START_METHOD, method);
+                if (method == StartMethod.WIRELESS && !prefs.contains(Keys.KEY_FORCE_WIRELESS_DEBUGGING)) {
+                    editor.putBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, true);
+                }
+                editor.apply();
             }
             return method;
         }
@@ -265,7 +294,7 @@ public class ShizukuSettings {
         return method;
     }
 
-    public static void setStartMethod(@StartMethod int method) {
+    public static synchronized void setStartMethod(@StartMethod int method) {
         getPreferences().edit().putInt(Keys.KEY_START_METHOD, method).apply();
     }
 
@@ -471,6 +500,19 @@ public class ShizukuSettings {
     }
 
     /**
+     * True after a wireless start was refused because the phone does not trust this app's key.
+     * Retrying cannot fix that, so the unattended starts (watchdog, boot, binder requests) stay
+     * off until a pairing completes, a start somebody asked for is made, or the server runs.
+     */
+    public static boolean getPairingNeeded() {
+        return getPreferences().getBoolean(Keys.KEY_PAIRING_NEEDED, false);
+    }
+
+    public static void setPairingNeeded(boolean needed) {
+        getPreferences().edit().putBoolean(Keys.KEY_PAIRING_NEEDED, needed).apply();
+    }
+
+    /**
      * Whether the server has run since the device last booted.
      *
      * This is what lets the watchdog tell a server that died from one that was never started:
@@ -529,6 +571,17 @@ public class ShizukuSettings {
 
     public static void setLastAdbTransport(int transport) {
         getPreferences().edit().putInt(Keys.KEY_LAST_ADB_TRANSPORT, transport).apply();
+    }
+
+    /**
+     * The accessibility service declaration version last applied.
+     */
+    public static int getAccessibilityConfigVersion() {
+        return getPreferences().getInt(Keys.KEY_ACCESSIBILITY_CONFIG_VERSION, 0);
+    }
+
+    public static void setAccessibilityConfigVersion(int version) {
+        getPreferences().edit().putInt(Keys.KEY_ACCESSIBILITY_CONFIG_VERSION, version).apply();
     }
 
     /**
@@ -595,6 +648,11 @@ public class ShizukuSettings {
      * normally refuse to grant. Nothing relies on it, so a start that cannot use it simply
      * behaves as it did before.
      */
+    public static boolean startsWithoutWifi(@StartMethod int method) {
+        return method == StartMethod.WIRELESS_NO_NETWORK
+                || (method == StartMethod.WIRELESS && getForceWirelessDebugging());
+    }
+
     public static boolean getForceWirelessDebugging() {
         return getPreferences().getBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, false);
     }
@@ -604,52 +662,27 @@ public class ShizukuSettings {
     }
 
     /**
-     * Keep the classic ADB port open across reboots by writing persist.adb.tcp.port, so a
-     * start after a reboot has a port to use with no network, no hotspot and no race.
+     * How many attempts the current no-network start has made, carried across workers.
      *
-     * The property belongs to adbd's own security context, so this can only ever work on a
-     * device where the running server is root or the system uid; see AdbPortPersistence.
+     * WorkManager's own retry count is not always visible to the new worker, so the attempt number
+     * is kept here as well. A new start resets it; a retry reads the value the previous attempt
+     * saved.
      */
-    public static boolean getPersistAdbPort() {
-        return getPreferences().getBoolean(Keys.KEY_PERSIST_ADB_PORT, false);
+    public static int getForcedStartAttempts() {
+        return getPreferences().getInt(Keys.KEY_FORCED_START_ATTEMPTS, 0);
     }
 
-    public static void setPersistAdbPort(boolean enable) {
-        getPreferences().edit().putBoolean(Keys.KEY_PERSIST_ADB_PORT, enable).apply();
+    public static void setForcedStartAttempts(int attempts) {
+        getPreferences().edit().putInt(Keys.KEY_FORCED_START_ATTEMPTS, attempts).apply();
     }
 
-    /**
-     * Whether the persistent ADB port was written by the no-network fallback rather than by the
-     * user, so the fallback knows it may take it back when the start no longer needs it.
-     */
-    public static boolean getPersistAdbPortAuto() {
-        return getPreferences().getBoolean(Keys.KEY_PERSIST_ADB_PORT_AUTO, false);
+    /** Historical hint only. Old persist_adb_port flags never authorize a write. */
+    public static int getLastVerifiedAdbPort() {
+        return getPreferences().getInt(Keys.KEY_LAST_VERIFIED_ADB_PORT, -1);
     }
 
-    public static void setPersistAdbPortAuto(boolean auto) {
-        getPreferences().edit().putBoolean(Keys.KEY_PERSIST_ADB_PORT_AUTO, auto).apply();
-    }
-
-    /** Whether the user switched the persistent ADB port off; the fallback then leaves it off. */
-    public static boolean getPersistAdbPortDeclined() {
-        return getPreferences().getBoolean(Keys.KEY_PERSIST_ADB_PORT_DECLINED, false);
-    }
-
-    public static void setPersistAdbPortDeclined(boolean declined) {
-        getPreferences().edit().putBoolean(Keys.KEY_PERSIST_ADB_PORT_DECLINED, declined).apply();
-    }
-
-    /**
-     * The build fingerprint on which the platform refused the persistent ADB port, or null. Kept
-     * per build so an OTA, which can change the policy, gets asked again.
-     */
-    @Nullable
-    public static String getPersistAdbPortRefusedBuild() {
-        return getPreferences().getString(Keys.KEY_PERSIST_ADB_PORT_REFUSED_BUILD, null);
-    }
-
-    public static void setPersistAdbPortRefusedBuild(@Nullable String fingerprint) {
-        getPreferences().edit().putString(Keys.KEY_PERSIST_ADB_PORT_REFUSED_BUILD, fingerprint).apply();
+    public static void setLastVerifiedAdbPort(int port) {
+        getPreferences().edit().putInt(Keys.KEY_LAST_VERIFIED_ADB_PORT, port).apply();
     }
 
     /**
@@ -791,6 +824,22 @@ public class ShizukuSettings {
         getPreferences().edit().putBoolean(Keys.KEY_REQUIRE_GRANT_AUTHENTICATION, enable).apply();
     }
 
+    public static boolean getUseDefaultPackageHandler() {
+        return getPreferences().getBoolean(Keys.KEY_USE_DEFAULT_PACKAGE_HANDLER, false);
+    }
+
+    public static void setUseDefaultPackageHandler(boolean enable) {
+        getPreferences().edit().putBoolean(Keys.KEY_USE_DEFAULT_PACKAGE_HANDLER, enable).apply();
+    }
+
+    public static boolean getUseDefaultHandlerForSplits() {
+        return getPreferences().getBoolean(Keys.KEY_USE_DEFAULT_HANDLER_FOR_SPLITS, false);
+    }
+
+    public static void setUseDefaultHandlerForSplits(boolean enable) {
+        getPreferences().edit().putBoolean(Keys.KEY_USE_DEFAULT_HANDLER_FOR_SPLITS, enable).apply();
+    }
+
     /**
      * The language the user chose, as a BCP 47 tag, or [AppLocale.SYSTEM] to follow the device.
      *
@@ -817,5 +866,32 @@ public class ShizukuSettings {
 
     public static int getUpdateMode() {
         return getPreferences().getInt(Keys.KEY_UPDATE_MODE, UpdateMode.STABLE);
+    }
+
+    /** The stored network mode tile cycle, as comma-separated mode names. */
+    public static String getNetworkModeCycle() {
+        return getPreferences().getString(
+                Keys.KEY_NETWORK_MODE_CYCLE, "PREFERRED_5G,PREFERRED_4G");
+    }
+
+    public static void setNetworkModeCycle(String value) {
+        getPreferences().edit().putString(Keys.KEY_NETWORK_MODE_CYCLE, value).apply();
+    }
+
+    /** The stored network mode target SIM value. */
+    public static int getNetworkModeTargetSim() {
+        return getPreferences().getInt(Keys.KEY_NETWORK_MODE_TARGET_SIM, 0);
+    }
+
+    public static void setNetworkModeTargetSim(int value) {
+        getPreferences().edit().putInt(Keys.KEY_NETWORK_MODE_TARGET_SIM, value).apply();
+    }
+
+    public static boolean getNetworkModeTileAsk() {
+        return getPreferences().getBoolean(Keys.KEY_NETWORK_MODE_TILE_ASK, false);
+    }
+
+    public static void setNetworkModeTileAsk(boolean value) {
+        getPreferences().edit().putBoolean(Keys.KEY_NETWORK_MODE_TILE_ASK, value).apply();
     }
 }

@@ -1,5 +1,19 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.service.ShellTileService
+import moe.shizuku.manager.shell.ShellTile
+import moe.shizuku.manager.ui.component.ProtoIconButton
+
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,13 +71,44 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
+fun QuickTilesScreen(
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+    onOpenShellTile: (() -> Unit)? = null,
+    onOpenNetworkModeTile: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var tiles by remember { mutableStateOf<List<QuickTiles.Tile>?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         tiles = withContext(Dispatchers.IO) { QuickTiles.all(context) }
+    }
+
+    // The Shell tile has settings of its own: what a tap does, which the row says in plain words.
+    val shellTileClass = ShellTileService::class.java.name
+    val shellTarget = remember { ShellTile.target(context) }
+    val shellPlain = shellTarget?.let { stringResource(R.string.shell_tile_qs_runs, it.name) }
+        ?: stringResource(R.string.shell_tile_qs_opens)
+    val settingsLabel = stringResource(R.string.shell_tile_title)
+    // The Network mode tile has its own explainer too: what a tap does (next mode, or ask first).
+    val nmTileClass = moe.shizuku.manager.service.NetworkModeTileService::class.java.name
+    val nmPlain = stringResource(
+        if (moe.shizuku.manager.ShizukuSettings.getNetworkModeTileAsk()) R.string.network_mode_tap_ask
+        else R.string.network_mode_tap_next
+    )
+    val nmLabel = stringResource(R.string.network_mode_tile_title)
+
+    // The Private DNS profile tile shares its name with the Private DNS hiding-signal tile: a second line tells them apart.
+    val pdnsTileClass = moe.shizuku.manager.service.PrivateDnsTileService::class.java.name
+    val pdnsPlain = stringResource(R.string.labs_private_dns_plain)
+
+    /** The settings a tile row opens (if any), with its plain line and gear label; null for a plain switch row. */
+    fun extra(tile: QuickTiles.Tile): Triple<(() -> Unit)?, String, String>? = when (tile.component.className) {
+        shellTileClass -> onOpenShellTile?.let { Triple(it, shellPlain, settingsLabel) }
+        nmTileClass -> onOpenNetworkModeTile?.let { Triple(it, nmPlain, nmLabel) }
+        pdnsTileClass -> Triple(null, pdnsPlain, "")
+        else -> null
     }
 
     /** Moves the row with the tap, then writes the component state that is the real record. */
@@ -76,13 +121,53 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.labs_quick_tiles)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            )
+            val list = tiles
+            if (list == null) {
+                CenteredMessage { LoadingIndicator() }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_qstiles_note)) } }
+                    item("tiles") {
+                        ProtoGroup(rows = list.map { tile ->
+                            {
+                                val x = extra(tile)
+                                ProtoRow(
+                                    label = tile.label,
+                                    plain = x?.second,
+                                    lead = { ProtoRowIcon(ProtoIcons.tile, "tile") },
+                                    onClick = x?.first ?: ({ setEnabled(tile, !tile.enabled) })
+                                ) {
+                                    x?.first?.let { open -> ProtoIconButton(ProtoIcons.settings, x.third, open) }
+                                    ExpressiveSwitch(checked = tile.enabled, onCheckedChange = { setEnabled(tile, it) })
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.labs_quick_tiles)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             }
         )
@@ -126,6 +211,8 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     }
                                 },
                                 headlineContent = { Text(tile.label) },
+                                supportingContent = extra(tile)?.let { x -> { Text(x.second) } },
+                                onClick = extra(tile)?.first,
                                 switchState = tile.enabled,
                                 onSwitchChange = { setEnabled(tile, it) }
                             )

@@ -1,23 +1,22 @@
 package moe.shizuku.manager.ui
 
+import moe.shizuku.manager.ui.component.AppJump
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.AppToastHost
+import moe.shizuku.manager.ui.component.LocalAppJump
+import moe.shizuku.manager.ui.component.ProtoIcons
+
 import android.app.Activity
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -55,55 +53,41 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarExitDirection
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -113,7 +97,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.ui.component.CollapsingTitleHost
+import moe.shizuku.manager.ui.component.DesignNavigationBar
+import moe.shizuku.manager.ui.component.LocalBackLabel
+import moe.shizuku.manager.ui.component.NavigationHideState
+import moe.shizuku.manager.ui.component.NavigationTab
 import moe.shizuku.manager.ui.component.TelevisionFocusOutline
+import moe.shizuku.manager.ui.component.navigationBarClearance
 import moe.shizuku.manager.ui.component.televisionFocusShape
 import moe.shizuku.manager.ui.screen.AccessibilityScreen
 import moe.shizuku.manager.ui.screen.AppsScreen
@@ -121,6 +111,7 @@ import moe.shizuku.manager.ui.screen.ActivitiesScreen
 import moe.shizuku.manager.ui.screen.FilesScreen
 import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.GraceScreen
+import moe.shizuku.manager.ui.screen.PrivateDnsScreen
 import moe.shizuku.manager.ui.screen.HidingScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
@@ -130,6 +121,7 @@ import moe.shizuku.manager.ui.screen.QuickTilesScreen
 import moe.shizuku.manager.ui.screen.RingerLockScreen
 import moe.shizuku.manager.ui.screen.RotationScreen
 import moe.shizuku.manager.ui.screen.IntentsScreen
+import moe.shizuku.manager.ui.screen.ContributorsScreen
 import moe.shizuku.manager.ui.screen.DeviceInfoScreen
 import moe.shizuku.manager.ui.screen.DisplayScreen
 import moe.shizuku.manager.ui.screen.LabsScreen
@@ -141,11 +133,13 @@ import moe.shizuku.manager.ui.screen.CatalogScreen
 import moe.shizuku.manager.ui.screen.PermissionsScreen
 import moe.shizuku.manager.ui.screen.SettingsScreen
 import moe.shizuku.manager.ui.screen.ShellScreen
+import moe.shizuku.manager.ui.screen.ShellTileScreen
 import moe.shizuku.manager.ui.screen.ModulesScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
 import moe.shizuku.manager.ui.screen.WifiPasswordsScreen
-import moe.shizuku.manager.ui.theme.LocalAmoledTheme
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
 import moe.shizuku.manager.ui.theme.LocalTelevision
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.ui.theme.ShizukuTheme
@@ -164,6 +158,9 @@ enum class Detail(
 ) {
     APP_OPS,
     SHELL,
+
+    /** Modules as a screen of its own: Apple keeps Hiding in that tab slot and opens this from Labs. */
+    MODULES,
     FIREWALL(AppToggleFeature.FIREWALL),
     AUTOSTART(AppToggleFeature.AUTOSTART),
 
@@ -182,12 +179,16 @@ enum class Detail(
     HIDE_ACCESSIBILITY(AppToggleFeature.HIDE_ACCESSIBILITY),
     HIDE_PRIVATE_DNS(AppToggleFeature.HIDE_PRIVATE_DNS),
     HIDE_VPN(AppToggleFeature.HIDE_VPN),
+    HIDE_CUSTOM_KEYBOARD(AppToggleFeature.HIDE_CUSTOM_KEYBOARD),
     LOG,
     DEVICE_INFO,
     FORCE_DARK,
 
     /** Holds the ringer mode while the keyguard is up, through the audio service's shell command. */
     RINGER_LOCK,
+
+    /** Private DNS mode and saved DNS profiles, with our NextDNS helper; the tile opens it too. */
+    PRIVATE_DNS,
     ACTIVITIES,
 
     /** Reboot, recovery, bootloader, power off and the sleep key, through the shell. */
@@ -212,11 +213,36 @@ enum class Detail(
     INTENTS,
     PERMISSIONS,
 
+    /** One UI's Contributors page: the stock avatar wall, opened from a Settings row. */
+    CONTRIBUTORS,
+    /** One UI's Start methods page, opened from Home's "Pair & other methods" row. */
+    START_METHODS,
+
     /** Every accessibility service, with the switch the system screen owns and a keep-alive pin. */
     ACCESSIBILITY,
 
     /** Which of the app's quick settings tiles the system's tile picker offers. */
     QUICK_TILES,
+
+    /** What a tap on the Shell tile does: open the Shell, or run one bookmark. */
+    SHELL_TILE,
+
+    /** Upstream d3ec5960: step the phone between 4G and 5G from Labs and a quick settings tile. */
+    NETWORK_MODE,
+
+    /** How the Network mode tile reads, opened from Quick tiles. */
+    NETWORK_MODE_TILE,
+
+    /** Upstream 4a170aab: every allow, deny and revoke, from the Apps tab and from Labs. */
+    PERMISSION_HISTORY,
+
+    /** Upstream 7df49768: the ADB port kept after reboot, from Settings, Home and Start methods. */
+    ADB_PORT,
+
+    /** Upstream ab2f18ff: Start without Wi-Fi, an option of Wireless debugging (feature #8). */
+    NOWIFI,
+    /** Feature #7: removing apps, system apps for this user too, from Labs and the App installer. */
+    UNINSTALLER,
 
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
@@ -237,7 +263,16 @@ enum class Detail(
             HIDE_WIRELESS_DEBUGGING,
             HIDE_ACCESSIBILITY,
             HIDE_PRIVATE_DNS,
-            HIDE_VPN -> HIDING
+            HIDE_VPN,
+            HIDE_CUSTOM_KEYBOARD -> HIDING
+            // Opened from the Shell or from Quick tiles; the tile's long press opens it from outside.
+            SHELL_TILE -> shellTileParent
+            NETWORK_MODE_TILE -> nmTileParent
+            // Start methods opens it too, and Back returns there.
+            ADB_PORT -> adbPortParent
+            NOWIFI -> noWifiParent
+            // The App installer's trash button opens it; Back returns there.
+            UNINSTALLER -> uninstallerParent
             else -> null
         }
 
@@ -245,6 +280,25 @@ enum class Detail(
         /** The detail that opens [feature]'s list. Every feature has exactly one. */
         fun of(feature: AppToggleFeature): Detail? = entries.firstOrNull { it.feature == feature }
     }
+}
+
+/** Where Back from the Shell tile screen goes: the screen that opened it, or the grid. */
+var shellTileParent: Detail? = null
+
+/** Where Back from the Network mode tile explainer goes. */
+var nmTileParent: Detail? = null
+
+/** Where Back from Keep the ADB port goes: Start methods when opened there, else the grid. */
+var adbPortParent: Detail? = null
+
+/** Where Back from Start without Wi-Fi goes: Start methods when opened there, else the grid. */
+var noWifiParent: Detail? = null
+/** Where Back from the App uninstaller goes: the App installer when opened there, else the grid. */
+var uninstallerParent: Detail? = null
+
+/** A detail screen asked for by an intent (MainActivity), opened by [ShizukuApp] once it is up. */
+object OpenDetail {
+    var request by mutableStateOf<Detail?>(null)
 }
 
 /**
@@ -270,28 +324,6 @@ private data class Tab(
  */
 private const val TAB_PAGES = "tab-pages"
 
-/**
- * The tab bar's pill, and where the tabs it travels between sit on the bar.
- *
- * Both live above the switch that shows a detail screen, because the bar leaves the composition
- * while a detail is open. Measured again from nothing on the way back, the pill began its travel
- * at the bar's own zero - the left end, which is Home - so coming back from Intents the pill walked
- * the width of the bar to Settings before coming to rest on the tab that had never stopped being
- * the selected one. It is the same shape of bug as the pager's, one level down: state the way back
- * needs was remembered by the thing that goes away.
- *
- * The pill is an [Animatable] rather than an `animateFloatAsState` so that the first place it is
- * given can be given to it rather than travelled to. Only a tab actually chosen is a move.
- */
-private class TabPill {
-    val bounds = mutableStateMapOf<Int, Rect>()
-    val left = Animatable(0f)
-    val width = Animatable(0f)
-
-    /** False until the pill has been placed once, which is the one move there is nothing to make. */
-    var placed = false
-}
-
 private val tabs = listOf(
     Tab(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
     // The two icons their own app uses for these two screens: the panel for what an app is
@@ -304,6 +336,19 @@ private val tabs = listOf(
     // once, and it also made the shell's own session the price of switching to Settings.
     Tab(R.string.tab_labs, Icons.Filled.Science, Icons.Outlined.Science),
     Tab(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+)
+
+/**
+ * The phone's tab bar, drawn with the prototype's own icons (the same glyph selected or not, as
+ * every prototype design draws it). Apple has Hiding where the others have Modules.
+ */
+private fun phoneTabsFor(design: Design): List<Tab> = listOf(
+    Tab(R.string.tab_home, ProtoIcons.home, ProtoIcons.home),
+    Tab(R.string.tab_apps, ProtoIcons.apps, ProtoIcons.apps),
+    if (design == Design.APPLE) Tab(R.string.tab_hiding, ProtoIcons.hiding, ProtoIcons.hiding)
+    else Tab(R.string.tab_modules, ProtoIcons.modules, ProtoIcons.modules),
+    Tab(R.string.tab_labs, ProtoIcons.labs, ProtoIcons.labs),
+    Tab(R.string.tab_settings, ProtoIcons.settings, ProtoIcons.settings),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -335,7 +380,22 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 // neither was saveable, so a rotation dropped both and did the same thing.
                 var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
-                val pill = remember { TabPill() }
+                val debugRequest = DebugNav.request
+                // A screen asked for from outside the app: the Private DNS picker's Manage profiles.
+                val openRequest = OpenDetail.request
+                LaunchedEffect(openRequest) {
+                    val wanted = openRequest ?: return@LaunchedEffect
+                    if (wanted == Detail.SHELL_TILE) shellTileParent = null
+                    if (wanted == Detail.NETWORK_MODE_TILE) nmTileParent = null
+                    detail = wanted
+                    OpenDetail.request = null
+                }
+                LaunchedEffect(debugRequest) {
+                    val r = debugRequest ?: return@LaunchedEffect
+                    if (r.clearDetail) detail = null
+                    r.detail?.let { detail = it }
+                    r.tab?.let { pagerState.scrollToPage(it.coerceIn(0, tabs.size - 1)) }
+                }
                 // The pages leave the composition while a detail is open, and where a list is
                 // scrolled to is saveable state - which is discarded when the composable holding
                 // it goes away. So going back from Intents landed at the top of Settings rather
@@ -351,7 +411,21 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 // put the focus on the page it was opened from rather than on the rail.
                 var tvDetailWasOpen by remember { mutableStateOf(false) }
                 val tvReturn = remember { TelevisionReturn() }
+                // Kept up here so the Apps tab's count still shows on the bar under a detail.
+                var grantedCount by remember { mutableIntStateOf(0) }
                 val current = detail
+                // Where the One UI / Expressive header's Search and More go (HeaderJump.kt).
+                val jumpScope = rememberCoroutineScope()
+                val jump = remember(pagerState) {
+                    AppJump(
+                        openTab = { i ->
+                            detail = null
+                            jumpScope.launch { pagerState.scrollToPage(i.coerceIn(0, tabs.size - 1)) }
+                        },
+                        openDetail = { detail = it }
+                    )
+                }
+                CompositionLocalProvider(LocalAppJump provides jump) {
 
                 if (current != null) {
                     SideEffect { tvDetailWasOpen = true }
@@ -370,6 +444,26 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             detail = current.backParent
                         }
                     }
+                    val detailDesign = LocalDesign.current
+                    // Bento and Apple keep the tab bar under a detail page, the tab it was opened
+                    // from still selected (the prototype's `bn-dock` / `tabbar` outside `c.back`).
+                    // One UI and Expressive give the detail the whole screen.
+                    val detailBar = !LocalWatch.current && !LocalTelevision.current &&
+                        (detailDesign == Design.BENTO || detailDesign == Design.APPLE)
+                    val phoneTabs = phoneTabsFor(detailDesign)
+                    val tabLabels = phoneTabs.map { stringResource(it.label) }
+                    // Apple's back button names where it goes (`.bk` + the previous title). Home's
+                    // title is "Shizuku", not its tab label, so a screen pushed from Home says that.
+                    val homeTitle = stringResource(R.string.header_home_title)
+                    val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
+                        else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
+                        else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
+                        else if (current.backParent == Detail.START_METHODS) stringResource(R.string.proto_methods_title)
+                        else if (current.backParent == Detail.INSTALL) stringResource(R.string.tab_install)
+                        else if (pagerState.currentPage == 0) homeTitle
+                        else tabLabels.getOrNull(pagerState.currentPage)
+                    Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalBackLabel provides backLabel) {
                     CenteredContent(
                         // A detail screen has no tab bar under it, so it is the one that has
                         // to keep clear of the navigation bar itself. The tab layout adds
@@ -384,8 +478,10 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             .windowInsetsPadding(
                                 WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                             )
-                            .padding(bottom = if (LocalWatch.current) 24.dp else 0.dp)
+                            .padding(bottom = if (LocalWatch.current) 24.dp else if (detailBar) navigationBarClearance(detailDesign) else 0.dp)
                     ) {
+                        // A fresh large title for every detail opened.
+                        key(current) { CollapsingTitleHost(modifier = Modifier.fillMaxSize()) {
                         when (current) {
                             // Both get the bar's padding of zero: a detail has no floating
                             // bar under it to keep clear of, and this wrapper already keeps
@@ -395,7 +491,18 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
-                            Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
+                            Detail.SHELL -> ShellScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null },
+                                onOpenTile = { shellTileParent = Detail.SHELL; detail = Detail.SHELL_TILE }
+                            )
+                            Detail.SHELL_TILE -> ShellTileScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenShell = { detail = Detail.SHELL },
+                                onOpenQuickTiles = { detail = Detail.QUICK_TILES }
+                            )
+                            Detail.MODULES -> ModulesScreen(bottomPadding = 0.dp, onBack = { detail = null })
                             // The six hiding modes are one tile in the grid, and this is what
                             // it opens: all of them, what each covers and whether it is on.
                             Detail.HIDING -> HidingScreen(
@@ -417,7 +524,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.HIDE_WIRELESS_DEBUGGING,
                             Detail.HIDE_ACCESSIBILITY,
                             Detail.HIDE_PRIVATE_DNS,
-                            Detail.HIDE_VPN -> LabsToggleScreen(
+                            Detail.HIDE_VPN,
+                            Detail.HIDE_CUSTOM_KEYBOARD -> LabsToggleScreen(
                                 // Every one of these is a list with a switch per app, so the
                                 // feature comes with the screen rather than beside it.
                                 feature = requireNotNull(current.feature),
@@ -438,6 +546,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
+                            Detail.PRIVATE_DNS -> PrivateDnsScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null }
+                            )
+
                             Detail.RINGER_LOCK -> RingerLockScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = null }
@@ -450,7 +563,26 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
 
                             Detail.QUICK_TILES -> QuickTilesScreen(
                                 bottomPadding = 0.dp,
+                                onBack = { detail = null },
+                                onOpenShellTile = { shellTileParent = Detail.QUICK_TILES; detail = Detail.SHELL_TILE },
+                                onOpenNetworkModeTile = { nmTileParent = Detail.QUICK_TILES; detail = Detail.NETWORK_MODE_TILE }
+                            )
+
+                            Detail.NETWORK_MODE -> moe.shizuku.manager.ui.screen.NetworkModeScreen(
+                                bottomPadding = 0.dp,
                                 onBack = { detail = null }
+                            )
+
+                            Detail.PERMISSION_HISTORY -> moe.shizuku.manager.ui.screen.PermissionHistoryScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null },
+                                onOpenApps = { detail = null; jumpScope.launch { pagerState.scrollToPage(1) } }
+                            )
+
+                            Detail.NETWORK_MODE_TILE -> moe.shizuku.manager.ui.screen.NetworkModeTileScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenSettings = { detail = Detail.NETWORK_MODE }
                             )
 
                             Detail.WIFI_PASSWORDS -> WifiPasswordsScreen(
@@ -464,9 +596,18 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             )
 
                             Detail.INSTALL -> InstallerScreen(
-                                path = null,
+                                initial = null,
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null }
+                                onBack = { detail = null },
+                                onOpenUninstaller = { uninstallerParent = Detail.INSTALL; detail = Detail.UNINSTALLER },
+                                onOpenSettings = { detail = null; jumpScope.launch { pagerState.scrollToPage(4.coerceAtMost(tabs.size - 1)) } },
+                                takeHandoff = true
+                            )
+
+                            Detail.UNINSTALLER -> moe.shizuku.manager.ui.screen.UninstallerScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenInstaller = { detail = Detail.INSTALL }
                             )
 
 
@@ -502,12 +643,57 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             Detail.STEALTH -> StealthScreen(onBack = { detail = null })
                             Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
                             Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
+                            Detail.CONTRIBUTORS -> ContributorsScreen(onBack = { detail = null })
+                            Detail.START_METHODS -> HomeScreen(
+                                bottomPadding = 0.dp, startMethodsPage = true, onBack = { detail = null },
+                                onOpenDetail = { d ->
+                                    if (d == Detail.ADB_PORT) adbPortParent = Detail.START_METHODS
+                                    if (d == Detail.NOWIFI) noWifiParent = Detail.START_METHODS
+                                    detail = d
+                                }
+                            )
+                            Detail.ADB_PORT -> moe.shizuku.manager.ui.screen.AdbPortScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent }
+                            )
+                            Detail.NOWIFI -> moe.shizuku.manager.ui.screen.NoWifiStartScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenDetail = { d ->
+                                    if (d == Detail.START_METHODS) noWifiParent = null
+                                    detail = d
+                                }
+                            )
                             Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
                             Detail.ACCESSIBILITY -> AccessibilityScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = null }
                             )
                         }
+                        } }
+                    }
+                    }
+                    if (detailBar) {
+                        DesignNavigationBar(
+                            design = detailDesign,
+                            tabs = phoneTabs.mapIndexed { index, tab ->
+                                NavigationTab(
+                                    label = tabLabels[index],
+                                    selectedIcon = tab.selectedIcon,
+                                    unselectedIcon = tab.unselectedIcon,
+                                    badge = if (index == 1) grantedCount else 0
+                                )
+                            },
+                            selected = pagerState.currentPage,
+                            // A tab leaves the detail for that tab's page, as the prototype's A.tab does.
+                            onSelect = { index ->
+                                detail = null
+                                jumpScope.launch { pagerState.scrollToPage(index.coerceIn(0, tabs.size - 1)) }
+                            },
+                            hideState = null,
+                            modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
+                        )
+                    }
                     }
                 } else if (LocalTelevision.current) {
                     TelevisionTabs(
@@ -518,6 +704,9 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                         returnFocus = tvReturn,
                         onOpenDetail = {
                             tvReturn.detail = it
+                            if (it == Detail.ADB_PORT) adbPortParent = null
+                            if (it == Detail.NOWIFI) noWifiParent = null
+                            if (it == Detail.UNINSTALLER) uninstallerParent = null
                             detail = it
                         },
                         onRunSetup = onRunSetup
@@ -526,19 +715,28 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     pages.SaveableStateProvider(TAB_PAGES) {
                         MainTabs(
                             pagerState = pagerState,
-                            pill = pill,
                             alwaysShowNavigationBar = alwaysShowNavigationBar,
                             onAlwaysShowNavigationBarChange = {
                                 ShizukuSettings.setAlwaysShowNavigationBar(it)
                                 alwaysShowNavigationBar = it
                             },
-                            onOpenDetail = { detail = it },
-                            onRunSetup = onRunSetup
+                            onOpenDetail = {
+                                if (it == Detail.ADB_PORT) adbPortParent = null
+                                if (it == Detail.NOWIFI) noWifiParent = null
+                                if (it == Detail.UNINSTALLER) uninstallerParent = null
+                                detail = it
+                            },
+                            onRunSetup = onRunSetup,
+                            grantedCount = grantedCount,
+                            onGrantedCount = { grantedCount = it }
                         )
                     }
                 }
+                }
             }
             }
+            // Over every screen, tab and detail alike, the way the frame's `.toast` is.
+            AppToastHost()
         }
     }
 }
@@ -589,11 +787,12 @@ internal fun backAction(
 @Composable
 private fun MainTabs(
     pagerState: PagerState,
-    pill: TabPill,
     alwaysShowNavigationBar: Boolean,
     onAlwaysShowNavigationBarChange: (Boolean) -> Unit,
     onOpenDetail: (Detail) -> Unit,
-    onRunSetup: () -> Unit
+    onRunSetup: () -> Unit,
+    grantedCount: Int,
+    onGrantedCount: (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -629,7 +828,7 @@ private fun MainTabs(
             BackAction.EXIT -> activity?.finish()
             BackAction.SHOW_HINT -> {
                 lastBackAt = now
-                Toast.makeText(context, R.string.toast_press_back_again, Toast.LENGTH_SHORT).show()
+                AppToast.makeText(context, R.string.toast_press_back_again, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -655,15 +854,9 @@ private fun MainTabs(
     // The number of apps Shizuku's permission is granted to, as last reported by the Apps page.
     // That page owns the read - it is the one with the list - and this is where its answer is
     // kept so the tab bar can show it without a second pass over the same packages.
-    var grantedCount by remember { mutableIntStateOf(0) }
-
-    val scrollBehavior = if (alwaysShowNavigationBar) {
-        null
-    } else {
-        FloatingToolbarDefaults.exitAlwaysScrollBehavior(
-            exitDirection = FloatingToolbarExitDirection.Bottom
-        )
-    }
+    val design = LocalDesign.current
+    // The bar slides away while a page scrolls down, unless it has been told to stay.
+    val hideState = if (alwaysShowNavigationBar) null else remember { NavigationHideState() }
     // The bar's height as a constant, rather than as something it reports back. Measuring it
     // and feeding that measurement into every page as bottom padding made the pages re-lay out
     // whenever the bar re-measured mid-animation — a scroll, a tab change — which is what read
@@ -675,16 +868,15 @@ private fun MainTabs(
     val bottomPadding = if (LocalWatch.current) {
         72.dp + navigationBottom
     } else {
-        FloatingToolbarDefaults.ContainerSize +
-            FloatingToolbarDefaults.ScreenOffset +
-            navigationBottom
+        // Each design's bar has its own height and its own distance from the bottom edge.
+        navigationBarClearance(design) + navigationBottom
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior)
+                if (hideState != null) Modifier.nestedScroll(hideState.connection)
                 else Modifier
             )
     ) {
@@ -719,19 +911,31 @@ private fun MainTabs(
                 // app lists on its way there. A page that is not the settled one now waits,
                 // and loads when it is landed on.
                 val active = page == pagerState.settledPage
+                // Each page's large title collapses as that page scrolls.
+                CollapsingTitleHost(modifier = Modifier.fillMaxSize()) {
                 when (page) {
-                    0 -> HomeScreen(bottomPadding = bottomPadding)
+                    0 -> HomeScreen(
+                        bottomPadding = bottomPadding,
+                        onOpenDetail = onOpenDetail,
+                        onOpenApps = { scope.launch { pagerState.animateScrollToPage(1) } }
+                    )
                     1 -> AppsScreen(
                         bottomPadding = bottomPadding,
                         active = active,
                         warmUp = warmUp,
-                        onGrantedCount = { grantedCount = it }
+                        onGrantedCount = onGrantedCount,
+                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
                     )
-                    2 -> ModulesScreen(
-                        bottomPadding = bottomPadding,
-                        active = active,
-                        onFullscreenChange = { modulesFullscreen = it }
-                    )
+                    // The Apple prototype keeps Hiding in this slot; Modules opens from Labs there.
+                    2 -> if (design == Design.APPLE) {
+                        HidingScreen(bottomPadding = bottomPadding, onBack = null, onOpenDetail = onOpenDetail)
+                    } else {
+                        ModulesScreen(
+                            bottomPadding = bottomPadding,
+                            active = active,
+                            onFullscreenChange = { modulesFullscreen = it }
+                        )
+                    }
                     3 -> LabsScreen(bottomPadding = bottomPadding, onOpenDetail = onOpenDetail)
                     4 -> SettingsScreen(
                         bottomPadding = bottomPadding,
@@ -741,6 +945,7 @@ private fun MainTabs(
                         alwaysShowNavigationBar = alwaysShowNavigationBar,
                         onAlwaysShowNavigationBarChange = onAlwaysShowNavigationBarChange
                     )
+                }
                 }
             }
         }
@@ -760,191 +965,49 @@ private fun MainTabs(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         } else if (!modulesFullscreen) {
-            // The bar's own band, and the fade the pages run into. It is drawn here rather than
-            // by the pages for two reasons: it leaves with the bar, and it is already there
-            // before a page has scrolled a long list sitting at its top still has rows under
-            // the bar, which a scrim that waited for a scroll would leave with a hard edge.
-            // A gradient and not a blur: blurring a scrolling page means drawing it into an
-            // offscreen layer and re-blurring it every frame.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    // Before the insets, so the fade reaches the bottom of the screen instead of
-                    // stopping at the top of the gesture area: below the bar is page the bar is
-                    // floating over too. It lands on the colour the pages themselves draw, so it
-                    // dissolves into them in every theme, black included.
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background
-                        )
-                    )
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                // The bar hides by moving down by its own height, and it stands clear of the
-                // gesture area — so it came to rest exactly that gap above the bottom of the
-                // screen with a strip of itself still showing. Clipping this box to its own edge
-                // cuts that strip off, and leaves the library's own timing alone: the box is
-                // exactly the bar's height, so at rest nothing is cut, and on the way down all of
-                // it is.
-                // Centre-aligned, and so is the band: a full-width box with the bar in it would
-                // otherwise leave the bar sitting against its left edge.
+            // The fade the pages run into under a floating bar. It lands on the colour the pages
+            // themselves draw, so it dissolves into them in every theme, black included. A
+            // full-width bar has its own background and needs none.
+            if (design == Design.BENTO || design == Design.ONEUI) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().clipToBounds(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Where each tab sits on the bar, so the selected pill can be drawn between
-                    // them: one shape that travels reads as a move, where a container colour that
-                    // appears on the new tab and leaves the old one reads as a flicker. The pill
-                    // is measured from the tab itself, so it is the tab's own size wherever the
-                    // bar's padding puts it.
-                    val selectedBounds = pill.bounds[pagerState.currentPage]
-                    val pillSpec = spring<Float>(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessLow
-                    )
-                    LaunchedEffect(selectedBounds) {
-                        val bounds = selectedBounds ?: return@LaunchedEffect
-                        if (pill.placed) {
-                            // Both ends of the move at once, which is the one thing that would have
-                            // been lost to doing this by hand: a tab that grows while it slides.
-                            launch { pill.left.animateTo(bounds.left, pillSpec) }
-                            launch { pill.width.animateTo(bounds.width, pillSpec) }
-                        } else {
-                            pill.left.snapTo(bounds.left)
-                            pill.width.snapTo(bounds.width)
-                            pill.placed = true
-                        }
-                    }
-                    val pillColor = MaterialTheme.colorScheme.secondaryContainer
-
-                    HorizontalFloatingToolbar(
-                        expanded = true,
-                        modifier = Modifier,
-                        contentPadding = PaddingValues(0.dp),
-                        scrollBehavior = scrollBehavior
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = FloatingToolbarDefaults.ContainerSize)
-                                .then(
-                                    if (LocalAmoledTheme.current) {
-                                        Modifier.border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                            shape = FloatingToolbarDefaults.ContainerShape
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .padding(FloatingToolbarDefaults.ContentPadding)
-                                // Last in the chain on purpose: the padding sits outside the Row, so
-                                // drawing here happens in the same space the tabs are placed in, and
-                                // their measured bounds can be used as they are.
-                                .drawWithContent {
-                                    val bounds = selectedBounds
-                                    val left = pill.left.value
-                                    val width = pill.width.value
-                                    if (bounds != null && width > 0f) {
-                                        drawRoundRect(
-                                            color = pillColor,
-                                            topLeft = Offset(left, bounds.top),
-                                            size = Size(width, bounds.height),
-                                            cornerRadius = CornerRadius(bounds.height / 2f)
-                                        )
-                                    }
-                                    drawContent()
-                                },
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            tabs.forEachIndexed { index, tab ->
-                                val selected = pagerState.currentPage == index
-                                // The icon's colour is animated rather than handed to the button's
-                                // checked state, because the pill behind it is still travelling when
-                                // the state flips: a flip would leave the icon dark on a pill that has
-                                // not arrived yet.
-                                val iconColor by animateColorAsState(
-                                    targetValue = if (selected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    animationSpec = MaterialTheme.motionScheme
-                                        .defaultEffectsSpec<Color>(),
-                                    label = "tabIconColor"
-                                )
-                                ToggleButton(
-                                    checked = selected,
-                                    modifier = Modifier.onGloballyPositioned {
-                                        pill.bounds[index] = it.boundsInParent()
-                                    },
-                                onCheckedChange = {
-                                    // Straight to the page, not through the ones between: the pager
-                                    // composes what it scrolls past, so going from Settings to Home
-                                    // started loading the Manage tab's six hundred apps on the way.
-                                    // Swiping still animates, because that is the gesture.
-                                    if (!selected) scope.launch { pagerState.scrollToPage(index) }
-                                },
-                                    shapes = ToggleButtonShapes(
-                                        shape = CircleShape,
-                                        pressedShape = CircleShape,
-                                        checkedShape = CircleShape
-                                    ),
-                                    colors = ToggleButtonDefaults.toggleButtonColors(
-                                        // Transparent either way: the pill is drawn by the bar, so the
-                                        // button must not draw a second one under it.
-                                        containerColor = Color.Transparent,
-                                        contentColor = iconColor,
-                                        checkedContainerColor = Color.Transparent,
-                                        checkedContentColor = iconColor
-                                    )
-                                ) {
-                                    // Icons only, with the name kept for anyone reading it aloud: a
-                                    // label that grows out of the selected tab makes the bar wider
-                                    // and taller, and the pages under it move. The filled pill says
-                                    // which tab is current, and the outlined icon resolving into the
-                                    // filled one says the pill has arrived.
-                                    // The count of granted apps rides on the Apps tab as a badge: it
-                                    // is the one number about the service that changes on its own,
-                                    // and drawn over the icon rather than beside it, so the bar's
-                                    // size does not depend on how large the number is.
-                                    BadgedBox(
-                                        badge = {
-                                            if (index == 1 && grantedCount > 0) {
-                                                // The accent at its low-emphasis tone rather than
-                                                // the badge's own default, which is the error red:
-                                                // a count of granted apps is not a problem, and
-                                                // the container role is the accent's quiet one.
-                                                Badge(
-                                                    containerColor = MaterialTheme.colorScheme
-                                                        .primaryContainer
-                                                ) { Text(grantedCount.toString()) }
-                                            }
-                                        }
-                                    ) {
-                                        Crossfade(
-                                            targetState = selected,
-                                            animationSpec = MaterialTheme.motionScheme
-                                                .defaultEffectsSpec<Float>(),
-                                            label = "tabIcon"
-                                        ) { isSelected ->
-                                            Icon(
-                                                if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = stringResource(tab.label)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(bottomPadding)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to MaterialTheme.colorScheme.background
+                            )
+                        )
+                )
             }
+            val phoneTabs = phoneTabsFor(design)
+            val tabLabels = phoneTabs.map { stringResource(it.label) }
+            DesignNavigationBar(
+                design = design,
+                tabs = phoneTabs.mapIndexed { index, tab ->
+                    NavigationTab(
+                        label = tabLabels[index],
+                        selectedIcon = tab.selectedIcon,
+                        unselectedIcon = tab.unselectedIcon,
+                        // The count of granted apps rides on the Apps tab: it is the one number
+                        // about the service that changes on its own.
+                        badge = if (index == 1) grantedCount else 0
+                    )
+                },
+                selected = pagerState.currentPage,
+                // Straight to the page, not through the ones between: the pager composes what
+                // it scrolls past, so going from Settings to Home started loading the Manage
+                // tab's six hundred apps on the way. Swiping still animates.
+                onSelect = { index ->
+                    if (index != pagerState.currentPage) {
+                        scope.launch { pagerState.scrollToPage(index) }
+                    }
+                },
+                hideState = hideState,
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
+            )
         }
     }
 }
@@ -1235,7 +1298,8 @@ private fun TelevisionTabs(
                         bottomPadding = 0.dp,
                         active = appsActive,
                         warmUp = false,
-                        onGrantedCount = { grantedCount = it }
+                        onGrantedCount = { grantedCount = it },
+                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
                     )
                     // The rail stays when a module opens one of its full screens: on a TV it
                     // is the way to the other tabs, and it covers nothing of the module's.

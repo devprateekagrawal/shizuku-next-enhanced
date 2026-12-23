@@ -109,7 +109,9 @@ object Logcat {
         val scope: String,
         val packageName: String,
         val startedAt: Long,
-        val bytes: Long
+        val bytes: Long,
+        /** Log lines in the file, not counting the header. */
+        val lines: Int = 0
     ) {
         val name: String get() = file.name
     }
@@ -122,6 +124,8 @@ object Logcat {
         val crashes: Int = 0,
         val bytes: Long = 0L,
         val file: File? = null,
+        /** When this capture began (wall clock), for the elapsed time beside the line count. */
+        val startedAt: Long = 0L,
         /** Set when a capture stopped for a reason nobody asked for. */
         val stoppedBy: StopReason? = null
     )
@@ -180,14 +184,16 @@ object Logcat {
         crashes = 0
         lastPublish = 0
         ring.clear()
-        _state.value = State(running = true, scopeLabel = scope.label, file = file)
+        _state.value = State(running = true, scopeLabel = scope.label, file = file, startedAt = started)
 
         Diag.info(TAG, "started a capture of ${scope.label}")
 
         job = work.launch {
             var writer: Writer? = null
             try {
-                writer = file.bufferedWriter()
+                // Append: the file already holds the header line (scope, package, start), which a
+                // plain writer would wipe, and with it which app the recording was of.
+                writer = java.io.FileOutputStream(file, true).bufferedWriter()
                 process.inputStream.bufferedReader().forEachLine { raw ->
                     val line = parse(raw, System.currentTimeMillis()).copy(id = nextId())
                     append(line, writer)
@@ -373,6 +379,20 @@ object Logcat {
     }
 
     /** Every capture there is, newest first. */
+    /** Newlines in [file], read in blocks (a recording is at most [MAX_BYTES]). */
+    private fun countLines(file: File): Int = runCatching {
+        var n = 0
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val r = input.read(buf)
+                if (r < 0) break
+                for (i in 0 until r) if (buf[i] == '\n'.code.toByte()) n++
+            }
+        }
+        n
+    }.getOrDefault(0).coerceAtLeast(0)
+
     fun sessions(context: Context): List<Session> {
         val dir = directory(context)
         val files = runCatching { dir.listFiles() }.getOrNull() ?: return emptyList()
@@ -391,7 +411,8 @@ object Logcat {
                     scope = scope.ifEmpty { "device" },
                     packageName = packageName,
                     startedAt = started,
-                    bytes = file.length()
+                    bytes = file.length(),
+                    lines = countLines(file) - (if (head?.startsWith(MARK) == true) 1 else 0)
                 )
             }
     }

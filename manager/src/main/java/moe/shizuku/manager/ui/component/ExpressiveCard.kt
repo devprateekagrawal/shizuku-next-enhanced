@@ -21,7 +21,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import moe.shizuku.manager.ui.theme.Design
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
+import moe.shizuku.manager.ui.theme.LocalDesign
 
 /**
  * An action that explains itself: an icon on a tinted plate, what it does, and why it might
@@ -80,9 +82,16 @@ fun ExpressiveCard(
             // rather than to the action.
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val design = LocalDesign.current
+            val (plate, corner) = when (design) {
+                Design.BENTO -> 36.dp to 11.dp
+                Design.APPLE -> 32.dp to 8.dp
+                Design.ONEUI -> 40.dp to 20.dp
+                Design.EXPRESSIVE -> 44.dp to 14.dp
+            }
             Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(plate),
+                shape = RoundedCornerShape(corner),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -90,7 +99,7 @@ fun ExpressiveCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(if (design == Design.EXPRESSIVE) 24.dp else 20.dp)
                     )
                 }
             }

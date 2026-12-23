@@ -1,5 +1,33 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoMenuRows
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalTelevision
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -76,7 +104,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -137,7 +165,9 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 fun ModulesScreen(
     bottomPadding: Dp = 0.dp,
     active: Boolean = true,
-    onFullscreenChange: (Boolean) -> Unit = {}
+    onFullscreenChange: (Boolean) -> Unit = {},
+    /** Set when Modules is opened as a screen of its own (Apple, from Labs). */
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -159,6 +189,18 @@ fun ModulesScreen(
     var webUiFor by remember { mutableStateOf<AdbModule?>(null) }
     var actionFor by remember { mutableStateOf<AdbModule?>(null) }
     var catalogOpen by remember { mutableStateOf(false) }
+    // Debug captures only: --es sub modrepo opens Find modules (DebugNav).
+    LaunchedEffect(moe.shizuku.manager.ui.DebugNav.request?.nonce) {
+        if (moe.shizuku.manager.ui.DebugNav.request != null) catalogOpen = moe.shizuku.manager.ui.DebugNav.sub == "modrepo"
+    }
+    // Debug captures only: --es sub modaction / modweb opens the first module that has one.
+    LaunchedEffect(moe.shizuku.manager.ui.DebugNav.request?.nonce, modules) {
+        if (moe.shizuku.manager.ui.DebugNav.request == null) return@LaunchedEffect
+        when (moe.shizuku.manager.ui.DebugNav.sub) {
+            "modaction" -> modules.firstOrNull { it.hasAction }?.let { actionFor = it }
+            "modweb" -> modules.firstOrNull { it.webRoot != null }?.let { webUiFor = it }
+        }
+    }
     var installDialog by remember { mutableStateOf(false) }
     var tuneDialog by remember { mutableStateOf(false) }
 
@@ -304,7 +346,7 @@ fun ModulesScreen(
                         ?: R.string.modules_error_install_failed
                 }
                 .onSuccess { installed ->
-                    Toast.makeText(
+                    AppToast.makeText(
                         context,
                         context.getString(R.string.modules_installed, installed.name),
                         Toast.LENGTH_SHORT
@@ -324,10 +366,212 @@ fun ModulesScreen(
     }
 
     val listState = rememberLazyListState()
+    // One UI follows the prototype's Modules page (core.js `modules`): large title, note, search,
+    // an Installed group, and Find / Install in the bottom bar instead of header icons and a FAB.
+    val oneUi = LocalDesign.current == Design.ONEUI && !LocalWatch.current && !LocalTelevision.current
+    var shizukuUp by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { shizukuUp = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+    // The stop note is keyed and inserted above "note"; LazyColumn keeps the old first item in
+    // view, so the note would open hidden under the header. Snap back to the top instead.
+    LaunchedEffect(shizukuUp) {
+        if (oneUi && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+    }
+    val sortMenu: @Composable () -> Unit = {
+        if (oneUi) {
+            // The prototype's "Sort modules" sheet: the same seven stock choices as chips.
+            if (sortDialog) ProtoMenuSheet(
+                title = stringResource(R.string.proto_modules_sort_title),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { sortDialog = false }
+            ) {
+                ProtoMenuSection {
+                    ProtoChips {
+                        ProtoChip(stringResource(R.string.modules_sort_a_to_z), sort.aToZ, {
+                            sort = sort.copy(aToZ = true, zToA = false, sizeLowToHigh = false, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_z_to_a), sort.zToA, {
+                            sort = sort.copy(aToZ = false, zToA = true, sizeLowToHigh = false, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_size_low_to_high), sort.sizeLowToHigh, {
+                            sort = sort.copy(aToZ = false, zToA = false, sizeLowToHigh = true, sizeHighToLow = false).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_size_high_to_low), sort.sizeHighToLow, {
+                            sort = sort.copy(aToZ = false, zToA = false, sizeLowToHigh = false, sizeHighToLow = true).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_enabled_first), sort.enabledFirst, {
+                            sort = sort.copy(enabledFirst = !sort.enabledFirst).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_action_first), sort.actionFirst, {
+                            sort = sort.copy(actionFirst = !sort.actionFirst).saved()
+                        })
+                        ProtoChip(stringResource(R.string.modules_sort_webui_first), sort.webUiFirst, {
+                            sort = sort.copy(webUiFirst = !sort.webUiFirst).saved()
+                        })
+                    }
+                }
+            }
+        } else
+            DropdownMenu(
+                expanded = sortDialog,
+                onDismissRequest = { sortDialog = false }
+            ) {
+                SortChoice(R.string.modules_sort_a_to_z, sort.aToZ) {
+                    sort = sort.copy(
+                        aToZ = true, zToA = false, sizeLowToHigh = false,
+                        sizeHighToLow = false
+                    ).saved()
+                }
+                SortChoice(R.string.modules_sort_z_to_a, sort.zToA) {
+                    sort = sort.copy(
+                        aToZ = false, zToA = true, sizeLowToHigh = false,
+                        sizeHighToLow = false
+                    ).saved()
+                }
+                SortChoice(R.string.modules_sort_size_low_to_high, sort.sizeLowToHigh) {
+                    sort = sort.copy(
+                        aToZ = false, zToA = false, sizeLowToHigh = true,
+                        sizeHighToLow = false
+                    ).saved()
+                }
+                SortChoice(R.string.modules_sort_size_high_to_low, sort.sizeHighToLow) {
+                    sort = sort.copy(
+                        aToZ = false, zToA = false, sizeLowToHigh = false,
+                        sizeHighToLow = true
+                    ).saved()
+                }
+                SortChoice(R.string.modules_sort_enabled_first, sort.enabledFirst) {
+                    sort = sort.copy(enabledFirst = !sort.enabledFirst).saved()
+                }
+                SortChoice(R.string.modules_sort_action_first, sort.actionFirst) {
+                    sort = sort.copy(actionFirst = !sort.actionFirst).saved()
+                }
+                SortChoice(R.string.modules_sort_webui_first, sort.webUiFirst) {
+                    sort = sort.copy(webUiFirst = !sort.webUiFirst).saved()
+                }
+                if (LocalWatch.current) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.modules_settings_item)) },
+                        onClick = {
+                            sortDialog = false
+                            tuneDialog = true
+                        }
+                    )
+                }
+            }
+    }
+    val moduleItem: @Composable (AdbModule) -> Unit = { module ->
+        ModuleCard(
+            module = module,
+            // Passed rather than read inside the card, and that is the whole of the
+            // fix for a switch that flicked and snapped back: a module is a state
+            // read off disk, so two reads of it are equal objects, and the card
+            // that draws the switch could be reused as it was with the state it
+            // had. A value in the parameters cannot be reused when it differs.
+            enabled = module.enabled,
+            trusted = ModuleSettings.isTrusted(module.id),
+            trustRevealed = module.id in trustRevealed,
+            expanded = module.id in expanded,
+            serviceRunning = module.id in running,
+            update = updates[module.id],
+            onExpandToggle = {
+                expanded = if (module.id in expanded) {
+                    expanded - module.id
+                } else {
+                    expanded + module.id
+                }
+            },
+            onEnabledChange = { checked ->
+                if (!AdbModuleManager.setEnabled(module, checked)) {
+                    errorRes = R.string.modules_error_set_enabled
+                }
+                reload()
+            },
+            onTrustReveal = {
+                trustRevealed = if (module.id in trustRevealed) {
+                    trustRevealed - module.id
+                } else {
+                    trustRevealed + module.id
+                }
+
+                // The action is on the row the card opens to show, so a long
+                // press that reveals it opens the card with it.
+                if (module.id !in expanded) expanded = expanded + module.id
+            },
+            onTrustToggle = { trust ->
+                if (trust) {
+                    // Trusting is the one action here that silences the review, so
+                    // it is asked about rather than done on the spot.
+                    pendingTrust = module
+                } else {
+                    ModuleSettings.setTrusted(module.id, false)
+                    reload()
+                }
+            },
+            onRunAction = { actionFor = module },
+            onToggleService = {
+                if (module.id in running) {
+                    AdbModuleManager.stopService(module)
+                    running = running - module.id
+                } else {
+                    scope.launch {
+                        busy = true
+                        val started = AdbModuleManager.startService(module, approve)
+                        busy = false
+                        if (started.exitCode == 0) {
+                            running = running + module.id
+                        } else {
+                            resultTitle = module.name
+                            result = started
+                        }
+                    }
+                }
+            },
+            onOpenWebUi = { webUiFor = module },
+            onUpdate = { manifest ->
+                scope.launch {
+                    busy = true
+                    runCatching {
+                        AdbModuleManager.install(
+                            context,
+                            ModuleCatalog.download(manifest.zipUrl)
+                        )
+                    }.onFailure { errorRes = R.string.modules_error_install_failed }
+                    busy = false
+                    reload()
+                }
+            },
+            onDelete = { pendingDelete = module }
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
+            if (oneUi) TopAppBar(
+                title = { Text(stringResource(R.string.tools_modules)) },
+                subtitle = stringResource(R.string.header_modules_sub),
+                windowInsets = watchTopAppBarInsets(),
+                actions = {
+                    Box {
+                        ProtoToolButton(
+                            icon = ProtoIcons.filter,
+                            label = stringResource(R.string.modules_sort),
+                            onClick = { sortDialog = true }
+                        )
+                        sortMenu()
+                    }
+                    ProtoToolButton(
+                        icon = ProtoIcons.more,
+                        label = stringResource(R.string.modules_settings),
+                        onClick = { tuneDialog = true }
+                    )
+                }
+            ) else TopAppBar(
+                ownSearch = true,
+                large = false,
                 title = {
                     // Their search bar: the title itself becomes the field, rather than a field
                     // sitting in the list below it.
@@ -358,6 +602,13 @@ fun ModulesScreen(
                     }
                 },
                 windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(ProtoIcons.back, contentDescription = null)
+                        }
+                    }
+                },
                 actions = {
                     TelevisionRefreshButton(refreshing, refresh)
                     if (searching) {
@@ -381,53 +632,7 @@ fun ModulesScreen(
                                     contentDescription = stringResource(R.string.modules_sort)
                                 )
                             }
-                            DropdownMenu(
-                                expanded = sortDialog,
-                                onDismissRequest = { sortDialog = false }
-                            ) {
-                                SortChoice(R.string.modules_sort_a_to_z, sort.aToZ) {
-                                    sort = sort.copy(
-                                        aToZ = true, zToA = false, sizeLowToHigh = false,
-                                        sizeHighToLow = false
-                                    ).saved()
-                                }
-                                SortChoice(R.string.modules_sort_z_to_a, sort.zToA) {
-                                    sort = sort.copy(
-                                        aToZ = false, zToA = true, sizeLowToHigh = false,
-                                        sizeHighToLow = false
-                                    ).saved()
-                                }
-                                SortChoice(R.string.modules_sort_size_low_to_high, sort.sizeLowToHigh) {
-                                    sort = sort.copy(
-                                        aToZ = false, zToA = false, sizeLowToHigh = true,
-                                        sizeHighToLow = false
-                                    ).saved()
-                                }
-                                SortChoice(R.string.modules_sort_size_high_to_low, sort.sizeHighToLow) {
-                                    sort = sort.copy(
-                                        aToZ = false, zToA = false, sizeLowToHigh = false,
-                                        sizeHighToLow = true
-                                    ).saved()
-                                }
-                                SortChoice(R.string.modules_sort_enabled_first, sort.enabledFirst) {
-                                    sort = sort.copy(enabledFirst = !sort.enabledFirst).saved()
-                                }
-                                SortChoice(R.string.modules_sort_action_first, sort.actionFirst) {
-                                    sort = sort.copy(actionFirst = !sort.actionFirst).saved()
-                                }
-                                SortChoice(R.string.modules_sort_webui_first, sort.webUiFirst) {
-                                    sort = sort.copy(webUiFirst = !sort.webUiFirst).saved()
-                                }
-                                if (LocalWatch.current) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.modules_settings_item)) },
-                                        onClick = {
-                                            sortDialog = false
-                                            tuneDialog = true
-                                        }
-                                    )
-                                }
-                            }
+                            sortMenu()
                         }
 
                     // The catalog is where modules are found, so its icon stays in the
@@ -469,7 +674,39 @@ fun ModulesScreen(
                 isRefreshing = refreshing,
                 onRefresh = refresh
             ) {
-            LazyColumn(
+            if (oneUi) LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 0.dp, bottom = bottomPadding + protoFloatActionsInset(2))
+            ) {
+                if (!shizukuUp) item("stopped") {
+                    ProtoBlock {
+                        ProtoStopNote(
+                            title = stringResource(R.string.proto_stopped_title),
+                            text = stringResource(R.string.proto_stopped_text),
+                            startLabel = stringResource(R.string.action_start),
+                            onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "modules-screen") }
+                        )
+                    }
+                }
+                item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_modules_note)) } }
+                item("search") {
+                    ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.modules_search)) }
+                }
+                item("installed") {
+                    ProtoGroupHeader(stringResource(R.string.proto_modules_installed), Modifier.padding(horizontal = ProtoSpace.side()))
+                }
+                if (shown.isEmpty()) item("empty") {
+                    ProtoGroup(rows = listOf {
+                        ProtoEmpty(stringResource(if (query.isBlank()) R.string.modules_none else R.string.modules_no_match))
+                    })
+                }
+                shown.forEach { module ->
+                    item(module.id) {
+                        ProtoBlock(bottom = 12.dp) { moduleItem(module) }
+                    }
+                }
+            } else             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -497,95 +734,27 @@ fun ModulesScreen(
 
                 shown.forEach { module ->
                     item {
-                        ModuleCard(
-                            module = module,
-                            // Passed rather than read inside the card, and that is the whole of the
-                            // fix for a switch that flicked and snapped back: a module is a state
-                            // read off disk, so two reads of it are equal objects, and the card
-                            // that draws the switch could be reused as it was with the state it
-                            // had. A value in the parameters cannot be reused when it differs.
-                            enabled = module.enabled,
-                            trusted = ModuleSettings.isTrusted(module.id),
-                            trustRevealed = module.id in trustRevealed,
-                            expanded = module.id in expanded,
-                            serviceRunning = module.id in running,
-                            update = updates[module.id],
-                            onExpandToggle = {
-                                expanded = if (module.id in expanded) {
-                                    expanded - module.id
-                                } else {
-                                    expanded + module.id
-                                }
-                            },
-                            onEnabledChange = { checked ->
-                                if (!AdbModuleManager.setEnabled(module, checked)) {
-                                    errorRes = R.string.modules_error_set_enabled
-                                }
-                                reload()
-                            },
-                            onTrustReveal = {
-                                trustRevealed = if (module.id in trustRevealed) {
-                                    trustRevealed - module.id
-                                } else {
-                                    trustRevealed + module.id
-                                }
-
-                                // The action is on the row the card opens to show, so a long
-                                // press that reveals it opens the card with it.
-                                if (module.id !in expanded) expanded = expanded + module.id
-                            },
-                            onTrustToggle = { trust ->
-                                if (trust) {
-                                    // Trusting is the one action here that silences the review, so
-                                    // it is asked about rather than done on the spot.
-                                    pendingTrust = module
-                                } else {
-                                    ModuleSettings.setTrusted(module.id, false)
-                                    reload()
-                                }
-                            },
-                            onRunAction = { actionFor = module },
-                            onToggleService = {
-                                if (module.id in running) {
-                                    AdbModuleManager.stopService(module)
-                                    running = running - module.id
-                                } else {
-                                    scope.launch {
-                                        busy = true
-                                        val started = AdbModuleManager.startService(module, approve)
-                                        busy = false
-                                        if (started.exitCode == 0) {
-                                            running = running + module.id
-                                        } else {
-                                            resultTitle = module.name
-                                            result = started
-                                        }
-                                    }
-                                }
-                            },
-                            onOpenWebUi = { webUiFor = module },
-                            onUpdate = { manifest ->
-                                scope.launch {
-                                    busy = true
-                                    runCatching {
-                                        AdbModuleManager.install(
-                                            context,
-                                            ModuleCatalog.download(manifest.zipUrl)
-                                        )
-                                    }.onFailure { errorRes = R.string.modules_error_install_failed }
-                                    busy = false
-                                    reload()
-                                }
-                            },
-                            onDelete = { pendingDelete = module }
-                        )
+                        moduleItem(module)
                     }
                 }
             }
             }
         }
 
-        if (!LocalWatch.current) {
+        if (oneUi) {
+            ProtoFloatActions(
+                actions = listOf(
+                    ProtoAction(stringResource(R.string.modules_find_modules), ProtoIcons.search) { catalogOpen = true },
+                    ProtoAction(stringResource(R.string.proto_modules_install_file), ProtoIcons.plus, ProtoBtnKind.PRIMARY, enabled = shizukuUp) { picker.launch(arrayOf("*/*")) },
+                ),
+                bottomPadding = bottomPadding - 13.dp
+            )
+            ScrollToTopButton(
+                listState = listState,
+                bottomPadding = bottomPadding + protoFloatActionsInset(2),
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        } else if (!LocalWatch.current) {
             FloatingActionButton(
                 modifier = Modifier
                     .televisionFocusShape(FloatingActionButtonDefaults.shape)
@@ -641,7 +810,43 @@ fun ModulesScreen(
         )
     }
 
-    if (tuneDialog) {
+    if (tuneDialog && oneUi) {
+        // The prototype's "Module settings" sheet: the same two stock switches as rows.
+        val setFull: (Boolean) -> Unit = { checked ->
+            fullAccess = checked
+            ModuleSettings.setAccessMode(if (checked) ModuleAccessMode.FULL else ModuleAccessMode.SAFE)
+            if (!checked && backgroundAllowed) {
+                backgroundAllowed = false
+                ModuleSettings.setAllowsBackground(false)
+            }
+        }
+        val setBg: (Boolean) -> Unit = { checked ->
+            backgroundAllowed = checked
+            ModuleSettings.setAllowsBackground(checked)
+        }
+        ProtoMenuSheet(
+            title = stringResource(R.string.proto_modules_settings_title),
+            doneLabel = stringResource(R.string.proto_done),
+            onDismiss = { tuneDialog = false }
+        ) {
+            ProtoMenuSection {
+                ProtoMenuRows {
+                    ProtoRow(
+                        label = stringResource(R.string.modules_access_full),
+                        plain = stringResource(R.string.modules_access_full_summary_short),
+                        padding = PaddingValues(vertical = 9.dp),
+                        onClick = { setFull(!fullAccess) }
+                    ) { ExpressiveSwitch(checked = fullAccess, onCheckedChange = setFull) }
+                    ProtoRow(
+                        label = stringResource(R.string.modules_allow_background),
+                        plain = stringResource(R.string.modules_allow_background_summary_short),
+                        padding = PaddingValues(vertical = 9.dp),
+                        onClick = if (fullAccess) ({ setBg(!backgroundAllowed) }) else null
+                    ) { ExpressiveSwitch(checked = backgroundAllowed, onCheckedChange = setBg, enabled = fullAccess) }
+                }
+            }
+        }
+    } else if (tuneDialog) {
         AppAlertDialog(
             onDismissRequest = { tuneDialog = false },
             title = { Text(stringResource(R.string.modules_settings)) },

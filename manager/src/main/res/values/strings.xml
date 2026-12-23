@@ -4,7 +4,7 @@
       docs/translations.md. Uploading this file is also what applies its settings over there, so
       a change here reaches translators on the next push and not before.
     -->
-    <string name="app_name" translatable="false">Shizuku-Next</string>
+    <string name="app_name" translatable="false">Shizuku-Next-Enhanced</string>
 
     <!-- To translators: you can leave your here -->
     <string name="home_status_adb_wireless">adb</string>
@@ -21,7 +21,7 @@
     <string name="home_wireless_adb_summary">Starts using wireless debugging.</string>
     <string name="home_usb_adb_title"><![CDATA[Start via USB debugging]]></string>
     <string name="home_usb_adb_summary">Starts using USB debugging.</string>
-    <string name="home_support_body">Shizuku-Next is free and has no ads. A coffee goes towards the time it takes to maintain.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced is free and has no ads. A coffee goes towards the time it takes to maintain.</string>
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_copy">Copy diagnostics</string>
     <string name="diagnostics_copied">Diagnostics copied</string>
@@ -231,6 +231,7 @@
     <string name="tab_hide_accessibility">Hide accessibility</string>
     <string name="tab_hide_private_dns">Hide Private DNS</string>
     <string name="tab_hide_vpn">Hide VPN</string>
+    <string name="tab_hide_custom_keyboard">Hide custom keyboard</string>
     <string name="hiding_hidden_count">%1$d hidden</string>
     <string name="hiding_gate">Enabled</string>
     <string name="hiding_gate_disabled">Disabled</string>
@@ -270,6 +271,7 @@
     <string name="hiding_signal_private_dns">Private DNS</string>
 
     <string name="hiding_signal_vpn">VPN</string>
+    <string name="hiding_signal_custom_keyboard">Custom keyboard</string>
     <string name="hiding_vpn_client">VPN client to Hide</string>
 
     <string name="tab_sound_lock">Sound lock</string>
@@ -501,6 +503,31 @@
     <string name="log_capture_stopped_time">Recording stopped: it reached the time limit.</string>
     <string name="log_capture_stopped_ended">Recording stopped: the log stream ended.</string>
     <string name="log_filter_crashes">Crashes</string>
+    <string name="proto_log_filter_title">Filter by tag</string>
+    <string name="proto_log_filter_plain">Show only lines from one part of the app. None picked shows all.</string>
+    <string name="proto_log_rec_note">Recording the device\'s log needs Shizuku: reading another app\'s log is a shell privilege.</string>
+    <string name="proto_log_rec_what">What to record</string>
+    <string name="proto_log_rec_device_plain">Every app and the system.</string>
+    <string name="proto_log_rec_none">None picked</string>
+    <string name="proto_log_rec_choose">Choose</string>
+    <string name="proto_log_rec_change">Change</string>
+    <string name="proto_log_rec_no_crash">No crash in this recording yet.</string>
+    <string name="proto_log_rec_search">Search the recording</string>
+    <string name="proto_log_rec_counts">%1$d lines · %2$d problems · %3$d crashes</string>
+    <plurals name="proto_log_saved_lines">
+        <item quantity="one">%1$s line</item>
+        <item quantity="other">%1$s lines</item>
+    </plurals>
+    <string name="proto_log_rec_running">Recording %1$s · %2$d lines · %3$s</string>
+    <string name="proto_log_rec_counts_live">Live · %1$d lines · %2$d problems · %3$d crashes</string>
+    <string name="proto_log_saved_title">Saved recordings</string>
+    <string name="proto_log_saved_plain">Tap a recording to read it.</string>
+    <string name="proto_log_saved_still">Still recording</string>
+    <string name="proto_log_delete_title">Delete recording?</string>
+    <string name="proto_log_delete_text">%1$s is removed.</string>
+    <string name="proto_log_view_search">Search this recording</string>
+    <string name="proto_log_view_count">%1$s · %2$d lines</string>
+    <string name="proto_log_pull">Pull newest</string>
     <string name="log_saved_empty">Nothing has been recorded yet.</string>
     <string name="log_session_share">Share</string>
     <string name="log_session_delete">Delete</string>
@@ -516,6 +543,16 @@
     <string name="home_hiding_active_note">Shizuku may stop while a hidden app is opened because hiding might turn off the debugging connection. Shizuku starts again when the app is closed.</string>
 
     <string name="hiding_vpn_client_none">Not chosen: select the VPN app</string>
+    <string name="hiding_kbd_safe">Safe keyboard to use</string>
+    <string name="hiding_kbd_safe_none">Not chosen: pick a keyboard banking apps accept</string>
+    <string name="hiding_kbd_pick_plain">Shown while a listed app is open. Pick one that came with the phone.</string>
+    <string name="hiding_kbd_pick_empty">No keyboard is turned on. Turn one on in system settings first.</string>
+    <string name="hiding_kbd_chosen">Chosen</string>
+    <string name="hiding_kbd_mode">How to hide it</string>
+    <string name="hiding_kbd_mode_a">Switch keyboard</string>
+    <string name="hiding_kbd_mode_b">Switch and turn off</string>
+    <string name="hiding_kbd_mode_a_plain">Switches to the safe keyboard while a listed app is open, then back to yours.</string>
+    <string name="hiding_kbd_mode_b_plain">Stronger: also turns your keyboard off while a listed app is open, for apps that still notice it. Both come back when you leave.</string>
 
     <string name="hiding_notification_channel">Hiding</string>
     <string name="hiding_notification_title">Settings are hidden</string>
@@ -553,6 +590,8 @@
     <string name="home_device_manager_version">Manager version</string>
     <string name="home_device_android_version">Android version</string>
     <string name="home_device_kernel_version">Kernel version</string>
+    <string name="proto_home_kernel_sheet_plain">The full name this phone\'s kernel reports. Long press it to copy.</string>
+    <string name="proto_close">Close</string>
     <string name="home_device_model">Device model</string>
     <string name="home_device_fingerprint">Fingerprint</string>
     <string name="home_device_selinux">SELinux status</string>
@@ -563,7 +602,20 @@
     <string name="seccomp_disabled">Disabled</string>
     <string name="seccomp_strict">Strict</string>
     <string name="seccomp_filter">Filter</string>
-    <string name="status_value_none">-</string>
+    <string name="status_value_none">—</string>
+    <string name="home_oneui_running">Shizuku is running</string>
+    <string name="home_oneui_running_plain">Apps you allowed can use shell-level access right now — no root, no computer.</string>
+    <string name="home_oneui_stopped">Shizuku is not running</string>
+    <string name="home_oneui_stopped_plain">Start it below. Apps that need Shizuku will wait until it is back.</string>
+    <string name="home_oneui_service_status">Service status</string>
+    <string name="home_oneui_restart">Restart</string>
+    <string name="home_oneui_stop">Stop</string>
+    <string name="home_oneui_start_via">Start via %1$s</string>
+    <string name="home_oneui_starting">Shizuku is starting</string>
+    <string name="home_oneui_starting_plain">A start via %1$s is still running. It can take up to two minutes to start or give up. Tap X to cancel it and start another way.</string>
+    <string name="home_oneui_starting_via">Starting via %1$s…</string>
+    <string name="home_oneui_cancel_start">Cancel start</string>
+    <string name="home_oneui_start_cancelled">Start cancelled</string>
     <string name="status_running_short">Running</string>
     <string name="status_stopped_short">Stopped</string>
     <string name="home_status_service_active">Shizuku service is active</string>
@@ -578,6 +630,7 @@
     <string name="catalog_filter_sort">Sort</string>
     <string name="catalog_filter_category">Category</string>
     <string name="catalog_filter_updated">Updated</string>
+    <string name="catalog_filter_release_date">Release date</string>
     <string name="catalog_filter_all_categories">All categories</string>
     <string name="catalog_updated_any">Any time</string>
     <string name="catalog_updated_last_7">Last 7 days</string>
@@ -689,6 +742,9 @@
     <string name="action_connect_wifi">Connect</string>
     <string name="action_pair">Pair</string>
     <string name="start_failed_pairing_required">This device is not paired for wireless debugging. Pair it again.</string>
+    <string name="pairing_needed_channel">Pairing needed</string>
+    <string name="pairing_needed_title">Shizuku needs to pair again</string>
+    <string name="pairing_needed_text">This phone no longer trusts Shizuku for wireless debugging, so starting again will not work. Pair once and Shizuku starts by itself.</string>
     <string name="start_failed_connection_lost">The ADB connection closed while starting. Try again.</string>
     <string name="start_failed_usb_no_port">No local ADB port is open Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip 5555</b> from a computer, or choose <b>Start without Wi-Fi</b> as the start method to start over wireless debugging instead.</string>
     <string name="start_failed_usb_no_port_no_option">No local ADB port is open. Android clears it on every reboot, and reopening it needs a network connection to borrow. Connect to Wi-Fi once, or run <b>adb tcpip 5555</b> from a computer.</string>
@@ -781,6 +837,7 @@
     <string name="stealth_info_update">You must update Shizuku through the app when using the hidden version because it has a different signature.</string>
     <string name="stealth_package_name">Package name (optional)</string>
     <string name="stealth_package_name_helper_text">If left empty, a random suffix will be added to the package name.</string>
+    <string name="stealth_error_empty_segment">Package name cannot contain empty segments.</string>
     <string name="stealth_error_ends_with_period">Package name cannot end with a period.</string>
     <string name="stealth_error_invalid_characters">Only letters, numbers, and periods are allowed.</string>
     <string name="stealth_error_needs_two_segments">Package name must have at least two segments.</string>
@@ -810,8 +867,8 @@
     <string name="settings_watchdog">Watchdog</string>
     <string name="settings_watchdog_summary">Restart Shizuku automatically if it crashes</string>
     <string name="settings_auto_disable_wireless_debugging">Disable wireless debugging</string>
-    <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging after a TCP start or when Shizuku stops.</string>
-    <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Not applied while Start without Wi-Fi is on.</string>
+    <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging when Shizuku stops.</string>
+    <string name="settings_auto_disable_wireless_after_start_summary">Turn off wireless debugging after Shizuku starts. Not applied while Start without Wi-Fi is on.</string>
     <string name="settings_start_method">Default start method</string>
     <string name="settings_adb_fallback">Allow ADB fallback</string>
     <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. Off fails the start and leaves the ADB settings alone.</string>
@@ -839,7 +896,7 @@
     <string name="settings_forced_off_override">Start without Wi-Fi normally turns this off. You can change it, but that start may stop working.</string>
     <string name="settings_forced_on_override">Start without Wi-Fi needs this on here. You can turn it off, but that start will stop working.</string>
     <string name="settings_force_wireless_debugging">Start without Wi-Fi (experimental)</string>
-    <string name="settings_force_wireless_debugging_summary">Tries to start Shizuku without Wi-Fi or USB debugging. Supported on Android 11 to 16. It turns off the Wi-Fi wait and automatic wireless debugging once; you can switch them back on.</string>
+    <string name="settings_force_wireless_debugging_summary">Try without Wi-Fi first. Repeated connection failures trigger normal wireless debugging. Retries stop if the device rejects pairing or the start command was sent. Android 17 uses the classic ADB port. Enabling this turns off the Wi-Fi wait and stops Shizuku from automatically disabling wireless debugging. You can turn both options back on.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
@@ -921,14 +978,14 @@
     <string name="permissions_pairing_service_restricted">Allow restricted settings in App info.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">Step %1$d of %2$d</string>
     <string name="setup_action_skip">Skip</string>
     <string name="setup_action_continue">Continue</string>
     <string name="setup_action_done">Done</string>
-    <string name="setup_welcome_title">Welcome to Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
+    <string name="setup_welcome_title">Welcome to Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
     <string name="setup_start_title">How should Shizuku start?</string>
     <string name="setup_start_body">This decides where the service gets its permissions. You can change it later in Settings, under Start method.</string>
     <string name="setup_root_title">Root</string>
@@ -947,7 +1004,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Report a bug</string>
     <string name="settings_support_coffee">Buy me a coffee</string>
-    <string name="settings_support_coffee_note">Support the development of Shizuku-Next</string>
+    <string name="settings_support_coffee_note">Support the development of Shizuku-Next-Enhanced</string>
     <string name="settings_contributors">Contributors</string>
     <string name="settings_contributors_hint">Drag to explore · Pinch to zoom · Tap for details</string>
     <!--
@@ -1410,6 +1467,120 @@
     <string name="lab_switch_could_not_change">%1$s could not be changed</string>
     <string name="lab_switch_locked">Unlock the phone to change this tile.</string>
 
+    <!-- Private DNS: the Labs screen, its saved profiles and the quick settings tile. -->
+    <string name="tab_private_dns">Private DNS</string>
+    <string name="private_dns_tile_picker_title">Choose Private DNS</string>
+    <string name="private_dns_state_on">On</string>
+    <string name="private_dns_mode_title">Private DNS mode</string>
+    <string name="private_dns_off">Off</string>
+    <string name="private_dns_off_summary">Private DNS is not used.</string>
+    <string name="private_dns_auto">Automatic</string>
+    <string name="private_dns_auto_summary">Uses the network DNS server, with encryption when the network supports it.</string>
+    <string name="private_dns_profiles">Saved DNS profiles</string>
+    <string name="private_dns_profiles_summary">Tap a profile to use it, or choose one from the quick settings tile.</string>
+    <string name="private_dns_profiles_empty">No saved DNS profiles. Add one to choose a hostname.</string>
+    <string name="private_dns_current_off">Current: Off</string>
+    <string name="private_dns_current_auto">Current: Automatic</string>
+    <string name="private_dns_current_profile">Current: %1$s (%2$s)</string>
+    <string name="private_dns_current_custom">Current: %1$s</string>
+    <string name="private_dns_current_on">Current: On</string>
+    <string name="private_dns_add">Add DNS</string>
+    <string name="private_dns_edit">Edit DNS</string>
+    <string name="private_dns_delete">Delete DNS</string>
+    <string name="private_dns_name">Name</string>
+    <string name="private_dns_hostname">DNS hostname</string>
+    <string name="private_dns_hostname_hint">For example: dns.example.com</string>
+    <string name="private_dns_name_required">Enter a name.</string>
+    <string name="private_dns_hostname_empty">Enter a DNS hostname.</string>
+    <string name="private_dns_hostname_ip">Use a hostname. Android Private DNS does not accept an IP address.</string>
+    <string name="private_dns_hostname_scheme">Remove the URL prefix. Use a plain hostname, such as dns.example.com.</string>
+    <string name="private_dns_hostname_path">Remove the path. Use only the hostname.</string>
+    <string name="private_dns_hostname_port">Remove the port. Android Private DNS uses port 853.</string>
+    <string name="private_dns_hostname_duplicate">A profile with this hostname already exists.</string>
+    <string name="private_dns_hostname_invalid">Enter a valid hostname, such as dns.example.com.</string>
+    <string name="private_dns_choose_preset">Choose from a preset</string>
+    <string name="private_dns_test">Test connection</string>
+    <string name="private_dns_testing">Testing port 853...</string>
+    <string name="private_dns_test_reachable">Reachable on port 853 (DoT).</string>
+    <string name="private_dns_test_unreachable">No answer on port 853. Android may still connect another way.</string>
+    <string name="private_dns_reachable">%1$s is reachable on port 853</string>
+    <string name="private_dns_unreachable">%1$s did not answer on port 853</string>
+    <string name="private_dns_current_unsaved">The current DNS is not in your saved profiles.</string>
+    <string name="private_dns_save_current">Save current DNS</string>
+    <string name="private_dns_save">Save</string>
+    <string name="private_dns_delete_message">%1$s will be removed from the saved profiles. The phone keeps its current DNS setting.</string>
+    <string name="private_dns_deleted">%1$s deleted</string>
+    <string name="private_dns_saved">%1$s saved</string>
+    <string name="private_dns_applied">Private DNS set to %1$s</string>
+    <string name="private_dns_apply_failed">Could not change Private DNS. Start Shizuku or grant WRITE_SECURE_SETTINGS to this app.</string>
+    <string name="private_dns_needs_permission">To change Private DNS, start Shizuku or grant WRITE_SECURE_SETTINGS to this app.</string>
+    <string name="private_dns_unsupported">Private DNS needs Android 9 or later.</string>
+    <string name="private_dns_actions">Private DNS actions</string>
+    <string name="private_dns_profile_actions">Actions for %1$s</string>
+    <string name="private_dns_import">Import profiles</string>
+    <string name="private_dns_export">Export profiles</string>
+    <string name="private_dns_import_unreadable">Could not read this file as DNS profiles.</string>
+    <string name="private_dns_import_empty">The file has no valid DNS profiles. Nothing was changed.</string>
+    <string name="private_dns_import_replace_title">Replace saved profiles?</string>
+    <string name="private_dns_import_replace_message">%1$d profiles are saved here. Importing replaces them with %2$d profiles from the file.</string>
+    <string name="private_dns_imported">%1$d profiles imported</string>
+    <string name="private_dns_imported_skipped">%1$d profiles imported, %2$d entries skipped</string>
+    <string name="private_dns_exported">%1$d profiles written</string>
+    <string name="private_dns_unwritable">Could not write the file. Check the log for details.</string>
+    <string name="private_dns_action_failed">Could not change the saved profiles.</string>
+    <string name="private_dns_profiles_full">You can save up to 250 DNS profiles.</string>
+    <string name="private_dns_picker_manage">Manage profiles</string>
+    <string name="private_dns_picker_manage_summary">Add, edit, import or export DNS profiles</string>
+    <string name="private_dns_picker_empty">No saved profiles. Use Manage profiles to add one.</string>
+    <!-- Our additions: Private DNS screen copy from the prototype and the NextDNS helper. -->
+    <string name="labs_private_dns_plain">Switch DNS profiles in two taps</string>
+    <string name="private_dns_hero_custom">Custom DNS is on</string>
+    <string name="private_dns_hero_on_plain">Every app looks up websites through this server, encrypted.</string>
+    <string name="private_dns_hero_off">Private DNS is off</string>
+    <string name="private_dns_hero_off_plain">Apps use the network\'s DNS server, without encryption.</string>
+    <string name="private_dns_hero_auto">Private DNS is automatic</string>
+    <string name="private_dns_hero_auto_plain">Apps use the network\'s DNS server, encrypted when the network supports it.</string>
+    <string name="private_dns_unsaved_title">Not in your saved profiles</string>
+    <string name="private_dns_unsaved_plain">The phone uses %1$s, set outside this app.</string>
+    <string name="private_dns_hiding_title">Hiding is holding settings for %1$s</string>
+    <string name="private_dns_hiding_plain">%1$s sees Private DNS as off. The DNS you pick now is put back when %1$s closes or its grace ends.</string>
+    <string name="private_dns_old_title">Not on this Android version</string>
+    <string name="private_dns_old_plain">Private DNS needs Android 9 or later. This phone runs Android %1$s.</string>
+    <string name="private_dns_stopped_title">Shizuku is stopped</string>
+    <string name="private_dns_stopped_plain">Start it to change anything here. Your lists and settings are kept.</string>
+    <string name="private_dns_foot">Profiles are kept in Settings › Backup. Changing Private DNS needs Shizuku running, or WRITE_SECURE_SETTINGS granted to this app.</string>
+    <string name="private_dns_refresh">Refresh</string>
+    <string name="private_dns_refreshed">Read the phone\'s Private DNS again</string>
+    <string name="private_dns_more">More</string>
+    <string name="private_dns_import_plain">From a file, also QuickTile Settings files</string>
+    <string name="private_dns_export_plain">Save every profile to a file</string>
+    <string name="private_dns_use">Use this DNS</string>
+    <string name="private_dns_edit_action">Edit</string>
+    <string name="private_dns_test_plain">Checks the server answers on port 853</string>
+    <string name="private_dns_delete_action">Delete</string>
+    <string name="private_dns_delete_title">Delete DNS?</string>
+    <string name="private_dns_replace">Replace</string>
+    <string name="private_dns_save_use">Save and use</string>
+    <string name="private_dns_saved_used">%1$s saved · Private DNS set to it</string>
+    <string name="private_dns_presets_plain">Ready hostnames that Android Private DNS accepts. You can rename it after.</string>
+    <string name="private_dns_presets_search">Search presets</string>
+    <string name="private_dns_name_hint">Home DNS</string>
+    <string name="private_dns_picker_auto_summary">Network DNS, encrypted when it can.</string>
+    <string name="private_dns_picker_unlock">Unlock the phone to change Private DNS.</string>
+    <string name="nextdns_badge">NextDNS</string>
+    <string name="nextdns_add">Add NextDNS</string>
+    <string name="nextdns_edit">Edit NextDNS</string>
+    <string name="nextdns_intro">Type your config ID once. The device name tells NextDNS Logs which phone asked.</string>
+    <string name="nextdns_config_id">Config ID</string>
+    <string name="nextdns_config_hint">On my.nextdns.io, open Setup. The ID is next to "Endpoints".</string>
+    <string name="nextdns_config_invalid">The config ID is 6 letters and numbers, like abc123.</string>
+    <string name="nextdns_device">Device name</string>
+    <string name="nextdns_profile_name">Profile name</string>
+    <string name="nextdns_profile_default">NextDNS · %1$s</string>
+    <string name="nextdns_this_phone">this phone</string>
+    <string name="nextdns_preview_label">This phone will use</string>
+    <string name="nextdns_preview_empty">Type your config ID</string>
+
     <!-- The Labs screen that decides which of this app's quick settings tiles the system's tile
          picker offers. -->
     <string name="labs_quick_tiles">Quick tiles</string>
@@ -1445,7 +1616,7 @@
     <string name="accessibility_write_failed">Could not change the service. Check that Shizuku is running.</string>
     <string name="accessibility_notification_channel">Accessibility services</string>
     <string name="accessibility_notification_title">Accessibility services kept on</string>
-    <string name="accessibility_notification_text">Shizuku-Next turns locked services back on when Android switches them off.</string>
+    <string name="accessibility_notification_text">Shizuku-Next-Enhanced turns locked services back on when Android switches them off.</string>
     <string name="wifi_passwords_show">Show password</string>
     <string name="wifi_passwords_hide">Hide password</string>
     <string name="wifi_passwords_copy">Copy password</string>
@@ -1612,4 +1783,79 @@
 <string name="install_source_google_package_installer">Google Package Installer</string>
 <string name="install_source_aosp_package_installer">AOSP Package Installer</string>
 
+    <string name="settings_design">Design</string>
+    <string name="settings_design_summary">How the whole app looks. Switches at once, nothing restarts.</string>
+    <string name="design_bento">Bento</string>
+    <string name="design_bento_summary">Tile board, feature colours, floating dock</string>
+    <string name="design_apple">Apple</string>
+    <string name="design_apple_summary">Grouped lists, large titles, tab bar</string>
+    <string name="design_oneui">One UI</string>
+    <string name="design_oneui_summary">Tall header, round cards, easy reach</string>
+    <string name="design_expressive">Material Expressive</string>
+    <string name="design_expressive_short">Expressive</string>
+    <string name="design_expressive_summary">Material 3, follows your colours</string>
+    <string name="settings_design_colours_note">Bento, Apple and One UI use their own colours. Pick Material Expressive to use your wallpaper or an accent colour.</string>
+    <string name="home_bento_start_heading">Start Shizuku</string>
+    <string name="home_bento_start_summary">Choose how Shizuku gets its shell access. Wireless debugging needs no computer.</string>
+    <string name="home_bento_switches_heading">Debugging switches</string>
+    <string name="home_bento_device">This device</string>
+    <string name="home_bento_running_title">Shizuku is running</string>
+    <string name="home_bento_stopped_title">Shizuku is not running</string>
+    <string name="home_bento_running_body">Apps you allowed can use shell-level access right now — no root, no computer.</string>
+    <string name="home_bento_stopped_body">Start it below. Apps that need Shizuku will wait until it is back.</string>
+    <string name="home_bento_hiding">Hiding</string>
+    <string name="home_bento_hiding_on">Watching your listed apps</string>
+    <string name="home_bento_hiding_off">Open to choose apps to hide settings from.</string>
+    <string name="home_bento_open">Open</string>
+    <string name="home_bento_state_running">Running</string>
+    <string name="home_bento_state_stopped">Stopped</string>
+    <string name="home_bento_protect_heading">Protect and hide</string>
+    <string name="home_bento_firewall_body">Choose apps that may not use the internet.</string>
+    <string name="home_bento_autostart_body">Choose apps that may not start on their own.</string>
+    <string name="home_bento_quick_heading">Quick switches</string>
+    <string name="home_bento_on_open">On ›</string>
+    <string name="home_bento_off_open">Off ›</string>
+    <string name="home_bento_grace_left">left</string>
+    <string name="home_bento_grace_idle">idle</string>
+    <string name="home_bento_hiding_off_title">Hiding is off</string>
+    <string name="home_bento_hiding_idle_body">Nothing is holding right now. The ring fills when a listed app leaves the screen.</string>
+    <string name="home_bento_hiding_note">Shizuku may stop while a hidden app is open, because hiding can turn off the debugging connection. It starts again when the app closes.</string>
+    <string name="home_bento_wireless">Wireless debugging</string>
+    <string name="home_bento_wireless_body">Works without Wi-Fi after the first pairing.</string>
+    <string name="home_bento_usb">USB debugging</string>
+    <string name="home_bento_usb_body">Reopening the classic port needs a network once.</string>
+    <string name="home_bento_root">Root</string>
+    <string name="home_bento_root_body">Root is here, so no debugging connection is needed.</string>
+    <string name="home_bento_root_none">No root here, so starts fall back to wireless.</string>
+    <string name="home_bento_pair">Pair &amp; other methods</string>
+    <string name="home_bento_pair_body">Pair with a code, start via System UID, or copy the ADB command.</string>
+    <string name="home_bento_open_arrow">Open ›</string>
+    <string name="home_bento_sheet_pair_body">Pair this phone with the code from Wireless debugging.</string>
+    <string name="home_bento_allowed_apps">Allowed apps</string>
+    <string name="home_bento_allowed_unknown">Start Shizuku to see which apps can use it.</string>
+    <string name="home_bento_hidden_count">%1$d settings hidden across %2$d apps</string>
+    <string name="home_bento_selinux_note">Security rules are applied — normal.</string>
+    <string name="home_bento_seccomp_on">Enabled</string>
+    <string name="home_bento_footer">Shizuku-Next-Enhanced is free and has no ads. Built on rushiranpise/Shizuku-Next and RikkaApps/Shizuku. Apache-2.0.</string>
+    <plurals name="home_bento_allowed_count">
+        <item quantity="one">%d app can use Shizuku</item>
+        <item quantity="other">%d apps can use Shizuku</item>
+    </plurals>
+    <plurals name="home_bento_firewall_count">
+        <item quantity="one">%d app has no internet</item>
+        <item quantity="other">%d apps have no internet</item>
+    </plurals>
+    <plurals name="home_bento_autostart_count">
+        <item quantity="one">%d app can\'t start itself</item>
+        <item quantity="other">%d apps can\'t start themselves</item>
+    </plurals>
+    <!-- Page headers, as the design prototypes word them -->
+    <string name="header_home_title" translatable="false">Shizuku</string>
+    <string name="header_home_sub">Home</string>
+    <string name="header_apps_sub">Allowed to use Shizuku</string>
+    <string name="proto_modules_note">A module is a small package of shell commands. It runs as Shizuku\'s shell user, never as root.</string>
+    <string name="proto_modules_installed">Installed</string>
+    <string name="proto_modules_install_file">Install file</string>
+    <string name="header_modules_sub">Shell scripts that run through Shizuku</string>
+    <string name="header_labs_sub">Tools that use Shizuku\'s shell access</string>
 </resources>

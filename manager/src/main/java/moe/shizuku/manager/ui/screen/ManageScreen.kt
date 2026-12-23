@@ -1,5 +1,34 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.utils.ShizukuStateMachine
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoSelBar
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoAvatarSize
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
@@ -52,7 +81,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.WatchSearchField
@@ -86,6 +115,17 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.OpMode
 import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.manage.PinnedApps
+import moe.shizuku.manager.manage.FirewallKey
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.manage.firewallKey
+import moe.shizuku.manager.ui.component.AppToast
+import moe.shizuku.manager.ui.component.ProfileFilter
+import moe.shizuku.manager.ui.component.ProfileFilterSection
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.WorkListNotes
+import moe.shizuku.manager.ui.component.rememberWorkState
+import moe.shizuku.manager.ui.component.workBadge
 import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
@@ -146,7 +186,9 @@ private fun ManageFilter.next(): ManageFilter = when (this) {
 
 private data class BulkTarget(
     val packageName: String,
-    val label: String
+    val label: String,
+    /** The [FirewallKey]: a work copy is its own target, changed under its own user. */
+    val key: String = packageName
 )
 
 private data class BulkRequest(
@@ -158,7 +200,8 @@ private data class BulkRequest(
 private data class BulkOutcome(
     val packageName: String,
     val label: String,
-    val changed: Boolean
+    val changed: Boolean,
+    val key: String = packageName
 )
 
 private data class BulkReport(
@@ -204,9 +247,14 @@ fun ManageScreen(
     val sort = rememberAppSort("APP_OPS")
     var sortMenu by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(ManageFilter.ALL) }
+    // Personal or work copies only; shown in the filter sheet while a work profile is listed.
+    var profile by remember { mutableStateOf(ProfileFilter.initial()) }
     // The open app is remembered across rotation, like the tab itself: coming back should
     // not drop you out of the app you were reading.
     var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Debug builds: a capture script can open one app's page straight from adb.
+    val debugRequest = moe.shizuku.manager.ui.DebugNav.request
+    LaunchedEffect(debugRequest?.nonce) { debugRequest?.pkg?.let { openPackage = it } }
     // Bumped whenever something changed, to re-read the list (a removed app belongs under
     // a different filter afterwards).
     var version by remember { mutableIntStateOf(0) }
@@ -218,6 +266,18 @@ fun ManageScreen(
     var bulkPicker by remember { mutableStateOf(false) }
     var bulkState by remember { mutableStateOf<BulkState?>(null) }
     val scope = rememberCoroutineScope()
+    var filterSheet by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { running = it == ShizukuStateMachine.State.RUNNING }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+    // One UI rows: "N app ops · M changed", read per app while Shizuku runs.
+    val opCounts = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+    val opGate = remember { Semaphore(2) }
+    LaunchedEffect(version, running) { opCounts.clear() }
+    val workState = rememberWorkState(version, running)
 
     // Which version the list has been read for, so that opening this screen twice cannot read
     // it twice: the second read would put the cost back on a screen that already has an
@@ -249,20 +309,20 @@ fun ManageScreen(
     // belongs to neither half it stays reachable through All, where its row says so.
     val systemPackages = remember(apps) {
         apps.filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-            .map { it.packageName }.toSet()
+            .map { it.firewallKey() }.toSet()
     }
     val userPackages = remember(apps, systemPackages) {
-        apps.filter { it.applicationInfo != null && it.packageName !in systemPackages }
-            .map { it.packageName }.toSet()
+        apps.filter { it.applicationInfo != null && it.firewallKey() !in systemPackages }
+            .map { it.firewallKey() }.toSet()
     }
     val disabledPackages = remember(apps) {
         apps.filter {
             val ai = it.applicationInfo ?: return@filter false
             !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-        }.map { it.packageName }.toSet()
+        }.map { it.firewallKey() }.toSet()
     }
     val removedPackages = remember(apps) {
-        apps.filter { it.applicationInfo == null }.map { it.packageName }.toSet()
+        apps.filter { it.applicationInfo == null }.map { it.firewallKey() }.toSet()
     }
 
     // Worked out off the main thread, and once per loaded list: it is a package manager
@@ -283,14 +343,14 @@ fun ManageScreen(
 
     val shown = remember(
         apps, query, sort.order, filter,
-        systemPackages, userPackages, disabledPackages, launcherless, pinned
+        systemPackages, userPackages, disabledPackages, launcherless, pinned, profile, workState.live
     ) {
         val byFilter = when (filter) {
             ManageFilter.ALL -> apps
-            ManageFilter.USER -> apps.filter { it.packageName in userPackages }
-            ManageFilter.SYSTEM -> apps.filter { it.packageName in systemPackages }
-            ManageFilter.DISABLED -> apps.filter { it.packageName in disabledPackages }
-            ManageFilter.HIDDEN -> apps.filter { it.packageName in launcherless }
+            ManageFilter.USER -> apps.filter { it.firewallKey() in userPackages }
+            ManageFilter.SYSTEM -> apps.filter { it.firewallKey() in systemPackages }
+            ManageFilter.DISABLED -> apps.filter { it.firewallKey() in disabledPackages }
+            ManageFilter.HIDDEN -> apps.filter { it.firewallKey() in launcherless }
         }
         val trimmed = query.trim()
         val filtered = if (trimmed.isBlank()) {
@@ -304,7 +364,8 @@ fun ManageScreen(
         // The chosen order first, then pinned apps on top of it with a stable sort, so the
         // order inside each group is still the one that was asked for.
         filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }
-            .sortedBy { it.packageName !in pinned }
+            .sortedBy { it.firewallKey() !in pinned }
+            .filter { !workState.live || profile.keeps(it) }
     }
 
     if (selecting) {
@@ -318,7 +379,8 @@ fun ManageScreen(
     if (open != null) {
         BackHandler { openPackage = null }
         AppDetailScreen(
-            packageName = open,
+            packageName = FirewallKey.packageOf(open),
+            userId = FirewallKey.userIdOf(open),
             bottomPadding = bottomPadding,
             onBack = { openPackage = null },
             onChanged = { version++ }
@@ -348,11 +410,12 @@ fun ManageScreen(
                             context,
                             target.packageName,
                             request.choice.name,
-                            request.mode
+                            request.mode,
+                            FirewallKey.userIdOf(target.key)
                         )
                     }.getOrDefault(false)
                 }
-                outcomes += BulkOutcome(target.packageName, target.label, changed)
+                outcomes += BulkOutcome(target.packageName, target.label, changed, target.key)
                 bulkState = BulkState.Running(request, outcomes.size)
             }
             selecting = false
@@ -363,8 +426,200 @@ fun ManageScreen(
         }
     }
 
+    // One UI (prototype `appops`): large title, the stopped note, a note, the page's search and
+    // one grouped list; filter and sort live in the header's sheet, touch and hold selects.
+    if (!LocalWatch.current) Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    if (selecting) stringResource(R.string.manage_selected_count, selected.size)
+                    else stringResource(R.string.tab_manage)
+                )
+            },
+            windowInsets = watchTopAppBarInsets(),
+            navigationIcon = {
+                if (selecting) {
+                    IconButton(onClick = { selecting = false; selected = emptySet() }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.manage_selection_close))
+                    }
+                } else if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                }
+            },
+            actions = {
+                ProtoToolButton(
+                    icon = ProtoIcons.filter,
+                    label = stringResource(R.string.proto_filter_sort),
+                    onClick = { filterSheet = true },
+                    active = filter != ManageFilter.ALL
+                )
+            }
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            val listState = rememberLazyListState()
+            LaunchedEffect(running) { if (!running) listState.scrollToItem(0) }
+            RefreshBox(isRefreshing = refreshing, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding)
+                ) {
+                    if (!running) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.proto_stopped_text),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "app-ops") }
+                            )
+                        }
+                    }
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_appops_note)) } }
+                    if (selecting) item("selbar") {
+                        ProtoBlock {
+                            ProtoSelBar(stringResource(R.string.manage_selected_count, selected.size)) {
+                                ProtoButton(
+                                    stringResource(R.string.manage_bulk_action), { bulkPicker = true },
+                                    small = true, enabled = selected.isNotEmpty() && running
+                                )
+                                ProtoButton(
+                                    stringResource(R.string.proto_cancel), { selecting = false; selected = emptySet() },
+                                    kind = ProtoBtnKind.TEXT, small = true
+                                )
+                            }
+                        }
+                    }
+                    item("wpnotes") { WorkListNotes(workState, running, profile) { profile = ProfileFilter.ALL } }
+                    item("search") {
+                        ProtoBlock {
+                            ProtoSearch(query, { query = it }, stringResource(R.string.manage_search_hint))
+                        }
+                    }
+                    if (shown.isEmpty()) item("empty") {
+                        if (loading) Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        else ProtoEmpty(
+                            stringResource(
+                                when {
+                                    query.isNotBlank() -> R.string.apps_no_match
+                                    filter != ManageFilter.ALL -> R.string.manage_filter_empty
+                                    profile != ProfileFilter.ALL && workState.live ->
+                                        if (profile == ProfileFilter.WORK) R.string.wp_empty_work else R.string.wp_empty_personal
+                                    else -> R.string.manage_empty
+                                }
+                            )
+                        )
+                    } else protoGroupItems(shown, key = { it.rowKey() }) { pi ->
+                        val key = pi.firewallKey()
+                        val removed = key in removedPackages
+                        val isPinned = key in pinned
+                        val label = appLabel(pm, pi)
+                        val workUser = FirewallKey.userIdOf(key)
+                        val work = WorkProfiles.isWork(workUser)
+                        // Read per row as it comes on screen, two at a time, and kept for the list.
+                        val counts = opCounts[key]
+                        if (running && counts == null && !removed) LaunchedEffect(key, version) {
+                            val c = opGate.withPermit {
+                                withContext(Dispatchers.IO) { PackageTools.opCounts(context, pi.packageName, workUser) }
+                            }
+                            if (c != null) opCounts[key] = c
+                        }
+                        fun pick() {
+                            selected = if (key in selected) selected - key else selected + key
+                        }
+                        ProtoRow(
+                            label = label,
+                            plain = if (work && removed) stringResource(R.string.wp_removed_plain)
+                                else counts?.let { stringResource(R.string.proto_appops_counts, it.first, it.second) }
+                                ?: pi.packageLine(),
+                            badge = if (work) workBadge(workState.paused, removed) else null,
+                            badgeIcon = if (work) WorkIcons.work else null,
+                            lead = {
+                                WorkAvatar(work) {
+                                    ProtoAvatar(label, MaterialTheme.colorScheme.primary) {
+                                        if (!removed) AppIcon(pi.packageName, size = protoAvatarSize())
+                                    }
+                                }
+                            },
+                            selected = selecting && key in selected,
+                            onClick = { if (selecting) pick() else openPackage = key },
+                            onLongClick = {
+                                if (!isPinned) {
+                                    selecting = true
+                                    pick()
+                                }
+                            }
+                        ) {
+                            // A copy removed from the work profile only: Restore puts it back there.
+                            if (work && removed && !selecting) ProtoButton(
+                                stringResource(R.string.wp_restore),
+                                {
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            runCatching { PackageTools.restoreSystemApp(context, pi.packageName, workUser) }.getOrDefault(false)
+                                        }
+                                        AppToast.makeText(
+                                            context,
+                                            context.getString(if (ok) R.string.wp_restored else R.string.wp_restore_failed, label),
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                        if (ok) version++
+                                    }
+                                },
+                                small = true, enabled = running
+                            )
+                            ProtoIconButton(
+                                ProtoIcons.pin,
+                                stringResource(if (isPinned) R.string.manage_unpin_app else R.string.manage_pin_app),
+                                {
+                                    val nowPinned = PinnedApps.toggle(key)
+                                    pinned = if (nowPinned) pinned + key else pinned - key
+                                    if (nowPinned) selected = selected - key
+                                },
+                                dim = !isPinned
+                            )
+                            if (selecting) Checkbox(checked = key in selected, onCheckedChange = null)
+                            else ProtoChevron()
+                        }
+                    }
+                }
+            }
+            ScrollToTopButton(listState = listState, bottomPadding = bottomPadding, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+
+        // The header's filter button (prototype MENUS.list): which apps, the order, and pins on top.
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_filter_sort),
+                plain = stringResource(R.string.proto_list_filter_plain),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.proto_show)) {
+                    ProtoChips {
+                        ManageFilter.entries.forEach { option ->
+                            ProtoChip(stringResource(option.labelRes()), filter == option, { filter = option })
+                        }
+                    }
+                }
+                if (workState.live && running) ProfileFilterSection(profile, apps) { profile = it }
+                ProtoMenuSection(stringResource(R.string.proto_sort)) {
+                    ProtoChips {
+                        listOf(
+                            SortOrder.ALPHABETICAL to R.string.app_management_sort_alphabetical,
+                            SortOrder.RECENTLY_INSTALLED to R.string.app_management_sort_last_added,
+                            SortOrder.RECENTLY_UPDATED to R.string.app_management_sort_updated
+                        ).forEach { (o, res) ->
+                            ProtoChip(stringResource(res), sort.order == o, { sort.order = o })
+                        }
+                    }
+                }
+            }
+        }
+    } else
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
+            large = false,
             title = {
                 Text(
                     if (selecting) {
@@ -395,7 +650,7 @@ fun ManageScreen(
                 } else if (onBack != null) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            ProtoIcons.back,
                             contentDescription = null
                         )
                     }
@@ -405,7 +660,7 @@ fun ManageScreen(
                 if (selecting) {
                     // Select all is scoped to what is shown, so a search or filter is a way
                     // to pick a subset instead of having to tap every row.
-                    val selectableNames = shown.mapTo(HashSet()) { it.packageName } - pinned
+                    val selectableNames = shown.mapTo(HashSet()) { it.firewallKey() } - pinned
                     val allShownSelected = selectableNames.isNotEmpty() &&
                         selected.containsAll(selectableNames)
                     IconButton(
@@ -566,25 +821,26 @@ fun ManageScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
-                    val removed = pi.packageName in removedPackages
+                    val key = pi.firewallKey()
+                    val removed = key in removedPackages
 
                     SegmentedCard {
                         SegmentedListItem(
                             onClick = {
                                 if (selecting) {
-                                    selected = if (pi.packageName in selected) {
-                                        selected - pi.packageName
+                                    selected = if (key in selected) {
+                                        selected - key
                                     } else {
-                                        selected + pi.packageName
+                                        selected + key
                                     }
                                 } else {
-                                    openPackage = pi.packageName
+                                    openPackage = key
                                 }
                             },
                             leadingContent = {
                                 // A removed app has no icon to load the row keeps the
                                 // space so the labels stay aligned with the rest.
-                                if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+                                if (removed) Box(modifier = Modifier.padding(20.dp)) else WorkAvatar(WorkProfiles.isWork(pi)) { AppIcon(pi) }
                             },
                             headlineContent = { Text(appLabel(pm, pi)) },
                             // The name has the whole first line now; the package, the chips and
@@ -596,29 +852,29 @@ fun ManageScreen(
                                     // knowing about it.
                                     AppStatusChips(
                                         pi,
-                                        hidden = pi.packageName in launcherless,
+                                        hidden = key in launcherless,
                                         removed = removed
                                     )
                                     IconButton(
                                         onClick = {
-                                            val nowPinned = PinnedApps.toggle(pi.packageName)
+                                            val nowPinned = PinnedApps.toggle(key)
                                             pinned = if (nowPinned) {
-                                                pinned + pi.packageName
+                                                pinned + key
                                             } else {
-                                                pinned - pi.packageName
+                                                pinned - key
                                             }
                                             if (nowPinned) {
-                                                selected = selected - pi.packageName
+                                                selected = selected - key
                                             }
                                         }
                                     ) {
                                         Icon(
                                             Icons.Outlined.PushPin,
                                             contentDescription = stringResource(
-                                                if (pi.packageName in pinned) R.string.manage_unpin_app
+                                                if (key in pinned) R.string.manage_unpin_app
                                                 else R.string.manage_pin_app
                                             ),
-                                            tint = if (pi.packageName in pinned) {
+                                            tint = if (key in pinned) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -637,7 +893,7 @@ fun ManageScreen(
                             trailingContent = if (selecting) {
                                 {
                                     Checkbox(
-                                        checked = pi.packageName in selected,
+                                        checked = key in selected,
                                         onCheckedChange = null
                                     )
                                 }
@@ -728,11 +984,15 @@ fun ManageScreen(
             onDismiss = { bulkPicker = false },
             onApply = { choice, mode ->
                 bulkPicker = false
-                val targets = selected.map { packageName ->
-                    val info = apps.firstOrNull { it.packageName == packageName }
+                val targets = selected.map { key ->
+                    val info = apps.firstOrNull { it.firewallKey() == key }
+                    val packageName = FirewallKey.packageOf(key)
+                    val label = info?.let { appLabel(pm, it) } ?: packageName
                     BulkTarget(
                         packageName = packageName,
-                        label = info?.let { appLabel(pm, it) } ?: packageName
+                        // A work copy says so in the review list.
+                        label = if (WorkProfiles.isWork(FirewallKey.userIdOf(key))) context.getString(R.string.wp_app_work_suffix, label) else label,
+                        key = key
                     )
                 }.sortedBy { it.label.lowercase() }
                 if (targets.isNotEmpty()) {
@@ -887,7 +1147,7 @@ private fun BulkConfirmDialog(
                         .fillMaxWidth()
                         .heightIn(max = 280.dp)
                 ) {
-                    items(request.targets, key = { it.packageName }) { target ->
+                    items(request.targets, key = { it.key }) { target ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1010,7 +1270,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
                     } else {
                         report.outcomes
                     }
-                    items(shown, key = { it.packageName }) { outcome ->
+                    items(shown, key = { it.key }) { outcome ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

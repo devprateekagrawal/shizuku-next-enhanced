@@ -3,12 +3,28 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.ClipData
+import moe.shizuku.manager.ui.component.AppToast
+import androidx.compose.ui.layout.layout
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import java.io.File
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoSpace
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.component.ProtoGroup
+import moe.shizuku.manager.ui.component.ProtoHero
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoChevron
+import moe.shizuku.manager.ui.component.ProtoTone
+import moe.shizuku.manager.ui.component.ProtoValue
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.BuildConfig
 import android.widget.Toast
@@ -28,6 +44,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -54,6 +71,13 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VisibilityOff
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,7 +93,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,12 +107,22 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,16 +132,41 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.Helps
+import moe.shizuku.manager.start.hasWriteSecureSettings
+import moe.shizuku.manager.start.AdbPortPersistence
+import moe.shizuku.manager.adb.PreferenceAdbKeyStore
+import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.adb.AdbPairingClient
+import moe.shizuku.manager.adb.AdbKeyException
+import moe.shizuku.manager.adb.AdbKey
+import moe.shizuku.manager.adb.AdbInvalidPairingCodeException
+import androidx.activity.compose.BackHandler
 import moe.shizuku.manager.Manifest
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ui.Detail
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalDesignColors
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbRoot
 import moe.shizuku.manager.home.showAccessibilityDialog
+import moe.shizuku.manager.manage.AutoStartGate
+import moe.shizuku.manager.manage.FirewallGate
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.LabSwitch
+import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.manage.Signal
+import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.start.StartFailureKind
 import moe.shizuku.manager.start.StartStatus
+import moe.shizuku.manager.start.NoWifiLive
+import moe.shizuku.manager.start.NoWifiPhase
+import moe.shizuku.manager.start.NoWifiStart
+import moe.shizuku.manager.ktx.ensureWorkManager
+import moe.shizuku.manager.worker.AdbStartWorker
+import androidx.compose.runtime.produceState
+import androidx.work.WorkManager
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.start.stillInTheWay
 import moe.shizuku.manager.utils.Diag
@@ -123,6 +182,7 @@ import moe.shizuku.manager.start.openAppSettings
 import moe.shizuku.manager.start.openAdbPortAndStart
 import moe.shizuku.manager.start.stopShizuku
 import moe.shizuku.manager.start.StartMethodGuard
+import moe.shizuku.manager.start.cancelStart
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.ui.component.AutoSizeText
@@ -146,7 +206,14 @@ import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(bottomPadding: Dp) {
+fun HomeScreen(
+    bottomPadding: Dp,
+    onOpenDetail: (Detail) -> Unit = {},
+    onOpenApps: () -> Unit = {},
+    /** One UI's Start methods page: the same screen state, shown as its own page. */
+    startMethodsPage: Boolean = false,
+    onBack: () -> Unit = {},
+) {
     val context = LocalContext.current
 
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
@@ -181,12 +248,58 @@ fun HomeScreen(bottomPadding: Dp) {
         mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
     }
     var hidingActive by remember { mutableStateOf(false) }
+    // The Bento board's quick switches: each feature's whole list, armed or not.
+    var firewallOn by remember { mutableStateOf(FirewallGate.isOn()) }
+    var autostartOn by remember { mutableStateOf(AutoStartGate.isOn()) }
+    // A running recovery grace, for the Bento ring: whose it is, and how much is left of how much.
+    var graceApp by remember { mutableStateOf<String?>(null) }
+    var graceLeft by remember { mutableStateOf(0L) }
+    var graceTotal by remember { mutableStateOf(0L) }
+    // The board's counts. Read while Shizuku runs (they are shell or server calls) and kept from
+    // the last read while it is stopped; null until the first read, so nothing shows a made-up 0.
+    var firewallCount by remember { mutableStateOf<Int?>(null) }
+    var autostartCount by remember { mutableStateOf<Int?>(null) }
+    var allowedCount by remember { mutableStateOf<Int?>(null) }
+    var allowedAvatars by remember { mutableStateOf<List<BentoAvatar>>(emptyList()) }
+    var hiddenSettings by remember { mutableStateOf(0) }
+    var listedApps by remember { mutableStateOf(0) }
+    var otherMethodsSheet by remember { mutableStateOf(false) }
+    val bentoBoard = LocalDesign.current == Design.BENTO
+    // One UI's Shortcuts group counts the same lists Bento's tiles do.
+    val countLists = bentoBoard || LocalDesign.current == Design.ONEUI
     // Saved, so the section somebody opened is still open after a rotation.
     var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
     var seccompRes by remember { mutableStateOf<Int?>(null) }
     var diagnostics by remember { mutableStateOf("") }
     val startStatus by StartStatusReporter.status.collectAsState()
+    // Start without Wi-Fi (#8): a start the worker runs, which can retry for minutes after the
+    // first try failed, reads as starting too - not only the first try the reporter tracks.
+    val nwLiveReal by NoWifiStart.live.collectAsState()
+    val nwHomeSeed = noWifiSeed()?.takeIf { it.startsWith("home-") }
+    val nwLive = when (nwHomeSeed) {
+        "home-starting" -> NoWifiLive(NoWifiPhase.STARTING, attempt = 1, step = 2)
+        "home-fallback" -> NoWifiLive(NoWifiPhase.FALLBACK, attempt = 3, step = 3)
+        "home-fail" -> NoWifiLive(NoWifiPhase.GAVE_UP, attempt = 3, step = 3)
+        else -> nwLiveReal
+    }
+    val pendingAdbStart by produceState(false) {
+        if (nwHomeSeed == null) runCatching {
+            if (context.ensureWorkManager()) {
+                WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWorkFlow(AdbStartWorker.UNIQUE_WORK_NAME)
+                    .collect { infos -> value = infos.any { !it.state.isFinished } }
+            }
+        }
+    }
+    val startAny = startStatus is StartStatus.Starting || (!running && pendingAdbStart) ||
+        (nwHomeSeed != null && nwLive.busy)
+    val nwShow = nwLive.busy && !running
+    val nwFallback = nwLive.phase == NoWifiPhase.FALLBACK
+    val nwStartingBtn = if (!nwShow) null else
+        stringResource(if (nwFallback) R.string.nw_home_waiting_btn else R.string.nw_home_starting_btn)
+    val nwAlert = !running && (nwLive.phase == NoWifiPhase.REJECTED || nwLive.phase == NoWifiPhase.GAVE_UP)
+    val nwOn = remember { ShizukuSettings.getForceWirelessDebugging() }
 
     // A wireless start with no pairing behind it fails at the handshake, and that failure is the
     // only reliable way to learn the device is not paired: a pairing is a connection, not a flag.
@@ -245,7 +358,7 @@ fun HomeScreen(bottomPadding: Dp) {
             // The dialog will never come back, so the start would fail at discovery or at the
             // hotspot with nothing to explain it: say where the switch is and open it, rather
             // than burning the start on a permission the user cannot grant from here.
-            Toast.makeText(
+            AppToast.makeText(
                 context,
                 context.getString(R.string.permissions_open_settings_hint),
                 Toast.LENGTH_LONG
@@ -288,6 +401,8 @@ fun HomeScreen(bottomPadding: Dp) {
         // for force dark as well, and up for a list that a mode has been switched off around.
         // Only hiding that is armed and live makes the warning under it true.
         hidingActive = HidingWatchService.isRunning() && Hiding.isActive()
+        firewallOn = FirewallGate.isOn()
+        autostartOn = AutoStartGate.isOn()
         // A start that is already running has nothing left to report; without this a
         // "starting" state from a path that finishes elsewhere would stick.
         if (running) {
@@ -336,6 +451,29 @@ fun HomeScreen(bottomPadding: Dp) {
             val (selinux, seccomp) = readDeviceStatus()
             selinuxRes = selinux
             seccompRes = seccomp
+            if (countLists) {
+                runCatching {
+                    hiddenSettings = Signal.entries.sumOf { Hiding.appsFor(it).size }
+                    listedApps = Hiding.appsOnAnyList().size
+                }
+                if (running) {
+                    runCatching { firewallCount = PackageTools.readFirewallBlockedInstalled(context).size }
+                    runCatching { autostartCount = PackageTools.readOpDeniedInstalled(AutoStartGate.OP).size }
+                    runCatching {
+                        val pm = context.packageManager
+                        val allowed = AuthorizationManager.getPackages(exclude = listOf(context.packageName))
+                            .filter { p ->
+                                val appUid = p.applicationInfo?.uid ?: return@filter false
+                                AuthorizationManager.granted(p.packageName, appUid)
+                            }
+                        allowedCount = allowed.size
+                        allowedAvatars = allowed.mapIndexed { i, p ->
+                            val label = p.applicationInfo?.let { pm.getApplicationLabel(it).toString() } ?: p.packageName
+                            BentoAvatar(label.trim().take(1).uppercase().ifEmpty { "?" }, bentoAvatarColor(i))
+                        }
+                    }
+                }
+            }
             // Read off the same pass as the rest of the state, so the card cannot describe a
             // service that was there when the screen appeared and not now.
             diagnostics = buildDiagnostics(
@@ -390,11 +528,228 @@ fun HomeScreen(bottomPadding: Dp) {
         }.getOrDefault(false)
         if (updateAvailable) {
             runCatching { UpdateHelper.updateLastPromptedVersion() }
-        }    }
+        }
+    }
 
+    // Debug builds only: every Home alert at once, for the row 44 captures.
+    LaunchedEffect(moe.shizuku.manager.ui.DebugNav.alerts) {
+        if (BuildConfig.DEBUG && moe.shizuku.manager.ui.DebugNav.alerts) {
+            if (!ShizukuStateMachine.isRunning()) {
+                StartStatusReporter.failed(
+                    context.getString(R.string.proto_home_dbg_start_failed),
+                    StartFailureKind.SETTINGS
+                )
+            }
+        }
+    }
+
+    // The start and stop actions, named once so both home layouts call the same code.
+    // Uses whichever method is set in Settings; never guesses from the last one that worked.
+    fun startServer() = startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
+        ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
+    }
+
+    // A bounce: forceStart replaces the running server instead of being ignored as
+    // "already running".
+    fun restartServer() = startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
+        ShizukuReceiverStarter.start(
+            context,
+            forceStart = true,
+            userInitiated = true,
+            reason = "home-restart"
+        )
+    }
+
+    fun startWireless() = startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
+        ShizukuReceiverStarter.start(
+            context,
+            userInitiated = true,
+            startMethod = ShizukuSettings.StartMethod.WIRELESS,
+            reason = "home-wireless"
+        )
+    }
+
+    fun startWith(@ShizukuSettings.StartMethod method: Int, reason: String) {
+        ShizukuReceiverStarter.start(
+            context,
+            userInitiated = true,
+            startMethod = method,
+            reason = reason
+        )
+    }
+
+    val design = LocalDesign.current
+    // One UI, Apple and Expressive share the prototype's Home blocks (core.js `SCREENS.home`);
+    // only the shell differs. Bento has its own board.
+    val protoHome = design != Design.BENTO
+
+    // The ring counts down once a second, from the grace the watch keeps in this process. Only
+    // Bento draws it; nothing runs for the other designs.
+    if (design == Design.BENTO) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                val pkg = Hiding.graceAppName()
+                val left = Hiding.graceRemainingMillis()
+                if (pkg != null && left > 0L) {
+                    if (pkg != graceApp) {
+                        graceApp = runCatching {
+                            val pm = context.packageManager
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
+                        graceTotal = 0L
+                    }
+                    graceTotal = maxOf(graceTotal, Hiding.graceMinutesFor(pkg) * 60_000L, left)
+                    graceLeft = left
+                } else {
+                    graceApp = null
+                    graceLeft = 0L
+                }
+                kotlinx.coroutines.delay(1_000L)
+            }
+        }
+    }
+
+    // One path for both quick switches: switch at once, do the work off the main thread, then
+    // show what the list really is, and say so when the platform kept some app blocked.
+    fun setGate(firewall: Boolean, on: Boolean) {
+        if (firewall) firewallOn = on else autostartOn = on
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                val ok = if (firewall) FirewallGate.setOn(context, on) else AutoStartGate.setOn(on)
+                HidingWatchService.refresh(context)
+                ok
+            }
+            firewallOn = FirewallGate.isOn()
+            autostartOn = AutoStartGate.isOn()
+            if (!done) AppToast.makeText(context, R.string.labs_gate_stays_on, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // The Start methods page's own state: pairing, and the two no-Wi-Fi switches Settings also has.
+    var pairCode by rememberSaveable { mutableStateOf("") }
+    var pairing by remember { mutableStateOf(false) }
+    var pairMessage by remember { mutableStateOf<String?>(null) }
+    var pairHost by remember { mutableStateOf("127.0.0.1") }
+    var pairPort by remember { mutableStateOf(-1) }
+    var forceWirelessOn by remember { mutableStateOf(ShizukuSettings.getForceWirelessDebugging()) }
+    var tcpModeOn by remember { mutableStateOf(ShizukuSettings.getTcpMode()) }
+    var closeTcpAsk by remember { mutableStateOf(false) }
+    if (startMethodsPage && pairingSupported) {
+        DisposableEffect(Unit) {
+            val stop = watchPairingPort(context) { host, port -> pairHost = host; pairPort = port }
+            onDispose { stop() }
+        }
+    }
+
+    if (startMethodsPage) {
+        val rootPlain = stringResource(
+            R.string.home_root_description,
+            "<b><a href=\"${Helps.SUI.get()}\">Sui</a></b>",
+            "Sui"
+        ).stripHtmlTags()
+        OneUiStartMethods(
+            running = running,
+            starting = startAny,
+            wirelessSupported = wirelessSupported,
+            developerOptionsOn = developerOptionsOn,
+            wirelessDebuggingOn = wirelessDebugging,
+            rootAvailable = rooted || (adbRootSupported && ShizukuSettings.getAdbFallback()),
+            rootPlain = rootPlain,
+            pairCode = pairCode,
+            onPairCode = { pairCode = it; pairMessage = null },
+            pairing = pairing,
+            pairMessage = pairMessage,
+            onPair = {
+                val port = pairPort
+                if (port <= 0) {
+                    pairMessage = context.getString(R.string.proto_setup_no_port)
+                } else scope.launch {
+                    pairing = true
+                    pairMessage = null
+                    val code = pairCode
+                    val host = pairHost
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val key = AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
+                            AdbPairingClient(host, port, code, key).use { it.start() }
+                        }
+                    }
+                    pairMessage = result.fold(
+                        onSuccess = { ok ->
+                            context.getString(if (ok) R.string.proto_setup_paired else R.string.notification_adb_pairing_failed_title)
+                        },
+                        onFailure = { e ->
+                            when (e) {
+                                is java.net.ConnectException -> context.getString(R.string.cannot_connect_port)
+                                is AdbInvalidPairingCodeException -> context.getString(R.string.paring_code_is_wrong)
+                                is AdbKeyException -> context.getString(R.string.adb_error_key_store)
+                                else -> context.getString(R.string.notification_adb_pairing_failed_title)
+                            }
+                        }
+                    )
+                    if (result.getOrNull() == true) pairCode = ""
+                    pairing = false
+                }
+            },
+            onStartWireless = { startWireless() },
+            onOpenDeveloper = { runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            onOpenUsb = { runCatching { SettingsPage.Developer.HighlightUsbDebugging.launch(context) } },
+            onOpenWireless = { runCatching { SettingsPage.Developer.HighlightWirelessDebugging.launch(context) } },
+            onSystem = { startWith(ShizukuSettings.StartMethod.SYSTEM, "setup-system") },
+            onRoot = { startWith(ShizukuSettings.StartMethod.ROOT, "setup-root") },
+            noWifi = forceWirelessOn,
+            onNoWifi = { onOpenDetail(Detail.NOWIFI) },
+            tcpMode = tcpModeOn,
+            onTcp = { checked ->
+                if (!checked && EnvironmentUtils.getAdbTcpPort() > 0) closeTcpAsk = true
+                else {
+                    ShizukuSettings.setTcpMode(checked)
+                    tcpModeOn = checked
+                }
+            },
+            onAdbPort = { onOpenDetail(Detail.ADB_PORT) },
+            adbCommand = Starter.adbCommand,
+            onCopyCommand = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("adb", Starter.adbCommand))
+                AppToast.makeText(context, R.string.toast_copied_to_clipboard, Toast.LENGTH_SHORT).show()
+            },
+            bottomPadding = bottomPadding,
+            onBack = onBack,
+        )
+        BackHandler(onBack = onBack)
+        if (closeTcpAsk) {
+            AppAlertDialog(
+                onDismissRequest = { closeTcpAsk = false },
+                title = { Text(stringResource(android.R.string.dialog_alert_title)) },
+                text = { Text(stringResource(R.string.settings_tcp_mode_dialog_close_port)) },
+                confirmButton = {
+                    PillButton(onClick = {
+                        closeTcpAsk = false
+                        scope.launch {
+                            val port = EnvironmentUtils.getAdbTcpPort()
+                            val outcome = if (port > 0) AdbStarter.stopTcp(port) else null
+                            ShizukuSettings.setTcpMode(false)
+                            tcpModeOn = false
+                            outcome?.takeIf { it != AdbStarter.CloseOutcome.CLOSED }?.let {
+                                AppToast.makeText(context, closePortMessage(context, it), Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    PillButtonQuiet(onClick = { closeTcpAsk = false }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            )
+        }
+    } else
     Column(modifier = Modifier.fillMaxSize()) {
+        // The kept ADB port (feature #6): read only where something can keep one or one is kept.
+        val (adbPortInfo, adbPortLoading) = rememberAdbPortInfo(onlyIfOffered = true)
+        val adbPortShown = adbPortInfo?.offer == true
         TopAppBar(
-            title = { Text(stringResource(R.string.app_name)) },
+            title = { Text(stringResource(R.string.header_home_title)) },
+            subtitle = stringResource(R.string.header_home_sub),
             windowInsets = watchTopAppBarInsets(),
         )
 
@@ -404,16 +759,149 @@ fun HomeScreen(bottomPadding: Dp) {
                 .weight(1f)
         ) {
             val listState = rememberLazyListState()
+            // Expressive floats the server's actions as a FAB stack (`.mx-fab`): Restart + Stop
+            // while running (or the greyed Start + its X while starting), one Start when stopped.
+            val fabCount = if (design != Design.EXPRESSIVE) 0 else if (running || startAny) 2 else 1
+            val side = if (protoHome) ProtoSpace.side() else 16.dp
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                contentPadding = PaddingValues(
+                    // The prototype's `.body` side: One UI 12px, Apple and Expressive 16, Bento 16.
+                    start = side,
+                    top = if (protoHome) 0.dp else 16.dp,
+                    end = side,
+                    bottom = bottomPadding + when (design) {
+                        Design.ONEUI -> OneUiActionsHeight
+                        Design.EXPRESSIVE -> protoFloatActionsInset(fabCount)
+                        else -> 0.dp
+                    }
+                ),
+                // `.body>section{margin-bottom}`: Apple 24, Expressive 16; One UI as matched.
+                verticalArrangement = Arrangement.spacedBy(when (design) {
+                    Design.BENTO -> BentoGap
+                    Design.ONEUI -> 13.dp
+                    else -> ProtoSpace.gap()
+                })
             ) {
             // A warning about where Android says Shizuku's permission lives, and nothing more:
             // every part of the app works with it wrong, but other apps look Shizuku up by that
             // permission, so finding out what they find is worth saying - once, and out of the way.
-            val ownership = permissionOwner
-            if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed) {
+            // One UI: the start failure first, as the prototype orders its alerts.
+            // Start without Wi-Fi gave up or was rejected (#8): one alert that leads to its page,
+            // in place of the generic failure card below.
+            if (nwAlert) item {
+                val rejected = nwLive.phase == NoWifiPhase.REJECTED
+                ProtoNote(
+                    stringResource(if (rejected) R.string.nw_home_rejected_plain else R.string.nw_home_gaveup_plain),
+                    title = stringResource(if (rejected) R.string.nw_rejected_title else R.string.nw_gaveup_title),
+                    icon = ProtoIcons.warn
+                ) {
+                    // The prototype: filled Details, then a text Dismiss, like the start failure card below.
+                    ProtoButton(stringResource(R.string.nw_home_details), { onOpenDetail(Detail.NOWIFI) }, kind = ProtoBtnKind.PRIMARY, small = true)
+                    ProtoButton(stringResource(R.string.nw_home_dismiss), {
+                        NoWifiStart.dismiss()
+                        StartStatusReporter.clear()
+                    }, kind = ProtoBtnKind.TEXT, small = true)
+                }
+            }
+            (startStatus as? StartStatus.Failed)?.takeIf { protoHome && !nwAlert }?.let { failed ->
+                item {
+                    val needsDeveloperOptions =
+                        failed.kind == StartFailureKind.SETTINGS || failed.kind == StartFailureKind.PAIRING
+                    val developerOptionsHidden = needsDeveloperOptions && !developerOptionsOn
+                    val body = failed.message.stripHtmlTags() + if (developerOptionsHidden)
+                        "\n" + stringResource(R.string.start_failed_developer_options_off) else ""
+                    // The same one stock action per failure, then Dismiss; Pair opens Start methods.
+                    ProtoNote(
+                        title = stringResource(R.string.start_failed),
+                        text = body,
+                        icon = ProtoIcons.warn,
+                        actions = {
+                            when {
+                                developerOptionsHidden -> ProtoButton(
+                                    stringResource(R.string.action_turn_on_developer_options),
+                                    onClick = { turnDeveloperOptionsBackOn() },
+                                    kind = ProtoBtnKind.PRIMARY, small = true
+                                )
+                                failed.kind == StartFailureKind.WIFI -> ProtoButton(
+                                    stringResource(R.string.action_connect_wifi),
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(SettingsPage.InternetPanel.buildIntent(context))
+                                        }
+                                    },
+                                    kind = ProtoBtnKind.PRIMARY, small = true
+                                )
+                                failed.kind == StartFailureKind.PORT -> ProtoButton(
+                                    stringResource(R.string.action_open_adb_port),
+                                    onClick = {
+                                        startWithRequiredPermissions(ShizukuSettings.StartMethod.USB) {
+                                            scope.launch { openAdbPortAndStart(context) }
+                                        }
+                                    },
+                                    kind = ProtoBtnKind.PRIMARY, small = true
+                                )
+                                failed.kind == StartFailureKind.SETTINGS -> {
+                                    ProtoButton(
+                                        stringResource(R.string.action_open_wireless_debugging),
+                                        onClick = {
+                                            runCatching {
+                                                SettingsPage.Developer.HighlightWirelessDebugging.launch(context)
+                                            }
+                                        },
+                                        kind = ProtoBtnKind.PRIMARY, small = true
+                                    )
+                                    ProtoButton(
+                                        stringResource(R.string.action_pair),
+                                        onClick = { onOpenDetail(Detail.START_METHODS) },
+                                        kind = ProtoBtnKind.TONAL, small = true
+                                    )
+                                }
+                                failed.kind == StartFailureKind.PAIRING -> ProtoButton(
+                                    stringResource(R.string.action_pair),
+                                    onClick = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                            runCatching { context.showAccessibilityDialog() }
+                                        }
+                                    },
+                                    kind = ProtoBtnKind.PRIMARY, small = true
+                                )
+                            }
+                            ProtoButton(
+                                stringResource(R.string.action_dismiss),
+                                onClick = { StartStatusReporter.clear() },
+                                kind = ProtoBtnKind.TEXT, small = true
+                            )
+                        }
+                    )
+                }
+            }
+            // Debug builds only: every Home alert at once, for the row 44 captures.
+            val debugAlerts = BuildConfig.DEBUG && moe.shizuku.manager.ui.DebugNav.alerts
+            val ownership = if (debugAlerts) PermissionOwnership.Other("moe.shizuku.privileged.api") else permissionOwner
+            if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed && protoHome) {
+                item {
+                    ProtoNote(
+                        title = stringResource(
+                            if (ownership is PermissionOwnership.Other)
+                                R.string.home_dialog_duplicate_app_detected_title
+                            else R.string.home_dialog_reboot_required_title
+                        ),
+                        text = if (ownership is PermissionOwnership.Other)
+                            stringResource(R.string.home_permission_owned_by, ownership.packageName)
+                        else stringResource(R.string.home_permission_not_registered),
+                        icon = ProtoIcons.warn,
+                        actions = {
+                            ProtoButton(
+                                stringResource(R.string.action_dismiss),
+                                onClick = { permissionWarningDismissed = ownership },
+                                kind = ProtoBtnKind.TEXT,
+                                small = true
+                            )
+                        }
+                    )
+                }
+            } else if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -452,7 +940,37 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
-            if (updateAvailable) {
+            if ((updateAvailable || debugAlerts) && protoHome) {
+                item {
+                    val latest = remember(updateAvailable) { UpdateHelper.latestVersionName() }
+                    ProtoNote(
+                        title = stringResource(R.string.snackbar_update_available),
+                        text = if (latest != null) stringResource(
+                            R.string.proto_home_update_plain,
+                            "v$latest",
+                            stringResource(
+                                if (ShizukuSettings.getUpdateMode() == ShizukuSettings.UpdateMode.BETA)
+                                    R.string.proto_home_channel_beta
+                                else R.string.proto_home_channel_stable
+                            )
+                        ) else stringResource(R.string.proto_home_update_plain_short),
+                        icon = ProtoIcons.download,
+                        actions = {
+                            ProtoButton(
+                                stringResource(R.string.snackbar_action_update),
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { UpdateHelper.update() }
+                                        updateAvailable = false
+                                    }
+                                },
+                                kind = ProtoBtnKind.PRIMARY,
+                                small = true
+                            )
+                        }
+                    )
+                }
+            } else if (updateAvailable) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -480,7 +998,7 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
-            (startStatus as? StartStatus.Failed)?.let { failed ->
+            (startStatus as? StartStatus.Failed)?.takeIf { !protoHome && !nwAlert }?.let { failed ->
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -620,7 +1138,26 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
-            if (!batteryIgnored) {
+            if (!batteryIgnored && protoHome) {
+                item {
+                    ProtoNote(
+                        text = stringResource(R.string.home_battery_warning),
+                        icon = ProtoIcons.battery,
+                        actions = {
+                            ProtoButton(
+                                stringResource(R.string.snackbar_action_fix),
+                                onClick = {
+                                    SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                                        batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
+                                    }
+                                },
+                                kind = ProtoBtnKind.PRIMARY,
+                                small = true
+                            )
+                        }
+                    )
+                }
+            } else if (!batteryIgnored) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -657,30 +1194,320 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
-            // Said here rather than only on the lists, because this is the screen somebody
-            // looks at when Shizuku is not running and they want to know why. While hiding is
-            // live, a server that dies on its own, and comes back on its own, is the expected
-            // behaviour - and an app that hides the connection it runs on cannot avoid it.
-            if (hidingActive) {
+            if (design == Design.BENTO) {
+                // The Bento board, as the prototype lays it out. Every stock action is still here
+                // once: the ones the board has no tile for (pairing, System UID, the computer
+                // command, the debugging switches) are in the "Pair & other methods" sheet.
                 item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        // The summary alone: the sentence already says what is happening and why,
-                        // and a heading over one line of text read as a label for itself.
-                        Text(
-                            text = stringResource(R.string.home_hiding_active_note),
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium
+                    BentoStatusTile(
+                        running = running,
+                        starting = startAny,
+                        version = "v${BuildConfig.VERSION_NAME} · API ${Shizuku.getLatestServiceVersion()}",
+                        startLabel = stringResource(
+                            when (startMethod) {
+                                ShizukuSettings.StartMethod.USB -> R.string.home_usb_adb_title
+                                ShizukuSettings.StartMethod.ROOT -> R.string.home_root_title
+                                ShizukuSettings.StartMethod.SYSTEM -> R.string.home_system_title
+                                else -> R.string.home_wireless_adb_title
+                            }
+                        ),
+                        onStart = { startServer() },
+                        onRestart = { restartServer() },
+                        onStop = { stopShizuku(context) },
+                        noWifi = if (!nwShow) null else BentoNoWifi(
+                            state = stringResource(if (nwFallback) R.string.nw_home_state_waiting else R.string.nw_home_state_starting),
+                            title = stringResource(if (nwFallback) R.string.nw_fallback_title else R.string.nw_home_starting_title),
+                            body = if (nwFallback) stringResource(R.string.nw_home_fallback_plain)
+                                else stringResource(R.string.nw_home_starting_plain, nwLive.attempt),
+                            button = nwStartingBtn ?: ""
+                        )
+                    )
+                }
+                item {
+                    BentoHidingTile(
+                        on = hidingActive,
+                        graceApp = graceApp,
+                        remainingMillis = graceLeft,
+                        totalMillis = graceTotal,
+                        accent = LocalDesignColors.current.hide,
+                        hiddenSettings = hiddenSettings,
+                        listedApps = listedApps,
+                        onOpen = { onOpenDetail(Detail.HIDING) },
+                        // The notification's two actions, the same calls its receiver makes.
+                        onStartNow = {
+                            scope.launch(Dispatchers.IO) {
+                                Hiding.endGraceNow()
+                                Hiding.reconcile()
+                                HidingWatchService.refresh(context)
+                            }
+                        },
+                        onExtend = {
+                            scope.launch(Dispatchers.IO) {
+                                Hiding.extendGraceMillis(1)
+                                HidingWatchService.refresh(context)
+                            }
+                        }
+                    )
+                }
+                item { BentoNote(stringResource(R.string.home_bento_hiding_note)) }
+                item {
+                    BentoHeading(
+                        stringResource(R.string.home_bento_start_heading),
+                        stringResource(R.string.home_bento_start_summary)
+                    )
+                }
+                item {
+                    // A start while Shizuku runs does nothing, so the buttons wait; Restart in the
+                    // status tile is how a running server is relaunched.
+                    val rootAvailable = rooted || (adbRootSupported && ShizukuSettings.getAdbFallback())
+                    Column(verticalArrangement = Arrangement.spacedBy(BentoGap)) {
+                        BentoPair(
+                            left = { m ->
+                                BentoStartTile(
+                                    icon = Icons.Rounded.Wifi,
+                                    title = stringResource(R.string.home_bento_wireless),
+                                    body = stringResource(if (nwOn) R.string.nw_home_wireless_plain else R.string.home_bento_wireless_body),
+                                    button = stringResource(R.string.action_start),
+                                    primary = true,
+                                    available = wirelessSupported,
+                                    buttonEnabled = !running,
+                                    onClick = { startWireless() },
+                                    modifier = m,
+                                    badge = if (nwOn) stringResource(R.string.nw_home_badge) else null
+                                )
+                            },
+                            right = { m ->
+                                BentoStartTile(
+                                    icon = Icons.Rounded.Usb,
+                                    title = stringResource(R.string.home_bento_usb),
+                                    body = stringResource(R.string.home_bento_usb_body),
+                                    button = stringResource(R.string.action_start),
+                                    primary = false,
+                                    available = true,
+                                    buttonEnabled = !running,
+                                    onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") },
+                                    modifier = m
+                                )
+                            }
+                        )
+                        BentoPair(
+                            left = { m ->
+                                BentoStartTile(
+                                    icon = Icons.Rounded.Key,
+                                    title = stringResource(R.string.home_bento_root),
+                                    body = stringResource(
+                                        if (rootAvailable) R.string.home_bento_root_body else R.string.home_bento_root_none
+                                    ),
+                                    button = stringResource(R.string.action_start),
+                                    primary = false,
+                                    available = rootAvailable,
+                                    buttonEnabled = !running,
+                                    onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") },
+                                    modifier = m
+                                )
+                            },
+                            right = { m ->
+                                BentoOpenTile(
+                                    icon = Icons.Rounded.Link,
+                                    title = stringResource(R.string.home_bento_pair),
+                                    body = stringResource(R.string.home_bento_pair_body),
+                                    action = stringResource(R.string.home_bento_open_arrow),
+                                    onClick = { otherMethodsSheet = true },
+                                    modifier = m
+                                )
+                            }
                         )
                     }
                 }
-            }
-
-            item {
+                if (adbPortShown) item {
+                    BentoLinkTile(
+                        icon = ProtoIcons.pin,
+                        title = stringResource(R.string.home_kept_adb_port_tile, adbPortValue(adbPortInfo, adbPortLoading)),
+                        body = adbPortLine(adbPortInfo, adbPortLoading),
+                        onClick = { onOpenDetail(Detail.ADB_PORT) }
+                    )
+                }
+                item { BentoHeading(stringResource(R.string.home_bento_quick_heading)) }
+                item {
+                    val colors = LocalDesignColors.current
+                    BentoPair(
+                        left = { m ->
+                            BentoQuickTile(
+                                icon = Icons.Rounded.Shield,
+                                title = stringResource(R.string.tab_firewall),
+                                body = firewallCount?.let {
+                                    pluralStringResource(R.plurals.home_bento_firewall_count, it, it)
+                                } ?: stringResource(R.string.home_bento_firewall_body),
+                                accent = colors.firewall,
+                                soft = colors.firewallSoft,
+                                // Both lists are shell calls, so they switch only while Shizuku runs.
+                                checked = firewallOn,
+                                switchEnabled = running,
+                                onCheckedChange = { setGate(firewall = true, on = it) },
+                                onClick = { onOpenDetail(Detail.FIREWALL) },
+                                modifier = m
+                            )
+                        },
+                        right = { m ->
+                            BentoQuickTile(
+                                icon = Icons.Rounded.RestartAlt,
+                                title = stringResource(R.string.tab_autostart),
+                                body = autostartCount?.let {
+                                    pluralStringResource(R.plurals.home_bento_autostart_count, it, it)
+                                } ?: stringResource(R.string.home_bento_autostart_body),
+                                accent = colors.autostart,
+                                soft = colors.autostartSoft,
+                                checked = autostartOn,
+                                switchEnabled = running,
+                                onCheckedChange = { setGate(firewall = false, on = it) },
+                                onClick = { onOpenDetail(Detail.AUTOSTART) },
+                                modifier = m
+                            )
+                        }
+                    )
+                }
+                item {
+                    BentoAppsTile(
+                        count = allowedCount,
+                        avatars = allowedAvatars,
+                        onClick = onOpenApps,
+                        icon = Icons.Rounded.GridView
+                    )
+                }
+                item {
+                    val none = "-"
+                    val enforcing = selinuxRes == R.string.selinux_enforcing
+                    BentoDeviceTile(
+                        icon = Icons.Rounded.PhoneAndroid,
+                        values = listOf(
+                            BentoDeviceValue(stringResource(R.string.home_device_manager_version), BuildConfig.VERSION_NAME),
+                            BentoDeviceValue(stringResource(R.string.home_device_android_version), Build.VERSION.RELEASE ?: none),
+                            BentoDeviceValue(stringResource(R.string.home_device_model), deviceModel()),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_kernel_version),
+                                kernelVersion().substringBefore('-')
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_selinux),
+                                selinuxRes?.let { stringResource(it) } ?: none,
+                                note = if (enforcing) stringResource(R.string.home_bento_selinux_note) else null
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_seccomp),
+                                when (seccompRes) {
+                                    null -> none
+                                    R.string.seccomp_disabled -> stringResource(R.string.seccomp_disabled)
+                                    else -> stringResource(R.string.home_bento_seccomp_on)
+                                }
+                            ),
+                            BentoDeviceValue(
+                                stringResource(R.string.home_device_fingerprint),
+                                Build.FINGERPRINT ?: none,
+                                code = true
+                            )
+                        )
+                    )
+                }
+            } else {
+            if (protoHome) {
+                item {
+                    OneUiHomeStatus(
+                        running = running,
+                        starting = !running && startAny,
+                        startingMethodLabelRes = startingMethodLabelRes(startMethod),
+                        startingTitle = if (!nwShow) null else
+                            stringResource(if (nwFallback) R.string.nw_fallback_title else R.string.nw_home_starting_title),
+                        startingPlain = if (!nwShow) null else if (nwFallback) stringResource(R.string.nw_home_fallback_plain)
+                            else stringResource(R.string.nw_home_starting_plain, nwLive.attempt),
+                        uid = uid,
+                        startMethodLabelRes = startMethodLabelRes(startMethod),
+                        adbPortRow = if (!adbPortShown) null else ({
+                            val keptOn = (adbPortInfo?.kept ?: 0) > 0 && !adbPortLoading
+                            ProtoRow(
+                                stringResource(R.string.home_kept_adb_port),
+                                plain = if (keptOn) stringResource(R.string.home_kept_adb_port_plain) else null,
+                                onClick = { onOpenDetail(Detail.ADB_PORT) }
+                            ) {
+                                ProtoValue(adbPortValue(adbPortInfo, adbPortLoading))
+                                ProtoChevron()
+                            }
+                        }),
+                        actions = if (design != Design.APPLE) null else ({
+                            val starting = startAny
+                            if (running) {
+                                ProtoButton(stringResource(R.string.home_oneui_restart), { restartServer() }, Modifier.weight(1f), icon = ProtoIcons.restart, enabled = !starting)
+                                ProtoButton(stringResource(R.string.home_oneui_stop), { stopShizuku(context) }, Modifier.weight(1f), kind = ProtoBtnKind.DANGER, icon = ProtoIcons.stop)
+                            } else if (starting) {
+                                ProtoButton(
+                                    nwStartingBtn ?: stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                                    {}, Modifier.weight(1f), kind = ProtoBtnKind.PRIMARY, enabled = false, spinner = true
+                                )
+                                // The X that calls a start off, so another way can go.
+                                val cancelLabel = stringResource(R.string.home_oneui_cancel_start)
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() < .5f) .2f else .12f))
+                                        .clickable(onClickLabel = cancelLabel) {
+                                            cancelStart(context, "cancelled from Home")
+                                            AppToast.makeText(context, R.string.home_oneui_start_cancelled, Toast.LENGTH_SHORT).show()
+                                        }
+                                        .semantics { contentDescription = cancelLabel; role = androidx.compose.ui.semantics.Role.Button },
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(ProtoIcons.x, null, Modifier.size(20.dp), tint = LocalDesignColors.current.bad) }
+                            } else {
+                                ProtoButton(
+                                    stringResource(R.string.home_oneui_start_via, stringResource(startMethodLabelRes(startMethod))),
+                                    { startServer() }, Modifier.weight(1f), kind = ProtoBtnKind.PRIMARY, icon = ProtoIcons.play
+                                )
+                            }
+                        })
+                    )
+                }
+                // The live hiding card, as on the Hiding and Grace pages: the countdown while a
+                // listed app is held, else the idle "watching" card while hiding has work to do.
+                item { HidingNotifBlock(running, idle = hidingActive, inBlock = false) }
+                if (hidingActive) item { ProtoNote(stringResource(R.string.proto_home_hiding_note)) }
+                item {
+                    OneUiStartGroup(
+                        noWifi = nwOn,
+                        running = running,
+                        starting = startAny,
+                        wirelessSupported = wirelessSupported,
+                        rootAvailable = rooted || (adbRootSupported && ShizukuSettings.getAdbFallback()),
+                        rootPlain = stringResource(
+                            R.string.home_root_description,
+                            "<b><a href=\"${Helps.SUI.get()}\">Sui</a></b>",
+                            "Sui"
+                        ).stripHtmlTags(),
+                        onWireless = { startWireless() },
+                        onUsb = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") },
+                        onRoot = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") },
+                        onMore = { onOpenDetail(Detail.START_METHODS) },
+                    )
+                }
+                item {
+                    OneUiShortcuts(
+                        running = running,
+                        hidingOn = hidingActive,
+                        hiddenSettings = hiddenSettings,
+                        listedApps = listedApps,
+                        allowedCount = allowedCount ?: 0,
+                        onHiding = { onOpenDetail(Detail.HIDING) },
+                        onApps = onOpenApps,
+                    )
+                }
+                item {
+                    OneUiDeviceGroup(
+                        managerVersion = BuildConfig.VERSION_NAME,
+                        androidVersion = androidVersion(),
+                        model = deviceModel(),
+                        kernel = kernelVersion(),
+                        selinuxRes = selinuxRes,
+                        seccompRes = seccompRes,
+                        fingerprint = Build.FINGERPRINT ?: "-",
+                    )
+                }
+            } else item {
                 StatusCard(
                     running = running,
                     uid = uid,
@@ -688,38 +1515,26 @@ fun HomeScreen(bottomPadding: Dp) {
                 )
             }
 
-            item {
+            // One UI keeps them in a bar above the navigation instead, within thumb reach.
+            if (!protoHome) item {
                 // The actions sit outside the status card and stay on screen in the
                 // same place, so the buttons don't move around as the state changes.
                 ServerActionButtons(
                     running = running,
-                    starting = startStatus is StartStatus.Starting,
+                    starting = startAny,
                     // Uses whichever method is set in Settings; never guesses from the
                     // last one that happened to work.
-                    onStart = {
-                        startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                            ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
-                        }
-                    },
+                    onStart = { startServer() },
                     // One tap, no confirmation: stopping is a normal action and the
                     // dialog only slowed it down. The shared stop also cancels a start that
                     // is still queued, which a bare Shizuku.exit() cannot reach.
                     onStop = { stopShizuku(context) },
                     // A bounce: forceStart replaces the running server instead of
                     // being ignored as "already running".
-                    onRestart = {
-                        startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                            ShizukuReceiverStarter.start(
-                                context,
-                                forceStart = true,
-                                userInitiated = true,
-                                reason = "home-restart"
-                            )
-                        }
-                    }
+                    onRestart = { restartServer() }
                 )
             }
-            item {
+            if (!protoHome) item {
                 // The three debugging switches, under the server's own, because they are what
                 // starting needs and what a person turns off when they are done. Blue is on and
                 // the quiet surface is off, the same blue the Restart button uses for "this does
@@ -742,7 +1557,7 @@ fun HomeScreen(bottomPadding: Dp) {
                     }
                 )
             }
-            item {
+            if (!protoHome) item {
                 // The ways to start, as cards rather than rows: each one is a decision with
                 // a reason attached, so it gets an icon to be recognised by and a body that
                 // says the trade. The start options are disabled while Shizuku is running,
@@ -779,7 +1594,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 // A start with the experiment on can spend two minutes asking before it
                                 // either starts or gives up, and a card that only spins for that long
                                 // reads as stuck.
-                                body = if (startStatus is StartStatus.Starting &&
+                                body = if (startAny &&
                                     ShizukuSettings.getForceWirelessDebugging()
                                 ) {
                                     stringResource(R.string.home_wireless_adb_starting_without_wifi)
@@ -787,16 +1602,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                     stringResource(R.string.home_wireless_adb_summary)
                                 },
                                 enabled = !running,
-                                onClick = {
-                                    startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
-                                        ShizukuReceiverStarter.start(
-                                            context,
-                                            userInitiated = true,
-                                            startMethod = ShizukuSettings.StartMethod.WIRELESS,
-                                            reason = "home-wireless"
-                                        )
-                                    }
-                                }
+                                onClick = { startWireless() }
                             )
                         }
                         ExpressiveCard(
@@ -817,14 +1623,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
                             },
                             enabled = !running,
-                            onClick = {
-                                ShizukuReceiverStarter.start(
-                                    context,
-                                    userInitiated = true,
-                                    startMethod = ShizukuSettings.StartMethod.USB,
-                                    reason = "home-usb"
-                                )
-                            }
+                            onClick = { startWith(ShizukuSettings.StartMethod.USB, "home-usb") }
                         )
                         // adbd root is an ADB start, so the card is offered only while the
                         // fallback that makes it a root start is allowed.
@@ -846,14 +1645,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 title = stringResource(R.string.home_root_title),
                                 body = rootDescription,
                                 enabled = !running,
-                                onClick = {
-                                    ShizukuReceiverStarter.start(
-                                        context,
-                                        userInitiated = true,
-                                        startMethod = ShizukuSettings.StartMethod.ROOT,
-                                        reason = "home-root"
-                                    )
-                                }
+                                onClick = { startWith(ShizukuSettings.StartMethod.ROOT, "home-root") }
                             )
                         }
                         ExpressiveCard(
@@ -861,14 +1653,7 @@ fun HomeScreen(bottomPadding: Dp) {
                             title = stringResource(R.string.home_system_title),
                             body = stringResource(R.string.home_system_summary),
                             enabled = !running,
-                            onClick = {
-                                ShizukuReceiverStarter.start(
-                                    context,
-                                    userInitiated = true,
-                                    startMethod = ShizukuSettings.StartMethod.SYSTEM,
-                                    reason = "home-system"
-                                )
-                            }
+                            onClick = { startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system") }
                         )
 
                         // Starting from a computer is the same kind of decision as the rest, so it
@@ -885,7 +1670,7 @@ fun HomeScreen(bottomPadding: Dp) {
                     }
                 }
             }
-            item {
+            if (!protoHome) item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     // Same rows KernelSU's manager shows, so the device is described the
                     // same way in both apps.
@@ -934,12 +1719,23 @@ fun HomeScreen(bottomPadding: Dp) {
                 }
             }
 
+            }
+
             if (diagnostics.isNotEmpty()) {
                 item {
                     // Last of the state, after the device rows: the status card is the
                     // glance, this is the whole answer, and it is the one place that puts it
                     // on the clipboard. Whoever needs it has already scrolled this far.
-                    DiagnosticsCard(
+                    val copyDiagnostics = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                                as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(context.getString(R.string.diagnostics_title), diagnostics)
+                            )
+                            AppToast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    if (protoHome) OneUiDiagnostics(diagnostics, onCopy = copyDiagnostics)
+                    else DiagnosticsCard(
                         text = diagnostics,
                         onCopy = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
@@ -950,7 +1746,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                     diagnostics
                                 )
                             )
-                            Toast.makeText(
+                            AppToast.makeText(
                                 context,
                                 R.string.diagnostics_copied,
                                 Toast.LENGTH_SHORT
@@ -965,7 +1761,9 @@ fun HomeScreen(bottomPadding: Dp) {
                 // rather than the top: nobody opens this app to be asked, and the person who
                 // has scrolled past the device details is the one who has got something out
                 // of it. Same page, same way of opening it.
-                ExpressiveCard(
+                if (protoHome) OneUiCoffee(onClick = {
+                    CustomTabsHelper.launchUrlOrCopy(context, context.getString(R.string.buymeacoffee_url))
+                }) else ExpressiveCard(
                     icon = Icons.Rounded.Coffee,
                     title = stringResource(R.string.settings_support_coffee),
                     body = stringResource(R.string.home_support_body),
@@ -977,13 +1775,124 @@ fun HomeScreen(bottomPadding: Dp) {
                     }
                 )
             }
+            if (design == Design.BENTO) {
+                item { BentoNote(stringResource(R.string.home_bento_footer)) }
+            }
+            if (protoHome) {
+                item { ProtoNote(stringResource(R.string.proto_home_foot)) }
+            }
+            }
+
+            if (design == Design.ONEUI || design == Design.EXPRESSIVE) {
+                // One UI's bottom-reachable actions (`.ou-foot .ou-acts`): Restart and Stop while
+                // running, one Start while stopped, so the bar only offers what can happen now.
+                val starting = startAny
+                ProtoFloatActions(
+                    actions = if (running) listOf(
+                        ProtoAction(stringResource(R.string.home_oneui_restart), ProtoIcons.restart, enabled = !starting) { restartServer() },
+                        ProtoAction(stringResource(R.string.home_oneui_stop), ProtoIcons.stop, ProtoBtnKind.DANGER) { stopShizuku(context) },
+                    ) else if (starting) listOf(
+                        // A start still running (`S.starting`): say so with a turning ring on the
+                        // greyed Start, and offer the X that calls it off so another way can go.
+                        ProtoAction(
+                            nwStartingBtn ?: stringResource(R.string.home_oneui_starting_via, stringResource(startingMethodLabelRes(startMethod))),
+                            null, ProtoBtnKind.PRIMARY, enabled = false, spinner = true
+                        ) {},
+                        ProtoAction(
+                            stringResource(R.string.home_oneui_cancel_start), ProtoIcons.x,
+                            round = true, iconTint = LocalDesignColors.current.bad
+                        ) {
+                            cancelStart(context, "cancelled from Home")
+                            AppToast.makeText(context, R.string.home_oneui_start_cancelled, Toast.LENGTH_SHORT).show()
+                        },
+                    ) else listOf(
+                        ProtoAction(
+                            stringResource(R.string.home_oneui_start_via, stringResource(startMethodLabelRes(startMethod))),
+                            ProtoIcons.play, ProtoBtnKind.PRIMARY
+                        ) { startServer() },
+                    ),
+                    // Tab pages' bottomPadding already clears the bar with a gap of its own.
+                    // Expressive's stack sits 24 above it, as on Hiding.
+                    bottomPadding = if (design == Design.ONEUI) bottomPadding - 13.dp else bottomPadding
+                )
             }
 
             ScrollToTopButton(
                 listState = listState,
-                bottomPadding = bottomPadding,
+                bottomPadding = bottomPadding + when (design) {
+                    Design.ONEUI -> OneUiActionsHeight
+                    Design.EXPRESSIVE -> protoFloatActionsInset(fabCount)
+                    else -> 0.dp
+                },
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
+        }
+    }
+
+    if (otherMethodsSheet) {
+        // The board's "Pair & other methods": the stock actions that have no tile of their own,
+        // each here once.
+        ModalBottomSheet(onDismissRequest = { otherMethodsSheet = false }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.home_bento_pair),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    BentoSheetRow(
+                        icon = Icons.Rounded.Link,
+                        title = stringResource(R.string.action_pair),
+                        body = stringResource(R.string.home_bento_sheet_pair_body)
+                    ) {
+                        otherMethodsSheet = false
+                        runCatching { context.showAccessibilityDialog() }
+                    }
+                }
+                BentoSheetRow(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = stringResource(R.string.home_system_title),
+                    body = stringResource(R.string.home_system_summary),
+                    enabled = !running
+                ) {
+                    otherMethodsSheet = false
+                    startWith(ShizukuSettings.StartMethod.SYSTEM, "home-system")
+                }
+                BentoSheetRow(
+                    icon = Icons.Rounded.Computer,
+                    title = stringResource(R.string.intents_adb_command),
+                    body = stringResource(R.string.home_adb_command_summary)
+                ) {
+                    otherMethodsSheet = false
+                    showAdbCommand = true
+                }
+                Text(
+                    stringResource(R.string.home_bento_switches_heading),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    DebuggingActionButtons(
+                        devOptions = devOptions,
+                        usbDebugging = usbDebugging,
+                        wirelessDebugging = wirelessDebugging,
+                        onDevOptions = {
+                            toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
+                        },
+                        onUsbDebugging = {
+                            toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) { usbDebugging = it }
+                        },
+                        wirelessSupported = wirelessSupported,
+                        onWirelessDebugging = {
+                            toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
+                                wirelessDebugging = it
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -995,7 +1904,7 @@ fun HomeScreen(bottomPadding: Dp) {
             confirmButton = {
                 PillButton(onClick = {
                     if (ClipboardUtils.put(context, Starter.adbCommand)) {
-                        Toast.makeText(context, context.getString(R.string.toast_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                        AppToast.makeText(context, context.getString(R.string.toast_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                     }
                     showAdbCommand = false
                 }) { Text(stringResource(R.string.intents_copy)) }
@@ -1428,6 +2337,9 @@ private fun ButtonIconLabel(
 
 private val RestartBlue = Color(0xFF2563EB)
 
+/** Room One UI's floating action bar takes above the navigation: the 56 dp row and its margins. */
+private val OneUiActionsHeight = 80.dp
+
 /**
  * Start, Stop and Restart below the status card, all always visible. An action that
  * doesn't apply right now is disabled rather than hidden, so the row never shifts.
@@ -1547,3 +2459,74 @@ private fun readPermissionOwnership(context: Context): PermissionOwnership {
 }
 
 
+
+
+/**
+ * The way the start in flight is going: the start records it the moment it begins, so this is the
+ * attempt on screen even when it differs from the default (no-network fell back, say), and the
+ * default stands in only when nothing was recorded.
+ */
+@StringRes
+private fun startingMethodLabelRes(@ShizukuSettings.StartMethod default: Int): Int =
+    startMethodLabelRes(ShizukuSettings.getRunningStartMethod().takeIf { it >= 0 } ?: default)
+
+/**
+ * One UI's Home status (`.hero` + "Service status" group): what is happening in one plain
+ * sentence, then the stock facts as list rows - the mode Shizuku is running in now, the
+ * default Start uses, the wire and the uid - so both modes are visible at a glance.
+ */
+@Composable
+private fun OneUiHomeStatus(
+    running: Boolean,
+    starting: Boolean,
+    @StringRes startingMethodLabelRes: Int,
+    uid: Int,
+    @StringRes startMethodLabelRes: Int,
+    /** "Kept ADB port N ›" at the end of Service status, where the kept port is offered. */
+    adbPortRow: (@Composable () -> Unit)? = null,
+    /** Apple keeps the server's actions in the hero (`.hero-a`); One UI and Expressive float them. */
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    /** A start without Wi-Fi in flight says so in its own words (feature #8). */
+    startingTitle: String? = null,
+    startingPlain: String? = null,
+) {
+    val context = LocalContext.current
+    val none = stringResource(R.string.status_value_none)
+    val side = ProtoSpace.side()
+    Column(Modifier.fillMaxWidth()) {
+        ProtoHero(
+            icon = ProtoIcons.bolt,
+            tone = if (running) ProtoTone.OK else ProtoTone.OFF,
+            title = if (!running && starting && startingTitle != null) startingTitle else stringResource(when {
+                running -> R.string.home_oneui_running
+                starting -> R.string.home_oneui_starting
+                else -> R.string.home_oneui_stopped
+            }),
+            plain = when {
+                running -> stringResource(R.string.home_oneui_running_plain)
+                starting && startingPlain != null -> startingPlain
+                starting -> stringResource(R.string.home_oneui_starting_plain, stringResource(startingMethodLabelRes))
+                else -> stringResource(R.string.home_oneui_stopped_plain)
+            },
+            actions = actions,
+        )
+        Spacer(Modifier.height(ProtoSpace.gap()))
+        val rows = buildList<Pair<String, String>> {
+            add(stringResource(R.string.home_status_started_with) to (if (running) startedWithLabel(context, uid) else none))
+            add(stringResource(R.string.home_status_started_default) to stringResource(startMethodLabelRes))
+            add(stringResource(R.string.home_status_transport_label) to (if (running) transportLabel(context, uid) else none))
+            add(stringResource(R.string.uid_label) to (if (uid < 0) none else listOfNotNull(uid.toString(), uidName(context, uid)).joinToString(" ")))
+        }
+        // ProtoGroup pads itself by the page side; the home list already does.
+        ProtoGroup(
+            modifier = Modifier.layout { m, c ->
+                val extra = (side * 2).roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(c.maxWidth, p.height) { p.place(-side.roundToPx(), 0) }  // undo its side
+            },
+            title = stringResource(R.string.home_oneui_service_status),
+            rows = rows.map { (label, value) -> @Composable { ProtoRow(label) { ProtoValue(value) } } } +
+                listOfNotNull(adbPortRow),
+        )
+    }
+}

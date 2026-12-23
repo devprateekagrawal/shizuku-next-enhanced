@@ -2,6 +2,34 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoChevron
+
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoStopNote
+import moe.shizuku.manager.ui.component.protoStopNoteBottom
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoGroupHeader
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoRowIcon
+import moe.shizuku.manager.ui.component.ProtoFloatActions
+import moe.shizuku.manager.ui.component.ProtoAction
+import moe.shizuku.manager.ui.component.protoFloatActionsInset
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import moe.shizuku.manager.ui.component.ProtoIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +83,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,6 +153,7 @@ import moe.shizuku.manager.shell.ShellHostCommands
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.shell.ShellBookmarks
+import moe.shizuku.manager.shell.ShellTile
 import moe.shizuku.manager.shell.ShellContinuity
 import moe.shizuku.manager.shell.ShellCommands
 import moe.shizuku.manager.shell.ShellOutput
@@ -133,6 +162,11 @@ import moe.shizuku.manager.shell.ShellSuggestions
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.manage.InstalledPackages
+import moe.shizuku.manager.manage.RemovedPackageInfo
+import moe.shizuku.manager.manage.WorkProfiles
+import moe.shizuku.manager.ui.component.WorkAvatar
+import moe.shizuku.manager.ui.component.WorkIcons
+import moe.shizuku.manager.ui.component.rememberWorkState
 import moe.shizuku.manager.shell.ShellLine
 import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -175,6 +209,12 @@ private val QUICK = listOf(
 )
 
 /**
+ * Shown first while a work profile is live: clearing one copy of an app is the command that
+ * most needs to name its user, since without `--user` it clears the personal copy.
+ */
+private val CLEAR_QUICK = QuickCommand(R.string.wp_shell_clear_chip, "pm clear ", insertOnly = true, needsArgument = false)
+
+/**
  * A `su` with nothing to run, which is the form that needs a terminal: `su -c id` carries
  * its command and does not.
  */
@@ -191,7 +231,12 @@ private val BARE_SU = Regex("""^su(?:\s+-\s*)?$""")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
+fun ShellScreen(
+    bottomPadding: Dp = 0.dp,
+    onBack: (() -> Unit)? = null,
+    /** Opens the Shell tile's settings (what a tap on the quick settings tile does). */
+    onOpenTile: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -222,12 +267,16 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // A chip that needs an app to act on asks for one, rather than handing over a template
     // with a hole where the package goes.
     var pickFor by remember { mutableStateOf<QuickCommand?>(null) }
+    // The work copy last picked for a chip (its user and label), for the note that says why the
+    // command names a user.
+    var workPick by remember { mutableStateOf<Pair<Int, String>?>(null) }
 
     /** Whether the list of what has been run is open. */
     var historyOpen by remember { mutableStateOf(false) }
 
     // Commands worth keeping: the ones that took a while to work out. Read once per screen.
     var bookmarks by remember { mutableStateOf(ShellBookmarks.load(context)) }
+    val tileTarget = remember(bookmarks) { ShellTile.target(context) }
     var sheetOpen by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<NameRequest?>(null) }
     var sortByName by remember { mutableStateOf(false) }
@@ -297,6 +346,8 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     var historyIndex by remember { mutableIntStateOf(-1) }
 
     val shizukuRunning = ShizukuStateMachine.isRunning()
+    val workState = rememberWorkState(shizukuRunning)
+    val quicks = if (workState.live) listOf(CLEAR_QUICK) + QUICK else QUICK
 
     fun feed(line: ShellLine) {
         incoming.trySend(line)
@@ -453,11 +504,16 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         focus.requestFocus()
     }
 
-    fun fillFromChip(quick: QuickCommand, packageName: String) {
+    fun fillFromChip(quick: QuickCommand, pi: PackageInfo) {
+        // A work copy is named with its user, or the command would act on the personal copy.
+        val user = WorkProfiles.userOf(pi)
+        val work = WorkProfiles.isWork(user)
+        workPick = if (work) user to appLabel(context.packageManager, pi) else null
         fill(
             buildString {
                 append(quick.command)
-                append(packageName)
+                if (work) append("--user ").append(user).append(' ')
+                append(pi.packageName)
                 if (quick.needsArgument) append(' ')
             }
         )
@@ -502,6 +558,8 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     fun deleteBookmark(bookmark: ShellBookmarks.Bookmark) {
         bookmarks = bookmarks.filterNot { it.id == bookmark.id }
         ShellBookmarks.remove(context, bookmark.id)
+        // The tile may have been running this one: it falls back to opening the Shell.
+        ShellTile.refreshTile(context)
         undoable = bookmark
     }
 
@@ -515,22 +573,10 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         field = TextFieldValue(recalled, TextRange(recalled.length))
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // The keyboard covers the input otherwise, and a shell without its input line is
-            // just a log.
-            .imePadding()
-            // The input line is the last thing on this screen and the navigation bar floats
-            // over the bottom of every page, so the page has to end above it: without this the
-            // field and the Run button sit under the bar, which is the one control a shell
-            // cannot do without.
-            .padding(bottom = bottomPadding)
-    ) {
-        if (searching) {
-            // The search takes the bar rather than a row of its own: the title says nothing
-            // while you are looking for a line, and the space is worth more to the query.
+    val searchBar: @Composable () -> Unit = {
             TopAppBar(
+                ownSearch = true,
+                large = false,
                 title = {
                     OutlinedTextField(
                         value = searchQuery,
@@ -584,66 +630,18 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     }
                 }
             )
-        } else {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            stringResource(R.string.shell_title),
-                            style = if (LocalWatch.current) {
-                                MaterialTheme.typography.titleSmall
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
-                            maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                            overflow = if (LocalWatch.current) {
-                                TextOverflow.Ellipsis
-                            } else {
-                                TextOverflow.Clip
-                            }
-                        )
-                        Text(
-                            text = when {
-                                backend == ShellBackend.ROOT ->
-                                    stringResource(R.string.shell_backend_root_status)
-                                uid >= 0 -> stringResource(
-                                    if (LocalWatch.current) R.string.shell_backend_shizuku_status_short
-                                    else R.string.shell_backend_shizuku_status,
-                                    uid
-                                )
-                                else -> stringResource(
-                                    if (LocalWatch.current) R.string.shell_backend_offline_short
-                                    else R.string.shell_backend_offline
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                windowInsets = watchTopAppBarInsets(),
-                // An arrow only when this was opened from the Labs list: it used to be a tab,
-                // where the bar underneath was how you left, and it is a screen over the tabs
-                // now, so the arrow is the way back.
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = null
-                            )
-                        }
-                    }
-                },
-                actions = {
+    }
+    val barActions: @Composable androidx.compose.foundation.layout.RowScope.(Boolean) -> Unit = { withPaste ->
                     // Always offered, because the most common thing to do with a shell is run
                     // something copied from somewhere else, and that is the first thing you
                     // want on an empty screen as much as on a full one.
-                    IconButton(onClick = { pasteFromClipboard() }) {
-                        Icon(
-                            Icons.Filled.ContentPaste,
-                            contentDescription = stringResource(R.string.shell_paste)
-                        )
+                    if (withPaste) {
+                        IconButton(onClick = { pasteFromClipboard() }) {
+                            Icon(
+                                Icons.Filled.ContentPaste,
+                                contentDescription = stringResource(R.string.shell_paste)
+                            )
+                        }
                     }
                     if (!LocalWatch.current && field.text.isNotBlank()) {
                         IconButton(onClick = { naming = NameRequest(command = field.text.trim()) }) {
@@ -744,7 +742,363 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             )
                         }
                     }
+    }
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        // One UI: one scrolling page like the prototype. Note, command box with Run, quick
+        // commands and Paste, the output in a card, the saved commands as a group, and
+        // Library / History floating at the bottom. Every stock control is still here once.
+        val cs = MaterialTheme.colorScheme
+        val pageState = rememberLazyListState()
+        // The output card sits under the command box and the quick commands, so with the
+        // keyboard up it is below the fold: bring it into view when a command starts, the
+        // way a terminal shows the answer under what was typed. Only when it is not already
+        // fully on screen, so a reader who placed the page is not moved for nothing.
+        // Only while the command still names the work copy's user: edited away, the note is stale.
+        val showWorkNote = !expanded && workPick?.let { (user, _) -> "--user $user " in field.text } == true
+        LaunchedEffect(running) {
+            if (!running) return@LaunchedEffect
+            val info = pageState.layoutInfo
+            val shown = info.visibleItemsInfo.firstOrNull { it.key == "output" }
+            val fits = shown != null && shown.offset >= info.viewportStartOffset &&
+                shown.offset + shown.size <= info.viewportEndOffset
+            if (!fits) {
+                val index = listOf(
+                    !shizukuRunning && rootAvailable != true, // stopped
+                    !expanded, // note
+                    true, // backend
+                    showWorkNote, // wpnote
+                    true, // input
+                    !expanded // chips
+                ).count { it }
+                pageState.animateScrollToItem(index)
+            }
+        }
+        Column(modifier = Modifier.fillMaxSize().imePadding()) {
+            if (searching) {
+                searchBar()
+            } else {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.shell_title)) },
+                    windowInsets = watchTopAppBarInsets(),
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                        }
+                    },
+                    actions = { barActions(false) },
+                    ownSearch = lines.isNotEmpty()
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    state = pageState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding + protoFloatActionsInset(2))
+                ) {
+                    if (!shizukuRunning && rootAvailable != true) item("stopped") {
+                        ProtoBlock(bottom = protoStopNoteBottom()) {
+                            ProtoStopNote(
+                                title = stringResource(R.string.proto_stopped_title),
+                                text = stringResource(R.string.shell_needs_a_backend),
+                                startLabel = stringResource(R.string.action_start),
+                                onStart = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "shell") }
+                            )
+                        }
+                    }
+                    if (!expanded) item("note") {
+                        ProtoBlock {
+                            ProtoNote(
+                                when {
+                                    backend == ShellBackend.ROOT -> stringResource(R.string.proto_shell_note_root)
+                                    else -> stringResource(R.string.proto_shell_note, if (uid >= 0) uid else 2000)
+                                }
+                            )
+                        }
+                    }
+                    item("backend") {
+                        ProtoBlock {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProtoChip(
+                                    stringResource(R.string.shell_backend_shizuku),
+                                    on = backend == ShellBackend.SHIZUKU,
+                                    onClick = { backend = ShellBackend.SHIZUKU },
+                                    enabled = shizukuRunning
+                                )
+                                ProtoChip(
+                                    stringResource(R.string.shell_backend_root),
+                                    on = backend == ShellBackend.ROOT,
+                                    onClick = {
+                                        backend = ShellBackend.ROOT
+                                        if (rootAvailable != true) {
+                                            scope.launch {
+                                                val granted = withContext(Dispatchers.IO) {
+                                                    runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
+                                                }
+                                                rootAvailable = granted
+                                                if (granted) {
+                                                    feed(ShellLine(context.getString(R.string.shell_root_granted), ShellLine.Kind.INFO))
+                                                } else {
+                                                    feed(ShellLine(context.getString(R.string.shell_root_refused), ShellLine.Kind.ERROR))
+                                                    backend = ShellBackend.SHIZUKU
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = if (cwd.length > 24) "…" + cwd.takeLast(23) else cwd,
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+                    if (showWorkNote) item("wpnote") {
+                        val (user, label) = workPick ?: return@item
+                        ProtoBlock {
+                            ProtoNote(stringResource(R.string.wp_shell_note, user, label), icon = WorkIcons.work)
+                        }
+                    }
+                    item("input") {
+                        ProtoBlock {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicTextField(
+                                    value = field,
+                                    onValueChange = { field = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = cs.onSurface),
+                                    cursorBrush = SolidColor(cs.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { submit(field.text) }),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .focusRequester(focus)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cs.surfaceContainer)
+                                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(14.dp)),
+                                    decorationBox = { inner ->
+                                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                            if (field.text.isEmpty()) {
+                                                Text(stringResource(R.string.shell_input_hint), fontSize = 15.sp, color = cs.onSurfaceVariant)
+                                            }
+                                            inner()
+                                        }
+                                    }
+                                )
+                                if (history.isNotEmpty()) {
+                                    ProtoIconButton(Icons.Filled.KeyboardArrowUp, stringResource(R.string.shell_history_previous), { recall(-1) })
+                                    ProtoIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.shell_history_next), { recall(1) })
+                                }
+                                if (running) {
+                                    ProtoButton(
+                                        stringResource(R.string.shell_stop),
+                                        { session.stop() },
+                                        kind = ProtoBtnKind.PRIMARY,
+                                        enabled = backend == ShellBackend.SHIZUKU,
+                                        minHeight = 46.dp
+                                    )
+                                } else {
+                                    ProtoButton(
+                                        stringResource(R.string.shell_run),
+                                        { submit(field.text) },
+                                        kind = ProtoBtnKind.PRIMARY,
+                                        icon = ProtoIcons.play,
+                                        enabled = field.text.isNotBlank(),
+                                        minHeight = 46.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (!expanded) item("chips") {
+                        val offered = remember(field.text, suggestions) {
+                            if (field.text.isBlank()) emptyList()
+                            else ShellSuggestions.forInput(field.text, suggestions)
+                        }
+                        ProtoBlock {
+                            ProtoChips {
+                                if (field.text.isBlank()) {
+                                    quicks.forEach { quick ->
+                                        ProtoChip(
+                                            stringResource(quick.label),
+                                            on = false,
+                                            onClick = { if (quick.insertOnly) pickFor = quick else submit(quick.command) },
+                                            enabled = !running && (shizukuRunning || rootAvailable == true)
+                                        )
+                                    }
+                                } else {
+                                    offered.forEach { suggestion ->
+                                        SuggestionCard(
+                                            suggestion = suggestion,
+                                            onClick = {
+                                                val filled = ShellSuggestions.insertInto(field.text, suggestion.insert)
+                                                field = TextFieldValue(filled, TextRange(filled.length))
+                                                focus.requestFocus()
+                                            }
+                                        )
+                                    }
+                                }
+                                ProtoButton(stringResource(R.string.proto_files_paste), { pasteFromClipboard() }, kind = ProtoBtnKind.TEXT, small = true)
+                            }
+                        }
+                    }
+                    if (lines.isNotEmpty()) item("output") {
+                        ProtoBlock {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (expanded) 560.dp else 320.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cs.surfaceContainer)
+                            ) {
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
+                                        SelectionContainer {
+                                            OutputLineText(
+                                                line = line,
+                                                query = if (searching) searchQuery else "",
+                                                current = matches.getOrNull(matchAt) == index
+                                            )
+                                        }
+                                    }
+                                }
+                                if (listState.canScrollForward) {
+                                    SmallFloatingActionButton(
+                                        onClick = { scope.launch { if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex) } },
+                                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.KeyboardDoubleArrowDown, contentDescription = stringResource(R.string.shell_jump_to_newest))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!expanded && bookmarks.isNotEmpty()) {
+                        item("bm-head") { ProtoBlock(bottom = 0.dp) { ProtoGroupHeader(stringResource(R.string.proto_shell_bookmarks)) } }
+                        protoGroupItems(bookmarks.sortedByDescending { it.addedAt }, key = { "bm-" + it.id }) { bookmark ->
+                            ProtoRow(
+                                label = bookmark.name,
+                                plain = bookmark.command,
+                                // The bookmark the Shell tile runs.
+                                badge = if (bookmark.id == tileTarget?.id) stringResource(R.string.shell_tile_badge) else null,
+                                lead = { ProtoRowIcon(ProtoIcons.pin, "shell") },
+                                onClick = { fill(bookmark.command) },
+                                onLongClick = { sheetOpen = true }
+                            ) {
+                                ProtoButton(stringResource(R.string.shell_run), { submit(bookmark.command) }, kind = ProtoBtnKind.TONAL, small = true, enabled = !running)
+                            }
+                        }
+                    }
+                    if (!expanded && onOpenTile != null) {
+                        protoGroupItems(listOf(Unit), key = { "shell-tile" }) {
+                            ProtoRow(
+                                label = stringResource(R.string.shell_tile_title),
+                                plain = tileTarget?.let { stringResource(R.string.shell_tile_row_runs, it.name) }
+                                    ?: stringResource(R.string.shell_tile_row_opens),
+                                lead = { ProtoRowIcon(ProtoIcons.tile, "shell") },
+                                onClick = onOpenTile
+                            ) { ProtoChevron() }
+                        }
+                    }
                 }
+                ProtoFloatActions(
+                    actions = listOf(
+                        ProtoAction(stringResource(R.string.shell_library), ProtoIcons.folder, enabled = !running && (shizukuRunning || rootAvailable == true)) { libraryOpen = true },
+                        ProtoAction(stringResource(R.string.shell_history), ProtoIcons.restart, enabled = !running && (shizukuRunning || rootAvailable == true)) { historyOpen = true }
+                    ),
+                    bottomPadding = bottomPadding
+                )
+                SnackbarHost(
+                    hostState = feedback,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding + protoFloatActionsInset(2))
+                )
+            }
+        }
+    } else
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // The keyboard covers the input otherwise, and a shell without its input line is
+            // just a log.
+            .imePadding()
+            // The input line is the last thing on this screen and the navigation bar floats
+            // over the bottom of every page, so the page has to end above it: without this the
+            // field and the Run button sit under the bar, which is the one control a shell
+            // cannot do without.
+            .padding(bottom = bottomPadding)
+    ) {
+        if (searching) {
+            // The search takes the bar rather than a row of its own: the title says nothing
+            // while you are looking for a line, and the space is worth more to the query.
+            searchBar()
+        } else {
+            TopAppBar(
+                ownSearch = true,
+                large = false,
+                title = {
+                    Column {
+                        Text(
+                            stringResource(R.string.shell_title),
+                            style = if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
+                            overflow = if (LocalWatch.current) {
+                                TextOverflow.Ellipsis
+                            } else {
+                                TextOverflow.Clip
+                            }
+                        )
+                        Text(
+                            text = when {
+                                backend == ShellBackend.ROOT ->
+                                    stringResource(R.string.shell_backend_root_status)
+                                uid >= 0 -> stringResource(
+                                    if (LocalWatch.current) R.string.shell_backend_shizuku_status_short
+                                    else R.string.shell_backend_shizuku_status,
+                                    uid
+                                )
+                                else -> stringResource(
+                                    if (LocalWatch.current) R.string.shell_backend_offline_short
+                                    else R.string.shell_backend_offline
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                windowInsets = watchTopAppBarInsets(),
+                // An arrow only when this was opened from the Labs list: it used to be a tab,
+                // where the bar underneath was how you left, and it is a screen over the tabs
+                // now, so the arrow is the way back.
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                ProtoIcons.back,
+                                contentDescription = null
+                            )
+                        }
+                    }
+                },
+                actions = { barActions(true) }
             )
         }
 
@@ -927,8 +1281,21 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             }
                         )
                     }
+                    if (onOpenTile != null) item {
+                        AssistChip(
+                            onClick = onOpenTile,
+                            label = { Text(stringResource(R.string.shell_tile_title)) },
+                            leadingIcon = {
+                                Icon(
+                                    ProtoIcons.tile,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
+                    }
                     if (field.text.isBlank()) {
-                        items(QUICK) { quick ->
+                        items(quicks) { quick ->
                             AssistChip(
                                 onClick = {
                                     if (quick.insertOnly) {
@@ -1092,8 +1459,8 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             title = stringResource(R.string.shell_variables_pick_app),
             installed = installed,
             onDismiss = { packageFor = null }
-        ) { packageName ->
-            values = values + (name to packageName)
+        ) { pi ->
+            values = values + (name to pi.packageName)
             packageFor = null
         }
     }
@@ -1223,9 +1590,9 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             title = stringResource(quick.label),
             installed = installed,
             onDismiss = { pickFor = null }
-        ) { packageName ->
+        ) { pi ->
             pickFor = null
-            fillFromChip(quick, packageName)
+            fillFromChip(quick, pi)
         }
     }
 }
@@ -1375,13 +1742,17 @@ private fun PackagePickerDialog(
     title: String,
     installed: List<PackageInfo>,
     onDismiss: () -> Unit,
-    onPick: (String) -> Unit
+    onPick: (PackageInfo) -> Unit
 ) {
     val context = LocalContext.current
     val pm = context.packageManager
     var query by remember { mutableStateOf("") }
     val loading = installed.isEmpty()
-    val apps = remember(installed) { installed.sortedBy { appLabel(pm, it).lowercase() } }
+    // A copy shown as removed from the work profile has nothing to run a command on.
+    val apps = remember(installed) {
+        installed.filter { it !is RemovedPackageInfo }.sortedBy { appLabel(pm, it).lowercase() }
+    }
+    val anyWork = remember(apps) { apps.any { WorkProfiles.isWork(it) } }
 
     val shown = remember(apps, query) {
         val q = query.trim()
@@ -1408,6 +1779,14 @@ private fun PackagePickerDialog(
                     singleLine = true
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (anyWork) {
+                    Text(
+                        stringResource(R.string.wp_shell_pick_plain),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                }
                 when {
                     loading -> Box(
                         modifier = Modifier.fillMaxWidth().height(120.dp),
@@ -1423,13 +1802,18 @@ private fun PackagePickerDialog(
 
                     else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                         items(shown, key = { it.rowKey() }) { pi ->
+                            val work = WorkProfiles.isWork(pi)
                             ListItem(
-                                modifier = Modifier.clickable { onPick(pi.packageName) },
-                                leadingContent = { AppIcon(pi) },
-                                headlineContent = { Text(appLabel(pm, pi)) },
+                                modifier = Modifier.clickable { onPick(pi) },
+                                leadingContent = { WorkAvatar(work) { AppIcon(pi) } },
+                                headlineContent = {
+                                    Text(if (work) appLabel(pm, pi) + " · " + stringResource(R.string.wp_badge) else appLabel(pm, pi))
+                                },
                                 supportingContent = {
                                     Text(
-                                        pi.packageName,
+                                        if (work) {
+                                            stringResource(R.string.wp_shell_package_user, pi.packageName, WorkProfiles.userOf(pi))
+                                        } else pi.packageName,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

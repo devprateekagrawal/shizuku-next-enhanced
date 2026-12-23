@@ -148,7 +148,7 @@
         είναι ενεργοποιημένη η νυχτερινή λειτουργία</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="settings_help">Βοήθεια</string>
     <string name="settings_report_bug">Αναφορά σφάλματος</string>

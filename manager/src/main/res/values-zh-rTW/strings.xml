@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">透過無線偵錯啟動。</string>
     <string name="home_usb_adb_title"><![CDATA[透過 USB 偵錯啟動]]></string>
     <string name="home_usb_adb_summary">透過 USB 偵錯啟動。</string>
-    <string name="home_support_body">Shizuku-Next 免費且無廣告。請作者喝杯咖啡，就是對我們維護的動力。</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced 免費且無廣告。請作者喝杯咖啡，就是對我們維護的動力。</string>
     <string name="diagnostics_title">診斷</string>
     <string name="diagnostics_copy">複製診斷資訊</string>
     <string name="diagnostics_copied">診斷資訊已複製</string>
@@ -864,14 +864,14 @@
     <string name="permissions_pairing_service_restricted">請在應用程式資訊中允許受限設定。</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_step">第 %1$d 步，共 %2$d 步</string>
     <string name="setup_action_skip">略過</string>
     <string name="setup_action_continue">繼續</string>
     <string name="setup_action_done">繼續</string>
-    <string name="setup_welcome_title">歡迎使用 Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next 會啟動並管理 Shizuku 服務，讓應用程式使用通常需要 adb 或 root 的權限。這裡的所有設定之後都可以在「設定」中變更。</string>
+    <string name="setup_welcome_title">歡迎使用 Shizuku-Next-Enhanced</string>
+    <string name="setup_welcome_body">Shizuku-Next-Enhanced 會啟動並管理 Shizuku 服務，讓應用程式使用通常需要 adb 或 root 的權限。這裡的所有設定之後都可以在「設定」中變更。</string>
     <string name="setup_start_title">Shizuku 應如何啟動？</string>
     <string name="setup_start_body">這會決定服務從何處取得權限。你之後可以在「設定」的「啟動方式」中變更。</string>
     <string name="setup_root_title">Root</string>
@@ -890,7 +890,7 @@
     <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">回報錯誤</string>
     <string name="settings_support_coffee">請我喝杯咖啡</string>
-    <string name="settings_support_coffee_note">支持 Shizuku-Next 的開發</string>
+    <string name="settings_support_coffee_note">支持 Shizuku-Next-Enhanced 的開發</string>
     <string name="settings_contributors">貢獻者</string>
     <string name="settings_contributors_hint">拖曳瀏覽 · 雙指縮放 · 點按查看詳情</string>
     <!--
@@ -1354,7 +1354,7 @@
     <string name="accessibility_write_failed">無法變更服務。請確認 Shizuku 正在執行。</string>
     <string name="accessibility_notification_channel">無障礙服務</string>
     <string name="accessibility_notification_title">無障礙服務保持開啟</string>
-    <string name="accessibility_notification_text">當 Android 關閉已鎖定的服務時，Shizuku-Next 會將其重新開啟。</string>
+    <string name="accessibility_notification_text">當 Android 關閉已鎖定的服務時，Shizuku-Next-Enhanced 會將其重新開啟。</string>
     <string name="wifi_passwords_show">顯示密碼</string>
     <string name="wifi_passwords_hide">隱藏密碼</string>
     <string name="wifi_passwords_copy">複製密碼</string>

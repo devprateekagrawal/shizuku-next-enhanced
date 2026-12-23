@@ -102,6 +102,16 @@ object ForcedWirelessDebugging {
     private const val BOUNCE_MS = 200L
 
     /**
+     * When wireless debugging is already on with a hotspot up, the daemon may have advertised its
+     * port before this interface existed, so mDNS over the hotspot never sees it and the port hunt
+     * times out with adbd listening the whole time. A value change (1 -> 0 -> 1) makes the framework
+     * restart adbd's wireless server, which re-advertises over the interface there is now. Spaced
+     * this far apart so discovery has time to resolve the fresh port between restarts rather than
+     * chasing a daemon that keeps coming back on a new port.
+     */
+    private const val READVERTISE_BOUNCE_EVERY_MS = 8_000L
+
+    /**
      * How long after the hotspot comes up a Wi-Fi client that was on is watched for going off,
      * on a device whose platform says the radio does both, and how long it has to stay off to
      * count. A client the hotspot takes down goes within a second or two of it and stays down for
@@ -214,12 +224,27 @@ object ForcedWirelessDebugging {
         // off, so the read is what decides whether there is anything to ask for.
         var passes = 0
         var writes = 0
+        var bounces = 0
 
         fun pass(): Boolean {
             passes++
             if (isEnabled(cr)) return true
             writes++
             return writeOnce(cr)
+        }
+
+        // A value change (1 -> 0 -> 1) the framework will act on, to make adbd re-advertise its
+        // port over the interface there is now. Only with a hotspot up: without one, dropping to 0
+        // would just turn wireless debugging off with nothing to re-advertise over. Ends at 1.
+        suspend fun bounce() {
+            if (reservation == null) return
+            bounces++
+            writeValue(cr, 0)
+            try {
+                delay(BOUNCE_MS)
+            } finally {
+                writeValue(cr, 1)
+            }
         }
 
         if (!pass()) {
@@ -230,6 +255,18 @@ object ForcedWirelessDebugging {
         log(if (writes == 0) "wireless debugging is already on" else "asking for wireless debugging")
 
         val deadline = System.currentTimeMillis() + WINDOW_MS
+        var lastBounce = System.currentTimeMillis()
+
+        // Already on with a hotspot: the port was likely advertised before this interface existed,
+        // so mDNS over the hotspot never sees it (adbd is listening, but on a port nothing here can
+        // learn). Bounce the setting so the daemon re-advertises over the hotspot interface. This is
+        // the stuck-on case a live log showed: 5379 passes, 0 writes, port 46888 listening the whole
+        // time, discovery resolving nothing.
+        if (writes == 0 && reservation != null) {
+            bounce()
+            lastBounce = System.currentTimeMillis()
+            log("wireless debugging was already on: bounced it to re-advertise the port over the hotspot")
+        }
 
         var burst = 1
         while (burst < BURST_COUNT && !displaced.get()) {
@@ -241,6 +278,15 @@ object ForcedWirelessDebugging {
 
         while (isActive && System.currentTimeMillis() < deadline && !displaced.get()) {
             pass()
+            // Still reading on with nothing found means the framework is leaving the setting alone,
+            // so pass() writes nothing and the daemon never re-advertises. Bounce it, spaced out so
+            // discovery has time to resolve the fresh port between restarts.
+            if (reservation != null && isEnabled(cr) &&
+                System.currentTimeMillis() - lastBounce >= READVERTISE_BOUNCE_EVERY_MS
+            ) {
+                bounce()
+                lastBounce = System.currentTimeMillis()
+            }
             delay(INTERVAL_MS)
         }
         watch?.cancel()
@@ -258,7 +304,7 @@ object ForcedWirelessDebugging {
 
         Diag.info(
             AppConstants.TAG,
-            "Forced wireless debugging: asked $writes times over $passes passes, " +
+            "Forced wireless debugging: asked $writes times, bounced $bounces times over $passes passes, " +
                 "hotspot ${if (reservation == null) "not running" else "running"}"
         )
     }

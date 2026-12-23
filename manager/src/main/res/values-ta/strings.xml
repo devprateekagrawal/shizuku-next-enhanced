@@ -145,7 +145,7 @@
         கருப்பொருளைப் பயன்படுத்தவும்.</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="settings_help">உதவி</string>
     <string name="settings_report_bug">பிழையைப் புகாரளிக்கவும்</string>

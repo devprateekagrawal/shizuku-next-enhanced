@@ -1,5 +1,24 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.ui.component.ProtoIcons
+import moe.shizuku.manager.ui.component.ProtoAvatar
+import moe.shizuku.manager.ui.component.ProtoBlock
+import moe.shizuku.manager.ui.component.ProtoBtnKind
+import moe.shizuku.manager.ui.component.ProtoButton
+import moe.shizuku.manager.ui.component.ProtoChip
+import moe.shizuku.manager.ui.component.ProtoChips
+import moe.shizuku.manager.ui.component.ProtoEmpty
+import moe.shizuku.manager.ui.component.ProtoIconButton
+import moe.shizuku.manager.ui.component.ProtoMenuSection
+import moe.shizuku.manager.ui.component.ProtoMenuSheet
+import moe.shizuku.manager.ui.component.ProtoNote
+import moe.shizuku.manager.ui.component.ProtoRow
+import moe.shizuku.manager.ui.component.ProtoSearch
+import moe.shizuku.manager.ui.component.ProtoToolButton
+import moe.shizuku.manager.ui.component.protoGroupItems
+import moe.shizuku.manager.ui.theme.Design
+import moe.shizuku.manager.ui.theme.LocalDesign
+import moe.shizuku.manager.ui.theme.LocalWatch
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -40,9 +60,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import moe.shizuku.manager.ui.component.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,12 +84,13 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
-import moe.shizuku.manager.files.PrivilegedFiles
+import moe.shizuku.manager.utils.ExternalApkInstaller
 import moe.shizuku.manager.install.AppInstall
 import moe.shizuku.manager.module.ModuleCatalog
-import moe.shizuku.manager.module.ModuleCatalogException
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.PillButton
@@ -88,7 +110,6 @@ enum class CatalogKind {
 
 /** Their order options, in their order, each with the comparison it means. */
 private enum class CatalogSort(val label: Int, val order: Comparator<ModuleRepo>) {
-    UPDATED(R.string.catalog_sort_updated, latestFirst { it.updatedAt }),
     STARS(R.string.catalog_sort_stars, compareByDescending { it.stars }),
     NAME(R.string.catalog_sort_name, compareBy { it.name.lowercase() }),
     RELEASED(R.string.catalog_sort_released, latestFirst { it.releasedAt }),
@@ -96,7 +117,7 @@ private enum class CatalogSort(val label: Int, val order: Comparator<ModuleRepo>
 }
 
 /**
- * How recently an app must have changed, which is their own "Updated" menu: three windows and any
+ * How recently the downloadable release was published: three windows and any
  * time at all, the last spelled as a day count of none.
  */
 private enum class UpdatedWithin(val label: Int, val days: Int) {
@@ -111,7 +132,7 @@ private fun latestFirst(date: (ModuleRepo) -> String): Comparator<ModuleRepo> =
     compareBy<ModuleRepo> { date(it).isEmpty() }.thenByDescending { date(it) }
 
 /**
- * Whether a stamp from the directory is within the last [days] days, where none means any time.
+ * Whether a publication date is within the last [days] days, where none means any time.
  *
  * The stamp is parsed by hand: the app runs on Android 7, where java.time is not available without
  * desugaring, and SimpleDateFormat is what the rest of this app reads dates with anyway.
@@ -121,7 +142,7 @@ private fun withinDays(timestamp: String, days: Int, now: Long): Boolean {
 
     val at = isoMillis(timestamp) ?: return false
 
-    return now - at <= days * 24L * 60L * 60L * 1000L
+    return now - at in 0L..days * 86_400_000L
 }
 
 /** An ISO 8601 UTC stamp in milliseconds, or null when it is empty or not one. */
@@ -212,13 +233,18 @@ fun CatalogScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val releaseChecks by ModuleCatalog.appReleases.collectAsState()
 
     var repos by remember { mutableStateOf<List<ModuleRepo>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshRequest by remember { mutableStateOf(0) }
+    var filterVersion by remember { mutableStateOf(0) }
+    var refreshCursor by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
-    // The directory site's three controls, with its own defaults: most recently updated, every
-    // category, any age.
-    var sort by remember { mutableStateOf(CatalogSort.UPDATED) }
+    // The directory site's three controls, initially latest release, every category and any age.
+    var sort by remember { mutableStateOf(CatalogSort.RELEASED) }
     var category by remember { mutableStateOf<String?>(null) }
     var updatedWithin by remember { mutableStateOf(UpdatedWithin.ANY) }
 
@@ -226,14 +252,6 @@ fun CatalogScreen(
     var openRepo by remember { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf<String?>(null) }
     var installOutcome by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(kind) {
-        runCatching {
-            ModuleCatalog.index()
-        }
-            .onSuccess { repos = it }
-            .onFailure { error = it.message }
-    }
 
     val all = repos ?: emptyList()
 
@@ -246,9 +264,7 @@ fun CatalogScreen(
             .sorted()
     }
 
-    val shown = remember(all, query, sort, category, updatedWithin) {
-        val now = System.currentTimeMillis()
-
+    val matches = remember(all, query, category) {
         all.filter { repo ->
             // Their search box matches what theirs does: what the app is called, what it says
             // about itself, the topics on it, its language, and who wrote it.
@@ -260,14 +276,45 @@ fun CatalogScreen(
                 repo.topics.any { it.contains(query, ignoreCase = true) }
 
             val matchesCategory = category == null || repo.category == category
-            val matchesAge = withinDays(repo.updatedAt, updatedWithin.days, now)
+            matchesQuery && matchesCategory
+        }
+    }
+    val shown = remember(matches, sort, updatedWithin, releaseChecks, refreshRequest, filterVersion) {
+        val now = System.currentTimeMillis()
+        matches.map { repo ->
+            repo.copy(release = ModuleCatalog.effectiveAppRelease(repo, releaseChecks[repo.fullName.lowercase()]))
+        }.filter { withinDays(it.releasedAt, updatedWithin.days, now) }.sortedWith(sort.order)
+    }
 
-            matchesQuery && matchesCategory && matchesAge
-        }.sortedWith(sort.order)
+    LaunchedEffect(refreshRequest) {
+        refreshing = true
+        try {
+            if (repos == null) {
+                repos = ModuleCatalog.index().distinctBy { it.fullName.lowercase() }
+                error = null
+                return@LaunchedEffect
+            }
+            val filtered = updatedWithin != UpdatedWithin.ANY
+            val onScreen = listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
+                .filter { name -> shown.any { it.fullName == name } }.take(8)
+            val preferred = listOfNotNull(openRepo?.takeIf { name -> shown.any { it.fullName == name } })
+            val visible = if (filtered) (preferred + onScreen).distinct().take(4) else preferred.ifEmpty { onScreen }
+            val names = matches.map { it.fullName } - visible.toSet()
+            val start = if (names.isEmpty()) 0 else refreshCursor % names.size
+            val slots = if (filtered || visible.isEmpty()) 8 - visible.size else 0
+            val batch = List(minOf(slots, names.size)) { names[(start + it) % names.size] }
+            refreshCursor = start + batch.size
+            for (name in visible + batch) ModuleCatalog.checkAppRelease(name, explicit = true, refresh = true)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            error = e.message
+        } finally {
+            refreshing = false
+        }
     }
 
     /**
-     * Installs the newest apk of [repo], from the release the index carries.
+     * Installs the verified APK of [repo], with the directory download as a fallback.
      *
      * The download is streamed straight into the shell's own directory, the same staging the
      * Installer screen uses for a file somebody picked. That is not a detail: `pm` is run by the
@@ -276,24 +323,27 @@ fun CatalogScreen(
      * cache comes back as "an archive that could not be read" rather than as an install. The copy
      * is removed once the install is over, whoever it ends.
      */
-    fun installApk(repo: ModuleRepo, url: String) {
+    fun installApk(repo: ModuleRepo) {
+        val release = repo.release ?: return
+        if (installing != null) return
         installing = repo.fullName
 
+        installOutcome = null
+
         scope.launch {
-            val name = url.substringAfterLast('/').ifBlank { "${repo.name}.apk" }
-            var staged: String? = null
-
-            val outcome = runCatching {
-                val path = ModuleCatalog.stream(url) { body -> AppInstall.stage(body, name) }
-                    ?: throw ModuleCatalogException(context.getString(R.string.catalog_install_failed))
-
-                staged = path
-                AppInstall.install(path, AppInstall.Options())
-            }.getOrElse {
-                AppInstall.Outcome.Failed(it.message ?: context.getString(R.string.catalog_install_failed))
+            // Upstream 14cd6649: one snapshot for the handoff and the built-in fallback.
+            val source = ExternalApkInstaller.catalogSource(release.apkUrl)
+            val outcome = try {
+                source.prepare(context) { consume -> ModuleCatalog.stream(release, consume) }
+                if (source.dispatch()) return@launch
+                source.install(AppInstall.Options())
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppInstall.Outcome.Failed(e.message ?: context.getString(R.string.catalog_install_failed))
+            } finally {
+                source.release()
+                installing = null
             }
-
-            staged?.let { path -> runCatching { PrivilegedFiles.delete(path) } }
 
             // What the install said, in its own words: a package the platform refused says why,
             // and that is the whole of what the person needs to know.
@@ -301,12 +351,133 @@ fun CatalogScreen(
                 is AppInstall.Outcome.Done -> context.getString(R.string.catalog_apk_installed, repo.name)
                 is AppInstall.Outcome.Failed -> outcome.message
             }
-            installing = null
         }
+    }
+
+    if (LocalDesign.current == Design.ONEUI && !LocalWatch.current) {
+        var filterSheet by remember { mutableStateOf(false) }
+        Column(modifier = Modifier.fillMaxSize()) {
+            // One UI: the header Search focuses the page's search box, and the Filter tool opens
+            // the site's three controls (sort, category, updated) in a sheet.
+            TopAppBar(
+                title = { Text(stringResource(R.string.proto_catalog_title)) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(ProtoIcons.back, contentDescription = null) }
+                },
+                actions = {
+                    ProtoToolButton(
+                        icon = ProtoIcons.filter,
+                        label = stringResource(R.string.proto_catalog_filter),
+                        onClick = { filterSheet = true },
+                        active = sort != CatalogSort.RELEASED || category != null || updatedWithin != UpdatedWithin.ANY
+                    )
+                }
+            )
+            if (repos == null && error == null) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)
+                ) {
+                    item("note") { ProtoBlock { ProtoNote(stringResource(R.string.proto_catalog_note)) } }
+                    item("search") {
+                        ProtoBlock { ProtoSearch(query, { query = it }, stringResource(R.string.proto_catalog_search)) }
+                    }
+                    error?.let { message -> item("error") { ProtoEmpty(message) } }
+                    protoGroupItems(shown, key = { it.fullName }) { repo ->
+                        val open = openRepo == repo.fullName
+                        val release = repo.release
+                        val apkUrl = release?.apkUrl?.takeIf { it.isNotBlank() }
+                        ProtoRow(
+                            label = repo.name,
+                            plain = listOf(repo.description, "★ ${compactCount(repo.stars)}")
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            lead = { ProtoAvatar(repo.name, MaterialTheme.colorScheme.primary) { Avatar(repo.avatarUrl, 38.dp) } },
+                            // Two lines like the prototype; a tap opens the full description.
+                            plainMaxLines = if (open) Int.MAX_VALUE else 2,
+                            onClick = { openRepo = if (open) null else repo.fullName },
+                            below = if (open) ({
+                                // What the stock card shows when opened: who wrote it, its language,
+                                // when it changed, and the release it would install from.
+                                Text(
+                                    listOfNotNull(
+                                        repo.owner?.login,
+                                        repo.language,
+                                        repo.updatedAt.take(10).ifEmpty { null }
+                                    ).joinToString(" · ") + "\n" + stringResource(
+                                        R.string.catalog_latest_release,
+                                        release?.let { it.tag.ifEmpty { it.name } }
+                                            ?.ifEmpty { stringResource(R.string.catalog_no_release) }
+                                            ?: stringResource(R.string.catalog_no_release)
+                                    ) + "\n" + (apkUrl?.substringAfterLast('/') ?: stringResource(R.string.catalog_no_apk)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }) else null
+                        ) {
+                            ProtoButton(
+                                stringResource(
+                                    if (installing == repo.fullName) R.string.modules_catalog_installing
+                                    else R.string.proto_catalog_get
+                                ),
+                                onClick = { installApk(repo) },
+                                kind = ProtoBtnKind.TONAL,
+                                small = true,
+                                enabled = apkUrl != null && installing != repo.fullName
+                            )
+                            ProtoIconButton(ProtoIcons.web, stringResource(R.string.catalog_view_github), onClick = {
+                                CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl)
+                            })
+                        }
+                    }
+                }
+                ScrollToTopButton(listState = listState, bottomPadding = 16.dp, modifier = Modifier.align(Alignment.BottomEnd))
+            }
+        }
+        if (filterSheet) {
+            ProtoMenuSheet(
+                title = stringResource(R.string.proto_catalog_filter),
+                doneLabel = stringResource(R.string.proto_done),
+                onDismiss = { filterSheet = false }
+            ) {
+                ProtoMenuSection(stringResource(R.string.catalog_filter_sort)) {
+                    ProtoChips { CatalogSort.entries.forEach { o -> ProtoChip(stringResource(o.label), sort == o, { sort = o }) } }
+                }
+                ProtoMenuSection(stringResource(R.string.catalog_filter_category)) {
+                    ProtoChips {
+                        (listOf<String?>(null) + categories).forEach { c ->
+                            ProtoChip(c ?: stringResource(R.string.catalog_filter_all_categories), category == c, { category = c })
+                        }
+                    }
+                }
+                ProtoMenuSection(stringResource(R.string.catalog_filter_updated)) {
+                    ProtoChips { UpdatedWithin.entries.forEach { o -> ProtoChip(stringResource(o.label), updatedWithin == o, { updatedWithin = o }) } }
+                }
+            }
+        }
+        installOutcome?.let { message ->
+            AppAlertDialog(
+                onDismissRequest = { installOutcome = null },
+                title = { Text(stringResource(R.string.catalog_apps_title)) },
+                text = { Text(message) },
+                confirmButton = {
+                    PillButton(onClick = { installOutcome = null }) { Text(stringResource(android.R.string.ok)) }
+                }
+            )
+        }
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            ownSearch = true,
+            large = false,
             title = {
                 // The search the module screens have: the title itself becomes the field when the
                 // magnifier is pressed, rather than a field sitting in the list under it.
@@ -331,10 +502,13 @@ fun CatalogScreen(
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(ProtoIcons.back, contentDescription = null)
                 }
             },
             actions = {
+                IconButton(onClick = { if (!refreshing) refreshRequest++ }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.device_refresh))
+                }
                 if (searching) {
                     IconButton(onClick = { searching = false; query = "" }) {
                         Icon(Icons.Filled.Close, contentDescription = null)
@@ -350,7 +524,7 @@ fun CatalogScreen(
             }
         )
 
-        if (repos == null && error == null) {
+        if (refreshing || (repos == null && error == null)) {
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
@@ -359,7 +533,6 @@ fun CatalogScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(16.dp),
@@ -391,11 +564,14 @@ fun CatalogScreen(
 
                     item {
                         CatalogFilter(
-                            label = stringResource(R.string.catalog_filter_updated),
+                            label = stringResource(R.string.catalog_filter_release_date),
                             text = { stringResource(it.label) },
                             options = UpdatedWithin.entries,
                             selected = updatedWithin,
-                            onSelect = { updatedWithin = it }
+                            onSelect = {
+                                updatedWithin = it
+                                filterVersion++
+                            }
                         )
                     }
                 }
@@ -411,8 +587,17 @@ fun CatalogScreen(
                 }
             }
 
-            items(shown.size) { index ->
+            items(shown.size, key = { shown[it].fullName }) { index ->
                 val repo = shown[index]
+                val expanded = openRepo == repo.fullName
+                var checked by remember(expanded) { mutableStateOf(false) }
+                val canCheck = expanded || !listState.isScrollInProgress
+                LaunchedEffect(expanded, canCheck) {
+                    if (!canCheck) return@LaunchedEffect
+                    if (!expanded) delay(300)
+                    ModuleCatalog.checkAppRelease(repo.fullName, explicit = expanded)
+                    checked = true
+                }
 
                 Card(
                     modifier = Modifier
@@ -482,16 +667,14 @@ fun CatalogScreen(
                             repo.language?.let { language ->
                                 Text(text = "  -  $language", style = MaterialTheme.typography.labelMedium)
                             }
-                            repo.updatedAt.take(10).takeIf { it.isNotEmpty() }?.let { updated ->
+                            repo.releasedAt.take(10).takeIf { it.isNotEmpty() }?.let { updated ->
                                 Text(text = "  -  $updated", style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
                         if (openRepo == repo.fullName) {
-                            // The newest release comes from the index this list is, which is where
-                            // the site reads it too: no second request per card is needed to learn
-                            // what a repository's latest build is, and what it is installed from is
-                            // the apk of that release rather than a module's zip.
+                            // Prefer a compatible GitHub release. The directory still supplies the
+                            // initial card without waiting for a separate GitHub request per item.
                             val release = repo.release
                             val apkUrl = release?.apkUrl?.takeIf { it.isNotBlank() }
 
@@ -520,8 +703,8 @@ fun CatalogScreen(
                             ) {
                                 if (apkUrl != null) {
                                     PillButton(
-                                        enabled = installing != repo.fullName,
-                                        onClick = { installApk(repo, apkUrl) }
+                                        enabled = installing == null && checked,
+                                        onClick = { installApk(repo) }
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Download,
@@ -584,9 +767,13 @@ fun CatalogScreen(
     }
 }
 
+/** 1234 -> "1.2k", as the prototype writes star counts. */
+private fun compactCount(n: Int): String =
+    if (n < 1000) n.toString() else String.format(java.util.Locale.US, "%.1fk", n / 1000.0).replace(".0k", "k")
+
 /** A repository's avatar, fetched once and kept for as long as the row is. */
 @Composable
-private fun Avatar(url: String?) {
+private fun Avatar(url: String?, side: androidx.compose.ui.unit.Dp = 44.dp) {
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(url) {
@@ -605,7 +792,7 @@ private fun Avatar(url: String?) {
             bitmap = image,
             contentDescription = null,
             modifier = Modifier
-                .size(44.dp)
+                .size(side)
                 .clip(RoundedCornerShape(12.dp)),
             contentScale = ContentScale.Crop
         )
@@ -613,7 +800,7 @@ private fun Avatar(url: String?) {
         // A placeholder of the same size, so the row does not move when the image lands.
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(side)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )

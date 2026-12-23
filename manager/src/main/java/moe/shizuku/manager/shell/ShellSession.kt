@@ -7,6 +7,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.atomic.AtomicLong
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 
@@ -163,9 +164,22 @@ class ShellSession {
 
     private fun runThroughShizuku(script: String, sink: (ShellLine) -> Unit): Int {
         if (!ShizukuStateMachine.isRunning()) {
+            Diag.info(TRACE, "not run: Shizuku is not running")
             sink(ShellLine("Shizuku is not running.", ShellLine.Kind.ERROR))
             return -1
         }
+        val started = System.currentTimeMillis()
+        val counted = intArrayOf(0, 0)
+        val counting: (ShellLine) -> Unit = { line ->
+            if (line.kind == ShellLine.Kind.OUTPUT) counted[0]++ else counted[1]++
+            sink(line)
+        }
+        Diag.info(
+            TRACE,
+            "run start: binder ${runCatching { Shizuku.pingBinder() }.getOrDefault(false)}, " +
+                "uid ${runCatching { Shizuku.getUid() }.getOrDefault(-1)}, " +
+                "server v${runCatching { Shizuku.getVersion() }.getOrDefault(-1)}"
+        )
         return try {
             // Shizuku#newProcess is private, and it is the only way in from the app side.
             val method = Shizuku::class.java.getDeclaredMethod(
@@ -175,13 +189,16 @@ class ShellSession {
                 String::class.java
             ).apply { isAccessible = true }
             val process = method.invoke(null, arrayOf("sh", "-c", script), null, null) as? Process
-                ?: return -1
+                ?: run {
+                    Diag.warn(TRACE, "newProcess gave no process")
+                    return -1
+                }
 
             running = process
             // Both streams are read on their own thread: a command that writes a lot would
             // otherwise block on a full pipe while the other stream is being read.
-            val out = pump(process.inputStream.bufferedReader(), ShellLine.Kind.OUTPUT, sink)
-            val err = pump(process.errorStream.bufferedReader(), ShellLine.Kind.ERROR, sink)
+            val out = pump(process.inputStream.bufferedReader(), ShellLine.Kind.OUTPUT, counting)
+            val err = pump(process.errorStream.bufferedReader(), ShellLine.Kind.ERROR, counting)
 
             val code = process.waitFor()
             out.join()
@@ -190,9 +207,16 @@ class ShellSession {
             val stopped = runCatching { process.exitValue() }.isFailure
             runCatching { process.destroy() }
             running = null
+            Diag.info(
+                TRACE,
+                "run done: exit $code${if (stopped) " (stopped)" else ""}, " +
+                    "${counted[0]} output / ${counted[1]} error lines, " +
+                    "${System.currentTimeMillis() - started} ms"
+            )
             if (stopped) -1 else code
         } catch (e: Throwable) {
             Log.w(AppConstants.TAG, "Shell command failed", e)
+            Diag.warn(TRACE, "run FAILED after ${System.currentTimeMillis() - started} ms", e)
             sink(ShellLine(e.message ?: e.javaClass.simpleName, ShellLine.Kind.ERROR))
             running = null
             -1
@@ -228,6 +252,7 @@ class ShellSession {
         try {
             reader.useLines { lines -> lines.forEach { sink(ShellLine(it, kind)) } }
         } catch (e: Throwable) {
+            Diag.warn(TRACE, "$kind stream broke: ${e.javaClass.simpleName} ${e.message}")
             // The stream ends when the process does, and when Stop destroys it.
             Log.d(AppConstants.TAG, "Shell stream ended: ${e.message}")
         }
@@ -238,6 +263,9 @@ class ShellSession {
     companion object {
         /** A directory that exists on every device and needs no permission to enter. */
         private const val DEFAULT_CWD = "/data/local/tmp"
+
+        /** Diag tag for the run trace: never the command text, only what happened to it. */
+        private const val TRACE = "Shell"
 
         private val EXPORT = Regex("""^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$""")
 

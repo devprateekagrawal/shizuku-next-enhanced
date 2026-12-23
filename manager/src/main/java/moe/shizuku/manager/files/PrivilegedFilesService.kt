@@ -78,7 +78,8 @@ class PrivilegedFilesService() : IPrivilegedFiles.Stub() {
             escape(entry.name) + '\t' +
                 (if (entry.isDirectory) 'd' else 'f') + '\t' +
                 size + '\t' +
-                entry.lastModified()
+                entry.lastModified() + '\t' +
+                (if (entry.isDirectory) runCatching { entry.list()?.size }.getOrNull() ?: -1 else -1)
         }
     }
 

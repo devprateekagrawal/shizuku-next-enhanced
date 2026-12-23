@@ -168,7 +168,8 @@ class HidingWatchService : Service() {
          * opening hold is live only while a hide-then-open is under way, whoever took it.
          */
         @JvmStatic
-        fun holding(): Boolean = holdingFor() != null
+        fun holding(): Boolean =
+            holdingFor() != null || (running.get() && Hiding.holdsDebuggingOff())
 
         private val holding = AtomicReference<String?>(null)
 
@@ -253,6 +254,7 @@ class HidingWatchService : Service() {
         // The display lock is device-wide, so a watch that goes away must put it back. If the
         // shell is already gone, restore keeps its saved base and the next watch tries again.
         runCatching { RotationOverride.restore() }
+        runCatching { ForceDark.restore() }
         scope.cancel()
         super.onDestroy()
     }
@@ -280,6 +282,7 @@ class HidingWatchService : Service() {
             // transport Shizuku is using.
             if (!Hiding.canWatch()) {
                 Hiding.restoreAll()
+                ForceDark.restore()
                 RotationOverride.restore()
                 notify(notification(hidingFor = null, paused = false, unavailable = true))
                 stopSelf()
@@ -293,13 +296,19 @@ class HidingWatchService : Service() {
                 .onFailure { Diag.warn(TAG, "the foreground read failed", it) }
                 .getOrNull()
 
+            // One answer about the user for both rules: the app in front may be a work copy.
+            val foregroundUser = Hiding.foregroundUser()
+
             runCatching {
-                if (RotationOverride.hasForceWork()) RotationOverride.applyFor(foreground)
-                else RotationOverride.restore()
+                if (RotationOverride.hasForceWork()) {
+                    RotationOverride.applyFor(foreground, foregroundUser)
+                } else {
+                    RotationOverride.restore()
+                }
             }.onFailure { Diag.warn(TAG, "the rotation pass failed", it) }
 
             runCatching {
-                if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground)
+                if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground, foregroundUser)
                 else ForceDark.restore()
             }.onFailure { Diag.warn(TAG, "the force dark pass failed", it) }
 

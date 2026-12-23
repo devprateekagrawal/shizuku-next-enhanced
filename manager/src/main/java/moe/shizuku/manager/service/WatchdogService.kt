@@ -296,6 +296,16 @@ class WatchdogService : Service() {
             }
         }
 
+        // The last wireless start was refused for want of pairing. A restart would be refused the
+        // same way and count toward the breaker, so wait: a pairing or a Start resumes it.
+        if (ShizukuSettings.getPairingNeeded() &&
+            (lockedMethod == ShizukuSettings.StartMethod.WIRELESS ||
+                lockedMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK)
+        ) {
+            Diag.debug(TAG, "Restart attempt skipped: the phone needs pairing first")
+            return
+        }
+
         // The breaker is open, so the last [BREAKER_MAX_ATTEMPTS] starts all failed. Trying
         // again is what the user was watching happen, so this is where it stops: the notice
         // has been posted, and the way back is a start they asked for themselves.
@@ -371,6 +381,9 @@ class WatchdogService : Service() {
 
         serviceScope.launch {
             try {
+                // A Stop that landed after the checks above must not be undone by this
+                // restart, and must not clear the stop left for an older start.
+                if (ShizukuSettings.getManuallyStopped()) return@launch
                 val tcpPort = EnvironmentUtils.getAdbTcpPort()
                 val usbMethod =
                     ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.USB
@@ -379,8 +392,9 @@ class WatchdogService : Service() {
                     // needed. A wireless setup must restart over TLS below: taking the
                     // classic port here is what made a wireless setup come back
                     // reporting itself as USB debugging after a crash.
+                    val generation = ShizukuReceiverStarter.beginWatchdogStart() ?: return@launch
                     pendingRestart = false
-                    AdbStarter.startAdb(applicationContext, tcpPort)
+                    AdbStarter.startAdb(applicationContext, tcpPort, generation = generation)
                     Starter.waitForBinder()
                     AdbStarter.logStartedPids(tcpPort)
                 } else {
@@ -508,6 +522,18 @@ class WatchdogService : Service() {
                 userInitiated = true,
                 reason = "watchdog-notification"
             )
+            // A service that returns without going to the foreground is a service the platform
+            // may stop at once, and this branch is the notification's own start button. The
+            // notification is put up here as well so the watchdog stays alive while it starts.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID_WATCHDOG,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID_WATCHDOG, buildNotification())
+            }
             return START_STICKY
         }
         if (intent?.action == "ACTION_STOP_SERVICE") {

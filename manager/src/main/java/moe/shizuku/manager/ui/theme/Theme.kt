@@ -159,7 +159,21 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
     // seed and throws away the secondary, the tertiary, the neutral tones and every per-shade
     // override - exactly the parts a ColorBlendr theme sets. Reading the roles themselves is
     // what makes the app match the colours the user picked rather than merely resemble them.
-    val baseScheme = if (useSystemColor) {
+    // The design picked in Settings. Bento, Apple and One UI bring their own palette, the one
+    // their prototype was drawn in; Material Expressive keeps the Material You / accent scheme.
+    // A watch and a TV keep Material Expressive: the other three are phone layouts, drawn
+    // for a touch screen of a phone's size.
+    val phoneLayout = remember { !EnvironmentUtils.isTelevision() }
+    val design = if (watch || alreadyWatch || !phoneLayout) {
+        Design.EXPRESSIVE
+    } else {
+        Design.fromKey(prefs.getString(ShizukuSettings.Keys.KEY_DESIGN, null))
+    }
+    val designScheme = designColorScheme(design, darkTheme)
+
+    val baseScheme = if (designScheme != null) {
+        designScheme
+    } else if (useSystemColor) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         // The brand seed, for when the system palette is not wanted: a fixed seed avoids a
@@ -181,7 +195,7 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
     // dark greys a black page with grey cards. Spread the black across every
     // surface role; row dividers keep the list readable without the card shape.
     val colorScheme = when {
-        amoledBackgroundOnly -> baseScheme.copy(background = Color.Black)
+        amoledBackgroundOnly -> baseScheme.copy(background = Color.Black, surface = if (designScheme != null) Color.Black else baseScheme.surface)
         amoled -> baseScheme.copy(
             background = Color.Black,
             surface = Color.Black,
@@ -216,11 +230,15 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
         LocalWatch provides (alreadyWatch || watch),
         LocalAmoledTheme provides amoled,
         LocalTelevision provides television,
+        LocalDesign provides design,
+        LocalDesignColors provides designColors(design, darkTheme, colorScheme),
         LocalRippleConfiguration provides
             if (television) TelevisionRipple else LocalRippleConfiguration.current
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            shapes = designShapes(design),
+            typography = designTypography(design),
             motionScheme = MotionScheme.expressive(),
             content = content
         )

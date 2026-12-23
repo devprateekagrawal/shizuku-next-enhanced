@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Mulai menggunakan debugging nirkabel.</string>
     <string name="home_usb_adb_title"><![CDATA[Mulai lewat debugging USB]]></string>
     <string name="home_usb_adb_summary">Mulai menggunakan debugging USB.</string>
-    <string name="home_support_body">Shizuku-Next ini gratis dan tanpa iklan. Secangkir kopi dihitung sebagai bagian dari waktu yang dibutuhkan untuk perawatan.</string>
+    <string name="home_support_body">Shizuku-Next-Enhanced ini gratis dan tanpa iklan. Secangkir kopi dihitung sebagai bagian dari waktu yang dibutuhkan untuk perawatan.</string>
     <string name="diagnostics_title">Diagnosis</string>
     <string name="diagnostics_copy">Salin diagnosis</string>
     <string name="diagnostics_copied">Diagnosis disalin</string>
@@ -801,7 +801,7 @@ bagian pemula di bawah ShizukuServiceStarter dan bagian serah terima di bawah Bi
     <string name="permissions_action_settings">Settings</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_action_continue">Lanjutkan</string>
     <string name="setup_wireless_title">Wireless debugging</string>

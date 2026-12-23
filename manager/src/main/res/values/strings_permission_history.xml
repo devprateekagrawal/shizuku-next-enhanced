@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permission history: upstream Shizuku-Next 4a170aab strings, plus our filter, day groups and per-app sheet. -->
+<resources>
+    <string name="tab_permission_history">Permission history</string>
+    <string name="labs_plain_permission_history">Who was allowed or denied, and when</string>
+    <string name="permission_history_empty_title">No decisions yet</string>
+    <string name="permission_history_empty">When you allow, deny or revoke an app\'s access to Shizuku, it shows up here with the time.</string>
+    <string name="permission_history_note">A record of the last 200 decisions about app access. It stays on this phone, is not backed up, and does not change what any app may do.</string>
+    <string name="permission_history_loading">Reading history…</string>
+    <string name="permission_history_search">Search apps</string>
+    <string name="permission_history_clear">Clear history</string>
+    <string name="permission_history_clear_title">Clear history?</string>
+    <string name="permission_history_clear_message">This only removes the record. It does not change which apps have access.</string>
+    <string name="permission_history_clear_action">Clear</string>
+    <string name="permission_history_cleared">History cleared</string>
+    <string name="permission_history_granted">Allowed</string>
+    <string name="permission_history_granted_once">Allowed once</string>
+    <string name="permission_history_denied">Denied</string>
+    <string name="permission_history_revoked">Revoked</string>
+    <string name="permission_history_filter_all">All</string>
+    <string name="permission_history_count">%1$d events</string>
+    <string name="permission_history_count_of">%1$d of %2$d events</string>
+    <string name="permission_history_none_match">No %1$sdecisions%2$s.</string>
+    <string name="permission_history_none_match_for">\u0020for “%1$s”</string>
+    <string name="permission_history_show_all">Show all</string>
+    <string name="permission_history_today">Today</string>
+    <string name="permission_history_yesterday">Yesterday</string>
+    <string name="permission_history_earlier">Earlier</string>
+    <string name="permission_history_user">User %1$d</string>
+    <string name="permission_history_not_installed">Not installed</string>
+    <string name="permission_history_foot">Changes made while Shizuku was stopped are not listed, because they did not reach the system. Work-profile apps show their user number.</string>
+    <string name="permission_history_access_now">Access now</string>
+    <string name="permission_history_access_allowed">This app can use Shizuku.</string>
+    <string name="permission_history_access_denied">This app cannot use Shizuku.</string>
+    <string name="permission_history_access_gone">This app is no longer installed.</string>
+    <string name="permission_history_access_unknown">Start Shizuku to read this app\'s access.</string>
+    <plurals name="permission_history_decisions">
+        <item quantity="one">%1$d decision</item>
+        <item quantity="other">%1$d decisions</item>
+    </plurals>
+    <string name="permission_history_just_now">Just now</string>
+    <plurals name="permission_history_min_ago">
+        <item quantity="one">%1$d min ago</item>
+        <item quantity="other">%1$d min ago</item>
+    </plurals>
+    <plurals name="permission_history_hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <string name="permission_history_close">Close</string>
+    <string name="permission_history_open_in_apps">Open in Apps</string>
+    <string name="permission_history_only_this_app">Show only this app</string>
+    <string name="permission_history_last">Last: %1$s %2$s · %3$s</string>
+    <string name="permission_history_app_sub">%1$s · User %2$d</string>
+</resources>

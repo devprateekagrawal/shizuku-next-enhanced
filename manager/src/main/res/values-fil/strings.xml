@@ -18,7 +18,7 @@
     <string name="home_wireless_adb_summary">Paganahin gamit ang Awángkáwad na pagdepurá.</string>
     <string name="home_usb_adb_title"><![CDATA[Simulán biya Pang-USB na pagdepurá]]></string>
     <string name="home_usb_adb_summary">Paganahin gamit ang Pang-USB na pagdepurá.</string>
-    <string name="home_support_body">Ang Shizuku-Next ay libre at walâng patalastás. Sa \'yong pakapé, direkta kang makatutulong sa pagpápanatíli nitó.</string>
+    <string name="home_support_body">Ang Shizuku-Next-Enhanced ay libre at walâng patalastás. Sa \'yong pakapé, direkta kang makatutulong sa pagpápanatíli nitó.</string>
     <string name="diagnostics_title">Surìng-aralín</string>
     <string name="diagnostics_copy">Kopyahín ang surìng-áral</string>
     <string name="diagnostics_copied">Kinopya ang surìng-áral</string>
@@ -290,7 +290,7 @@
     <string name="permissions_action_settings">Mga setting</string>
     <!--
       The guided first run. Each page is one decision, and the sentences say what happens rather
-      than what the app is worth: the app is Shizuku-Next, the service it manages is Shizuku.
+      than what the app is worth: the app is Shizuku-Next-Enhanced, the service it manages is Shizuku.
     -->
     <string name="setup_wireless_title">Awángkáwad na pagdepurá</string>
     <string name="setup_usb_title">Pang-USB na pagdepurá</string>
