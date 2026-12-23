@@ -233,6 +233,9 @@ enum class Detail(
     /** How the Network mode tile reads, opened from Quick tiles. */
     NETWORK_MODE_TILE,
 
+    /** Upstream 4a170aab: every allow, deny and revoke, from the Apps tab and from Labs. */
+    PERMISSION_HISTORY,
+
     /** The community's module index, shown here only when there was no browser to open it in. */
     MORE_APPS;
 
@@ -547,6 +550,12 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 onBack = { detail = null }
                             )
 
+                            Detail.PERMISSION_HISTORY -> moe.shizuku.manager.ui.screen.PermissionHistoryScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = null },
+                                onOpenApps = { detail = null; jumpScope.launch { pagerState.scrollToPage(1) } }
+                            )
+
                             Detail.NETWORK_MODE_TILE -> moe.shizuku.manager.ui.screen.NetworkModeTileScreen(
                                 bottomPadding = 0.dp,
                                 onBack = { detail = current.backParent },
@@ -855,7 +864,8 @@ private fun MainTabs(
                         bottomPadding = bottomPadding,
                         active = active,
                         warmUp = warmUp,
-                        onGrantedCount = onGrantedCount
+                        onGrantedCount = onGrantedCount,
+                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
                     )
                     // The Apple prototype keeps Hiding in this slot; Modules opens from Labs there.
                     2 -> if (design == Design.APPLE) {
@@ -1229,7 +1239,8 @@ private fun TelevisionTabs(
                         bottomPadding = 0.dp,
                         active = appsActive,
                         warmUp = false,
-                        onGrantedCount = { grantedCount = it }
+                        onGrantedCount = { grantedCount = it },
+                        onOpenHistory = { onOpenDetail(Detail.PERMISSION_HISTORY) }
                     )
                     // The rail stays when a module opens one of its full screens: on a TV it
                     // is the way to the other tabs, and it covers nothing of the module's.

@@ -165,7 +165,9 @@ fun AppsScreen(
     warmUp: Boolean = false,
     // Reported so the tab bar can carry it as a badge: the count is worked out here, over the
     // list the server just handed over, and nowhere else has that list.
-    onGrantedCount: (Int) -> Unit = {}
+    onGrantedCount: (Int) -> Unit = {},
+    /** Opens Permission history from the row under the list; null: no row. */
+    onOpenHistory: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -177,6 +179,13 @@ fun AppsScreen(
     val sort = rememberAppSort("APPS", SortOrder.RECENTLY_INSTALLED)
     var selected by remember { mutableStateOf(setOf<String>()) }
     var version by remember { mutableIntStateOf(0) }
+    // The newest Permission history line, for the row under the list; re-read after each change and on resume.
+    var lastDecision by remember { mutableStateOf<moe.shizuku.manager.authorization.PermissionEvent?>(null) }
+    var historyTick by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { historyTick++ }
+    LaunchedEffect(version, historyTick) {
+        lastDecision = moe.shizuku.manager.authorization.PermissionHistoryLog.read().firstOrNull()
+    }
     var sortMenu by remember { mutableStateOf(false) }
     var filterMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
@@ -945,6 +954,24 @@ fun AppsScreen(
                         listOf(row) + subs
                     }
                     ProtoGroup(rows = rows)
+                }
+                // Permission history (upstream 4a170aab): a row under the list with the newest decision.
+                if (onOpenHistory != null && !loading) item("history") {
+                    val last = lastDecision
+                    ProtoGroup(rows = listOf {
+                        ProtoRow(
+                            label = stringResource(R.string.tab_permission_history),
+                            plain = if (last == null) stringResource(R.string.permission_history_empty_title)
+                            else stringResource(
+                                R.string.permission_history_last,
+                                historyAppLabel(context, last.packageName) ?: last.packageName,
+                                stringResource(last.action.labelRes()).lowercase(java.util.Locale.getDefault()),
+                                permissionHistoryWhen(last.timeMillis)
+                            ),
+                            lead = { ProtoRowIcon(ProtoIcons.history) },
+                            onClick = onOpenHistory
+                        ) { moe.shizuku.manager.ui.component.ProtoChevron() }
+                    })
                 }
             }
         }
