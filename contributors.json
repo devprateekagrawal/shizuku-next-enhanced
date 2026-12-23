@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-13",
+  "generated": "2026-12-23",
   "contributors": [
     {
       "name": "Rikka",
@@ -17,7 +17,7 @@
       "name": "Rushi Ranpise",
       "login": "rushiranpise",
       "avatarUrl": "https://avatars.githubusercontent.com/u/37355997?v=4",
-      "commits": 670,
+      "commits": 707,
       "areas": [
         "APP",
         "I18N",
@@ -30,6 +30,18 @@
       "login": "thedjchi",
       "avatarUrl": "https://avatars.githubusercontent.com/u/80229487?v=4",
       "commits": 253,
+      "areas": [
+        "APP",
+        "I18N",
+        "ADB"
+      ],
+      "languages": []
+    },
+    {
+      "name": "Prateek Agrawal",
+      "login": "devprateekagrawal",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/88905324?v=4",
+      "commits": 51,
       "areas": [
         "APP",
         "I18N",
@@ -92,17 +104,6 @@
       "commits": 9,
       "areas": [
         "APP"
-      ],
-      "languages": []
-    },
-    {
-      "name": "Prateek Agrawal",
-      "login": "devprateekagrawal",
-      "avatarUrl": "https://avatars.githubusercontent.com/u/88905324?v=4",
-      "commits": 9,
-      "areas": [
-        "APP",
-        "DOCS"
       ],
       "languages": []
     },
@@ -577,6 +578,18 @@
       "languages": [
         "el"
       ]
+    },
+    {
+      "name": "WilliamLuuu",
+      "login": "WilliamLuuu",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/49269990?v=4",
+      "commits": 2,
+      "areas": [
+        "APP",
+        "ADB",
+        "I18N"
+      ],
+      "languages": []
     },
     {
       "name": "Zv3R1",
@@ -1116,6 +1129,16 @@
       "languages": []
     },
     {
+      "name": "LZN",
+      "login": "slzn",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/23331716?v=4",
+      "commits": 1,
+      "areas": [
+        "ADB"
+      ],
+      "languages": []
+    },
+    {
       "name": "LeapRay",
       "login": "LeapRay",
       "avatarUrl": "https://avatars.githubusercontent.com/u/63293483?v=4",
@@ -1251,6 +1274,16 @@
       "languages": [
         "pl"
       ]
+    },
+    {
+      "name": "Ricky Hao",
+      "login": null,
+      "avatarUrl": null,
+      "commits": 1,
+      "areas": [
+        "APP"
+      ],
+      "languages": []
     },
     {
       "name": "Ruipeng Zhang",
