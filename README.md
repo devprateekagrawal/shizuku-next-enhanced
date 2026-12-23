@@ -19,7 +19,7 @@ Built on [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Nex
 
 ## Based on Shizuku-Next
 
-This fork uses the Shizuku-Next code up to **19 December 2026**: the server, the API, every start method, and the manager features such as the firewall, modules, shell and app tools. Newer Shizuku-Next features (Private DNS profiles, network mode, permission history, Shell tile, persistent ADB port, work profile support, APK installer, start without Wi-Fi) come in a later release. That work belongs to Shizuku-Next and the projects before it. The [Shizuku-Next README](https://github.com/rushiranpise/Shizuku-Next#readme) has the full feature list.
+This fork uses the Shizuku-Next code up to **19 December 2026**: the server, the API, every start method, and the manager features such as the firewall, modules, shell and app tools. Since 14.1.21 it also carries these newer Shizuku-Next features, each tested on a phone one at a time: safer start and restart, accessibility restore after hiding, Private DNS profiles, the Shell tile, network mode, permission history, the APK installer and uninstaller, and the app tools layout in every design. Persistent ADB port, work profile support and start without Wi-Fi are not included yet. That work belongs to Shizuku-Next and the projects before it. The [Shizuku-Next README](https://github.com/rushiranpise/Shizuku-Next#readme) has the full feature list.
 
 ## What this fork adds
 
