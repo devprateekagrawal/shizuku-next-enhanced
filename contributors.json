@@ -17,7 +17,7 @@
       "name": "Rushi Ranpise",
       "login": "rushiranpise",
       "avatarUrl": "https://avatars.githubusercontent.com/u/37355997?v=4",
-      "commits": 707,
+      "commits": 738,
       "areas": [
         "APP",
         "I18N",
@@ -41,7 +41,7 @@
       "name": "Prateek Agrawal",
       "login": "devprateekagrawal",
       "avatarUrl": "https://avatars.githubusercontent.com/u/88905324?v=4",
-      "commits": 51,
+      "commits": 69,
       "areas": [
         "APP",
         "I18N",
@@ -219,6 +219,18 @@
       "areas": [
         "APP",
         "DOCS",
+        "I18N"
+      ],
+      "languages": []
+    },
+    {
+      "name": "WilliamLuuu",
+      "login": "WilliamLuuu",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/49269990?v=4",
+      "commits": 4,
+      "areas": [
+        "APP",
+        "ADB",
         "I18N"
       ],
       "languages": []
@@ -461,6 +473,16 @@
       "languages": []
     },
     {
+      "name": "LZN",
+      "login": "slzn",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/23331716?v=4",
+      "commits": 2,
+      "areas": [
+        "ADB"
+      ],
+      "languages": []
+    },
+    {
       "name": "Laymoth",
       "login": null,
       "avatarUrl": null,
@@ -556,6 +578,16 @@
       "languages": []
     },
     {
+      "name": "Ricky Hao",
+      "login": null,
+      "avatarUrl": null,
+      "commits": 2,
+      "areas": [
+        "APP"
+      ],
+      "languages": []
+    },
+    {
       "name": "Sanzium",
       "login": "Sanzium",
       "avatarUrl": "https://avatars.githubusercontent.com/u/73362024?v=4",
@@ -578,18 +610,6 @@
       "languages": [
         "el"
       ]
-    },
-    {
-      "name": "WilliamLuuu",
-      "login": "WilliamLuuu",
-      "avatarUrl": "https://avatars.githubusercontent.com/u/49269990?v=4",
-      "commits": 2,
-      "areas": [
-        "APP",
-        "ADB",
-        "I18N"
-      ],
-      "languages": []
     },
     {
       "name": "Zv3R1",
@@ -1129,16 +1149,6 @@
       "languages": []
     },
     {
-      "name": "LZN",
-      "login": "slzn",
-      "avatarUrl": "https://avatars.githubusercontent.com/u/23331716?v=4",
-      "commits": 1,
-      "areas": [
-        "ADB"
-      ],
-      "languages": []
-    },
-    {
       "name": "LeapRay",
       "login": "LeapRay",
       "avatarUrl": "https://avatars.githubusercontent.com/u/63293483?v=4",
@@ -1274,16 +1284,6 @@
       "languages": [
         "pl"
       ]
-    },
-    {
-      "name": "Ricky Hao",
-      "login": null,
-      "avatarUrl": null,
-      "commits": 1,
-      "areas": [
-        "APP"
-      ],
-      "languages": []
     },
     {
       "name": "Ruipeng Zhang",
