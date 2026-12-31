@@ -32,7 +32,7 @@ This fork uses the Shizuku-Next code up to **19 December 2026**: the server, the
 
 ## Download
 
-Get the APK from [Releases](https://github.com/devprateekagrawal/shizuku-next-enhanced/releases).
+Get the APK from [Releases](https://github.com/devprateekagrawal/shizuku-next-enhanced/releases). [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 > This fork has its own signing key. Uninstall official Shizuku or another fork first. A server started by the old app keeps running until you stop it or reboot.
 
