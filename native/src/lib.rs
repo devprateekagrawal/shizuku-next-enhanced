@@ -1,0 +1,32 @@
+//! The parts of the manager's native code that are written in Rust.
+//!
+//! Everything here is called from the C++ in `manager/src/main/jni`, which keeps the JNI side.
+//!
+//! There is no `std`: it would add some 250 KB to a library of 90 KB, for each kind of
+//! processor. Memory comes from the C library that the C++ uses too.
+
+#![no_std]
+
+use core::ffi::c_void;
+use core::panic::PanicInfo;
+
+mod pairing;
+
+extern "C" {
+    fn malloc(size: usize) -> *mut c_void;
+    fn free(ptr: *mut c_void);
+    fn abort() -> !;
+}
+
+/// Nothing here is meant to panic. If it does, the process stops, as it would for a C++ abort.
+#[panic_handler]
+fn panic(_: &PanicInfo) -> ! {
+    unsafe { abort() }
+}
+
+/// The unwind tables of Rust's `core` name this function, which `std` would have brought along.
+/// It only runs when a panic unwinds, and a panic never does that here.
+#[no_mangle]
+extern "C" fn rust_eh_personality() -> ! {
+    unsafe { abort() }
+}

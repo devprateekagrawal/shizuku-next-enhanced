@@ -74,6 +74,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # The version CMakeLists.txt asks for; keep the two the same.
+      - name: Setup Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal \
+            --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          rustup default 1.100.1
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 

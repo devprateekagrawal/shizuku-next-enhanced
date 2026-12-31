@@ -51,6 +51,14 @@ cd shizuku-next-enhanced
 
 Use `./gradlew :manager:assembleRelease` for a release build.
 
+The code behind wireless pairing is written in Rust, so the build also needs Rust 1.100.1 with the
+Android targets:
+
+```bash
+rustup toolchain install 1.100.1 --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+rustup override set 1.100.1
+```
+
 ## Credits
 
 - [RikkaW / RikkaApps](https://github.com/RikkaApps/Shizuku): original Shizuku, server and API.
