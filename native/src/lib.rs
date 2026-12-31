@@ -10,7 +10,18 @@
 use core::ffi::c_void;
 use core::panic::PanicInfo;
 
+// The two libraries CMake asks for: one for `libadb.so`, one for the starter.
+#[cfg(feature = "pairing")]
 mod pairing;
+
+#[cfg(feature = "starter")]
+mod cgroup;
+#[cfg(feature = "starter")]
+mod proc;
+#[cfg(feature = "starter")]
+mod selinux;
+#[cfg(feature = "starter")]
+mod sys;
 
 extern "C" {
     fn malloc(size: usize) -> *mut c_void;

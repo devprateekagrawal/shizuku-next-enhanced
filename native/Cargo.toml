@@ -7,6 +7,10 @@ publish = false
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+pairing = []
+starter = []
+
 [profile.dev]
 panic = "abort"
 

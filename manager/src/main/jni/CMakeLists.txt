@@ -20,7 +20,7 @@ endif ()
 find_package(boringssl REQUIRED CONFIG)
 find_package(cxx REQUIRED CONFIG)
 
-# The parts written in Rust, in native/: one static library, built by cargo for the ABI at hand.
+# The parts written in Rust, in native/, built by cargo for the ABI at hand.
 # The compiler version is fixed, so that the same source gives the same APK.
 set(RUST_VERSION "1.100.1")
 set(RUST_CRATE "${CMAKE_CURRENT_LIST_DIR}/../../../../native")
@@ -46,20 +46,26 @@ if (NOT CARGO_VERSION MATCHES "^cargo ${RUST_VERSION} ")
     message(FATAL_ERROR "The native code needs Rust ${RUST_VERSION}, found: ${CARGO_VERSION}")
 endif ()
 
-set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust")
-set(RUST_LIB "${RUST_TARGET_DIR}/${RUST_TARGET}/release/libshizuku_native.a")
 file(GLOB_RECURSE RUST_SOURCES CONFIGURE_DEPENDS "${RUST_CRATE}/src/*.rs")
 
-add_custom_command(OUTPUT "${RUST_LIB}"
-        COMMAND ${CARGO} build --release --locked --target ${RUST_TARGET} --target-dir "${RUST_TARGET_DIR}"
-        WORKING_DIRECTORY "${RUST_CRATE}"
-        DEPENDS ${RUST_SOURCES} "${RUST_CRATE}/Cargo.toml" "${RUST_CRATE}/Cargo.lock"
-        VERBATIM)
-add_custom_target(rust_build DEPENDS "${RUST_LIB}")
+# Builds the crate with one of its features and links the result into a target.
+function(link_rust target feature)
+    set(dir "${CMAKE_CURRENT_BINARY_DIR}/rust-${feature}")
+    set(lib "${dir}/${RUST_TARGET}/release/libshizuku_native.a")
+    add_custom_command(OUTPUT "${lib}"
+            COMMAND ${CARGO} build --release --locked --features ${feature} --target ${RUST_TARGET} --target-dir "${dir}"
+            WORKING_DIRECTORY "${RUST_CRATE}"
+            DEPENDS ${RUST_SOURCES} "${RUST_CRATE}/Cargo.toml" "${RUST_CRATE}/Cargo.lock"
+            VERBATIM)
+    add_custom_target(rust_${feature} DEPENDS "${lib}")
+    add_dependencies(${target} rust_${feature})
+    target_link_libraries(${target} "${lib}")
+endfunction()
 
 add_executable(libshizuku.so
-        starter.cpp misc.cpp selinux.cpp cgroup.cpp)
+        starter.cpp)
 
+link_rust(libshizuku.so starter)
 target_link_libraries(libshizuku.so log cxx::cxx)
 
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -68,10 +74,10 @@ if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif ()
 
 add_library(adb SHARED
-        adb_pairing.cpp misc.cpp)
+        adb_pairing.cpp)
 
-add_dependencies(adb rust_build)
-target_link_libraries(adb log "${RUST_LIB}" boringssl::crypto_static cxx::cxx)
+link_rust(adb pairing)
+target_link_libraries(adb log boringssl::crypto_static cxx::cxx)
 
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_custom_command(TARGET adb POST_BUILD
