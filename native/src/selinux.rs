@@ -47,8 +47,7 @@ fn from_library(function: &AtomicPtr<c_void>) -> Option<NonNull<c_void>> {
 }
 
 /// Looks for the phone's library. Without it the functions below do what they can themselves.
-#[no_mangle]
-pub extern "C" fn selinux_init() {
+pub fn init() {
     unsafe {
         if access(c"/system/lib/libselinux.so".as_ptr(), F_OK) != 0
             && access(c"/system/lib64/libselinux.so".as_ptr(), F_OK) != 0
@@ -66,15 +65,14 @@ pub extern "C" fn selinux_init() {
     }
 }
 
-/// The context of this process, to be given back to `selinux_freecon`.
+/// The context of this process, to be given back to `freecon`.
 ///
 /// Without the library this answers 0 even when the context could not be read, and leaves
 /// `context` as it was.
 ///
 /// # Safety
 /// `context` can be written to.
-#[no_mangle]
-pub unsafe extern "C" fn selinux_getcon(context: *mut *mut c_char) -> c_int {
+pub unsafe fn getcon(context: *mut *mut c_char) -> c_int {
     if let Some(getcon) = from_library(&GETCON) {
         return transmute::<NonNull<c_void>, GetCon>(getcon)(context);
     }
@@ -114,8 +112,7 @@ unsafe fn read_context(fd: c_int, context: *mut *mut c_char) {
 ///
 /// # Safety
 /// Everything but `audit` is a C string.
-#[no_mangle]
-pub unsafe extern "C" fn selinux_check(
+pub unsafe fn check_access(
     source: *const c_char,
     target: *const c_char,
     class: *const c_char,
@@ -130,12 +127,11 @@ pub unsafe extern "C" fn selinux_check(
     }
 }
 
-/// Gives back a context from `selinux_getcon`.
+/// Gives back a context from `getcon`.
 ///
 /// # Safety
-/// `context` came from `selinux_getcon` and is not used again.
-#[no_mangle]
-pub unsafe extern "C" fn selinux_freecon(context: *mut c_char) {
+/// `context` came from `getcon` and is not used again.
+pub unsafe fn freecon(context: *mut c_char) {
     match from_library(&FREECON) {
         Some(freecon) => transmute::<NonNull<c_void>, FreeCon>(freecon)(context),
         None => free(context.cast()),

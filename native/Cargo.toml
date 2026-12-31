@@ -10,6 +10,8 @@ crate-type = ["staticlib"]
 [features]
 pairing = []
 starter = []
+# Makes the starter the one of a debug build.
+debug = []
 
 [profile.dev]
 panic = "abort"

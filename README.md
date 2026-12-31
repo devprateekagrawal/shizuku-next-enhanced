@@ -51,7 +51,7 @@ cd shizuku-next-enhanced
 
 Use `./gradlew :manager:assembleRelease` for a release build.
 
-The code behind wireless pairing is written in Rust, so the build also needs Rust 1.100.1 with the
+The starter and the code behind wireless pairing are written in Rust, so the build also needs Rust 1.100.1 with the
 Android targets:
 
 ```bash

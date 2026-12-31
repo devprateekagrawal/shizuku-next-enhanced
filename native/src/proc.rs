@@ -82,17 +82,12 @@ fn name_in_stat(stat: &[u8]) -> Option<&[u8]> {
 /// Whether process `pid` is a running Shizuku server, however it was started, so that a stale
 /// one can be cleaned up. Three places are asked, because any of them can be unreadable or
 /// say something else.
-///
-/// # Safety
-/// `target_name` is null or a C string.
-#[no_mangle]
-pub unsafe extern "C" fn is_shizuku_server(pid: c_int, target_name: *const c_char) -> c_int {
-    if pid <= 1 || pid == getpid() {
-        return 0;
+pub fn is_shizuku_server(pid: c_int) -> bool {
+    if pid <= 1 || pid == unsafe { getpid() } {
+        return false;
     }
 
-    let target = (!target_name.is_null()).then(|| CStr::from_ptr(target_name).to_bytes());
-    let is_server_name = |name: &[u8]| SERVER_NAMES.contains(&name) || target == Some(name);
+    let is_server_name = |name: &[u8]| SERVER_NAMES.contains(&name);
     let mut buf = [0u8; 4095];
 
     // The kernel's name for the process.
@@ -101,7 +96,7 @@ pub unsafe extern "C" fn is_shizuku_server(pid: c_int, target_name: *const c_cha
         _ => false,
     });
     if found == Some(true) {
-        return 1;
+        return true;
     }
 
     // The command line, all of its arguments in one go. They are separated by zeros, which are
@@ -110,14 +105,12 @@ pub unsafe extern "C" fn is_shizuku_server(pid: c_int, target_name: *const c_cha
         Some(n) if n > 0 => {
             let line = &mut buf[..n];
             line.iter_mut().filter(|b| **b == 0).for_each(|b| *b = b' ');
-            contains(line, SERVER_CLASS)
-                || contains(line, SERVER_NAME)
-                || target.is_some_and(|name| contains(line, name))
+            contains(line, SERVER_CLASS) || contains(line, SERVER_NAME)
         }
         _ => false,
     });
     if found == Some(true) {
-        return 1;
+        return true;
     }
 
     // The name again, as the process table has it.
@@ -125,12 +118,11 @@ pub unsafe extern "C" fn is_shizuku_server(pid: c_int, target_name: *const c_cha
         Some(n) if n > 0 => name_in_stat(until_zero(&buf[..n])).is_some_and(is_server_name),
         _ => false,
     });
-    c_int::from(found == Some(true))
+    found == Some(true)
 }
 
 /// Calls `func` with the id of every process in `/proc`.
-#[no_mangle]
-pub extern "C" fn foreach_proc(func: extern "C" fn(c_int)) {
+pub fn foreach_proc(mut func: impl FnMut(c_int)) {
     unsafe {
         let dir = opendir(c"/proc".as_ptr());
         if dir.is_null() {
@@ -153,8 +145,7 @@ pub extern "C" fn foreach_proc(func: extern "C" fn(c_int)) {
 }
 
 /// Moves this process into the mount namespace of process `pid`: 0, or -1 when it cannot.
-#[no_mangle]
-pub extern "C" fn switch_mnt_ns(pid: c_int) -> c_int {
+pub fn switch_mnt_ns(pid: c_int) -> c_int {
     let path = Text::<32>::new()
         .push(b"/proc/")
         .push_int(pid)

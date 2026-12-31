@@ -15,8 +15,8 @@ extern "C" {
     pub fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     pub fn close(fd: c_int) -> c_int;
     pub fn getpid() -> c_int;
-    fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
-    fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
+    pub fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
+    pub fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
     #[cfg_attr(target_os = "android", link_name = "__errno")]
     #[cfg_attr(not(target_os = "android"), link_name = "__errno_location")]
     fn errno_ptr() -> *mut c_int;

@@ -48,25 +48,31 @@ endif ()
 
 file(GLOB_RECURSE RUST_SOURCES CONFIGURE_DEPENDS "${RUST_CRATE}/src/*.rs")
 
-# Builds the crate with one of its features and links the result into a target.
+# Builds the crate with one of its features and links the result into a target. A program that
+# is all Rust has the library as its only source.
 function(link_rust target feature)
     set(dir "${CMAKE_CURRENT_BINARY_DIR}/rust-${feature}")
     set(lib "${dir}/${RUST_TARGET}/release/libshizuku_native.a")
+    set(features ${feature})
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+        string(APPEND features ",debug")
+    endif ()
     add_custom_command(OUTPUT "${lib}"
-            COMMAND ${CARGO} build --release --locked --features ${feature} --target ${RUST_TARGET} --target-dir "${dir}"
+            COMMAND ${CARGO} build --release --locked --features ${features} --target ${RUST_TARGET} --target-dir "${dir}"
             WORKING_DIRECTORY "${RUST_CRATE}"
             DEPENDS ${RUST_SOURCES} "${RUST_CRATE}/Cargo.toml" "${RUST_CRATE}/Cargo.lock"
             VERBATIM)
     add_custom_target(rust_${feature} DEPENDS "${lib}")
     add_dependencies(${target} rust_${feature})
+    target_sources(${target} PRIVATE "${lib}")
     target_link_libraries(${target} "${lib}")
 endfunction()
 
-add_executable(libshizuku.so
-        starter.cpp)
+add_executable(libshizuku.so)
+set_target_properties(libshizuku.so PROPERTIES LINKER_LANGUAGE CXX)
 
 link_rust(libshizuku.so starter)
-target_link_libraries(libshizuku.so log cxx::cxx)
+target_link_libraries(libshizuku.so log)
 
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_custom_command(TARGET libshizuku.so POST_BUILD

@@ -1,6 +1,7 @@
 //! The parts of the manager's native code that are written in Rust.
 //!
-//! Everything here is called from the C++ in `manager/src/main/jni`, which keeps the JNI side.
+//! The starter is a program of its own. The pairing is called from the C++ in
+//! `manager/src/main/jni`, which keeps the JNI side.
 //!
 //! There is no `std`: it would add some 250 KB to a library of 90 KB, for each kind of
 //! processor. Memory comes from the C library that the C++ uses too.
@@ -20,6 +21,8 @@ mod cgroup;
 mod proc;
 #[cfg(feature = "starter")]
 mod selinux;
+#[cfg(feature = "starter")]
+mod starter;
 #[cfg(feature = "starter")]
 mod sys;
 
