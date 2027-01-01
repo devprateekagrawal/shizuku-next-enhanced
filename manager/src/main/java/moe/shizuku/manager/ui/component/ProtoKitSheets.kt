@@ -105,7 +105,6 @@ fun ProtoStopNote(
         Design.APPLE -> Modifier
         else -> Modifier.border(BorderStroke(1.5.dp, warn), shape)
     }
-    val iconTint = if (design == Design.APPLE) Color(0xFFFF9500) else warn
     val textSize = when (design) { Design.BENTO, Design.APPLE -> 13.sp; else -> 14.sp }
     Row(
         // `--card`: Expressive's light card is white, not the tonal container.
@@ -114,7 +113,8 @@ fun ProtoStopNote(
             .then(border).padding(pad),
         horizontalArrangement = Arrangement.spacedBy(if (design == Design.BENTO || design == Design.APPLE) 10.dp else 12.dp)
     ) {
-        Icon(ProtoIcons.stop, null, Modifier.padding(top = 1.dp).size(if (design == Design.APPLE) 17.dp else if (design == Design.BENTO) 18.dp else 20.dp), tint = iconTint)
+        // `.note.tone-warn > svg`: the square is the warning colour in every design, Apple light included.
+        Icon(ProtoIcons.stop, null, Modifier.padding(top = 1.dp).size(if (design == Design.APPLE) 17.dp else if (design == Design.BENTO) 18.dp else 20.dp), tint = warn)
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, lineHeight = if (design == Design.EXPRESSIVE) (14.5f * 1.333f).sp else TextUnit.Unspecified)  // Expressive banner was 4.7dp tall
             Spacer(Modifier.height(2.dp))
@@ -122,7 +122,7 @@ fun ProtoStopNote(
             val oneUi = design == Design.ONEUI
             Text(text, fontSize = textSize, lineHeight = textSize * (if (oneUi) 1.333f else 1.4f), color = if (oneUi) cs.onSurface else cs.onSurfaceVariant)
             Row(Modifier.padding(top = 10.dp)) {
-                ProtoButton(startLabel, onStart, kind = ProtoBtnKind.PRIMARY, icon = ProtoIcons.play, iconTint = iconTint, small = true, minHeight = if (design == Design.BENTO) 34.dp else null)
+                ProtoButton(startLabel, onStart, kind = ProtoBtnKind.PRIMARY, icon = ProtoIcons.play, small = true, minHeight = if (design == Design.BENTO) 34.dp else null)
             }
         }
     }
@@ -281,6 +281,8 @@ fun ProtoMenuSheet(
     doneInStack: Boolean = false,
     /** Apple/Expressive bulk sheet matched to the prototype on 2026-12-22: same sizes as One UI's. */
     protoBody: Boolean = false,
+    /** Title and [plain] at the page's own text size in every design; the Done button keeps its size. */
+    bodyText: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -288,10 +290,10 @@ fun ProtoMenuSheet(
     val d = dark()
     // One UI matched to the prototype on 2026-12-12 (h3 and `.sp` at the 1.4 body line height,
     // `.sp` at the 16px body size); the other designs keep their values until their own pass.
-    val oneUi = design == Design.ONEUI || protoBody
-    // `.sheet h3` and `.sp` inherit `.phone` font-size and letter-spacing (Apple 17px, -.2px).
-    val bodySp = if (design == Design.APPLE) 17f else 16f
-    val track = if (protoBody && design == Design.APPLE) (-0.2).sp else TextUnit.Unspecified
+    val oneUi = design == Design.ONEUI || protoBody || bodyText
+    // `.sheet h3` and `.sp` inherit `.phone` font-size and letter-spacing (Bento 15px; Apple 17px, -.2px).
+    val bodySp = when (design) { Design.BENTO -> 15f; Design.APPLE -> 17f; else -> 16f }
+    val track = if ((protoBody || bodyText) && design == Design.APPLE) (-0.2).sp else TextUnit.Unspecified
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val (shape, outer, bg) = when (design) {
         Design.BENTO -> Triple(RoundedCornerShape(28.dp) as Shape, PaddingValues(8.dp), cs.surfaceContainer)

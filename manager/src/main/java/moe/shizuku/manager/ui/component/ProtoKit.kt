@@ -107,6 +107,8 @@ fun ProtoNote(
     modifier: Modifier = Modifier,
     title: String? = null,
     icon: ImageVector = ProtoIcons.info,
+    /** The icon's colour when it is not the design's own (the Hiding check's amber warnings). */
+    iconTint: Color? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -151,7 +153,7 @@ fun ProtoNote(
         }
     }
     Row(modifier.then(box).padding(pad), horizontalArrangement = Arrangement.spacedBy(if (design == Design.BENTO || design == Design.APPLE) 10.dp else 12.dp)) {
-        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconColor)
+        Icon(icon, null, Modifier.padding(top = 1.dp).size(iconSize), tint = iconTint ?: iconColor)
         Column(Modifier.weight(1f)) {
             if (title != null) {
                 Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
@@ -628,6 +630,10 @@ fun ProtoHero(
     tone: ProtoTone = ProtoTone.OK,
     accent: Color = MaterialTheme.colorScheme.primary,
     control: (@Composable () -> Unit)? = null,
+    /** One UI only: an amber icon on [ProtoTone.WARN] in place of the blue one (Hiding check). */
+    amberIcon: Boolean = false,
+    /** The title at the page's 1.4 line height in every design, for titles that wrap (Hiding check). */
+    tallTitle: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null,
     /** A line under [plain] in the hero's text colour, e.g. Private DNS's hostname (`.pdhost`). */
     extra: (@Composable (color: Color) -> Unit)? = null,
@@ -669,7 +675,7 @@ fun ProtoHero(
     }
     Column(modifier.fillMaxWidth().background(bg, shape).padding(pad)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HeroIcon(icon, tone, accent, dark)
+            HeroIcon(icon, tone, accent, dark, amberIcon)
             Spacer(Modifier.weight(1f))
             if (control != null && design == Design.APPLE) {
                 // `.hero-top` is 44px high (the icon); the switch's 48dp touch box must not make
@@ -683,7 +689,7 @@ fun ProtoHero(
             title, fontSize = titleSize, fontWeight = titleWeight, color = fg,
             // One UI's `.hero-t` has no line-height, so the browser's `normal` (~1.33em) applies:
             // with 1.2 the card came out ~4dp shorter than the prototype.
-            lineHeight = titleSize * (when (design) { Design.ONEUI -> 1.333f; Design.EXPRESSIVE -> 1.4f; else -> 1.2f }),  // Expressive inherits the page's 1.4
+            lineHeight = titleSize * (if (tallTitle) 1.4f else when (design) { Design.ONEUI -> 1.333f; Design.EXPRESSIVE -> 1.4f; else -> 1.2f }),  // Expressive inherits the page's 1.4
             // Apple: the inline `.hero-ctl` makes `.hero-top` ~4dp taller than the icon.
             modifier = Modifier.padding(top = when (design) { Design.ONEUI -> 14.dp; Design.EXPRESSIVE -> 16.dp; Design.APPLE -> if (control != null) 16.dp else 12.dp; else -> 12.dp }, bottom = if (design == Design.ONEUI || design == Design.EXPRESSIVE) 4.dp else 2.dp)
         )
@@ -696,7 +702,7 @@ fun ProtoHero(
 }
 
 @Composable
-private fun HeroIcon(icon: ImageVector, tone: ProtoTone, accent: Color, dark: Boolean) {
+private fun HeroIcon(icon: ImageVector, tone: ProtoTone, accent: Color, dark: Boolean, amber: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val off = tone == ProtoTone.OFF
     when (LocalDesign.current) {
@@ -713,7 +719,7 @@ private fun HeroIcon(icon: ImageVector, tone: ProtoTone, accent: Color, dark: Bo
             val (bg, fg) = when (tone) {
                 ProtoTone.OK -> Color(if (dark) 0xFF10301C else 0xFFE3F6EA) to moe.shizuku.manager.ui.theme.LocalDesignColors.current.good
                 ProtoTone.OFF -> cs.secondaryContainer to cs.onSurfaceVariant
-                ProtoTone.WARN -> cs.primaryContainer to cs.primary
+                ProtoTone.WARN -> if (amber) Color(0x29F59100) to Color(0xFFD97A00) else cs.primaryContainer to cs.primary
             }
             Box(Modifier.size(52.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(28.dp), tint = fg)
@@ -881,6 +887,8 @@ fun ProtoButton(
     iconTint: Color? = null,
     /** `<i class="spin">`: a turning ring in place of the icon, for work still running (Starting via...). */
     spinner: Boolean = false,
+    /** Bento's main button on a coloured hero: white, with the feature's colour as its text. */
+    solid: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val design = LocalDesign.current
@@ -895,6 +903,7 @@ fun ProtoButton(
     val weight = if (kind == ProtoBtnKind.TEXT && design == Design.APPLE) FontWeight.Normal else weight0
     val (bg, fg) = when {
         kind == ProtoBtnKind.TEXT -> Color.Transparent to (if (danger) cs.error else if (design == Design.ONEUI) cs.onPrimaryContainer else cs.primary)
+        onColor && solid && design == Design.BENTO -> Color.White to cs.primary
         onColor && design == Design.BENTO -> (if (kind == ProtoBtnKind.DANGER) Color.Black.copy(.35f) else Color.White.copy(.2f)) to (if (kind == ProtoBtnKind.DANGER) Color(0xFFFFB4AB) else Color.White)
         kind == ProtoBtnKind.PRIMARY -> cs.primary to cs.onPrimary
         kind == ProtoBtnKind.DANGER -> when (design) {

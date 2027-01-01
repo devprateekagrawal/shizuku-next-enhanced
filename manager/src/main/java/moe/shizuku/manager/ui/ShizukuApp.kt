@@ -112,6 +112,8 @@ import moe.shizuku.manager.ui.screen.FilesScreen
 import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.GraceScreen
 import moe.shizuku.manager.ui.screen.PrivateDnsScreen
+import moe.shizuku.manager.ui.screen.HidingCheckAppScreen
+import moe.shizuku.manager.ui.screen.HidingCheckScreen
 import moe.shizuku.manager.ui.screen.HidingScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
 import moe.shizuku.manager.ui.screen.AppToggleFeature
@@ -173,6 +175,12 @@ enum class Detail(
 
     /** The per-app recovery grace, opened from the hiding screen and returning to it. */
     HIDING_GRACE,
+
+    /** Hiding check: the apps to test, each with its last result. */
+    HIDING_CHECK,
+
+    /** The Hiding check of one app, [hidingCheckApp]. */
+    HIDING_CHECK_APP,
     HIDE_DEVELOPER_OPTIONS(AppToggleFeature.HIDE_DEVELOPER_OPTIONS),
     HIDE_USB_DEBUGGING(AppToggleFeature.HIDE_USB_DEBUGGING),
     HIDE_WIRELESS_DEBUGGING(AppToggleFeature.HIDE_WIRELESS_DEBUGGING),
@@ -251,7 +259,9 @@ enum class Detail(
      * person working down the six categories had to reopen Hiding for each one.
      */
     val backParent: Detail?
-        get() = when (this) {
+        get() = if (this == hidingOpenedFromCheck) HIDING_CHECK_APP else when (this) {
+            HIDING_CHECK_APP -> HIDING_CHECK
+            HIDING_CHECK,
             HIDING_GRACE,
             HIDE_DEVELOPER_OPTIONS,
             HIDE_USB_DEBUGGING,
@@ -276,6 +286,16 @@ enum class Detail(
 
 /** Where Back from the Shell tile screen goes: the screen that opened it, or the grid. */
 var shellTileParent: Detail? = null
+
+/** The app the Hiding check page is about: its package and the name its page is called by. */
+var hidingCheckApp: Pair<String, String>? = null
+
+/** The Hiding page or list that was opened from a Hiding check result, so Back returns to it. */
+var hidingOpenedFromCheck: Detail? = null
+
+/** The pages under which [hidingOpenedFromCheck] still holds. */
+private val hidingPages = setOf(Detail.HIDING, Detail.HIDING_GRACE) +
+    Detail.entries.filter { it.feature?.signal != null }
 
 /** Where Back from the Network mode tile explainer goes. */
 var nmTileParent: Detail? = null
@@ -380,9 +400,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                 LaunchedEffect(debugRequest) {
                     val r = debugRequest ?: return@LaunchedEffect
                     if (r.clearDetail) detail = null
+                    if (DebugNav.hc != null) hidingCheckApp = "com.phonepe.app" to "PhonePe"
                     r.detail?.let { detail = it }
                     r.tab?.let { pagerState.scrollToPage(it.coerceIn(0, tabs.size - 1)) }
                 }
+                LaunchedEffect(detail) { if (detail !in hidingPages) hidingOpenedFromCheck = null }
                 // The pages leave the composition while a detail is open, and where a list is
                 // scrolled to is saveable state - which is discarded when the composable holding
                 // it goes away. So going back from Intents landed at the top of Settings rather
@@ -443,6 +465,8 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     // title is "Shizuku", not its tab label, so a screen pushed from Home says that.
                     val homeTitle = stringResource(R.string.header_home_title)
                     val backLabel = if (current.backParent == Detail.HIDING) stringResource(R.string.tab_hiding)
+                        else if (current.backParent == Detail.HIDING_CHECK) stringResource(R.string.hc_title)
+                        else if (current.backParent == Detail.HIDING_CHECK_APP) hidingCheckApp?.second.orEmpty()
                         else if (current.backParent == Detail.SHELL) stringResource(R.string.tab_shell)
                         else if (current.backParent == Detail.QUICK_TILES) stringResource(R.string.labs_quick_tiles)
                         else if (current.backParent == Detail.INSTALL) stringResource(R.string.tab_install)
@@ -493,9 +517,30 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             // it opens: all of them, what each covers and whether it is on.
                             Detail.HIDING -> HidingScreen(
                                 bottomPadding = 0.dp,
-                                onBack = { detail = null },
+                                onBack = { detail = current.backParent },
                                 onOpenDetail = { detail = it }
                             )
+
+                            Detail.HIDING_CHECK -> HidingCheckScreen(
+                                bottomPadding = 0.dp,
+                                onBack = { detail = current.backParent },
+                                onOpenApp = { pkg, label ->
+                                    hidingCheckApp = pkg to label
+                                    detail = Detail.HIDING_CHECK_APP
+                                }
+                            )
+                            Detail.HIDING_CHECK_APP -> {
+                                val app = hidingCheckApp
+                                // The app is not remembered across a restart of the process; the page is.
+                                if (app == null) LaunchedEffect(Unit) { detail = Detail.HIDING_CHECK }
+                                else HidingCheckAppScreen(
+                                    packageName = app.first,
+                                    label = app.second,
+                                    bottomPadding = 0.dp,
+                                    onBack = { detail = current.backParent },
+                                    onOpenDetail = { hidingOpenedFromCheck = it; detail = it }
+                                )
+                            }
 
                             // Opened from the hiding screen; Back returns there rather than home.
                             Detail.HIDING_GRACE -> GraceScreen(

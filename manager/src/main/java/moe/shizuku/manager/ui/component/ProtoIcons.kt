@@ -79,6 +79,8 @@ object ProtoIcons {
     val upload: ImageVector by lazy { icon("upload", false, "M12 16V4M7 9l5-5 5 5M5 20h14" to false) }
     val lock: ImageVector by lazy { icon("lock", false, "M7,11h10a2,2 0 0 1 2,2v6a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6a2,2 0 0 1 2,-2z" to false, "M8 11V7a4 4 0 0 1 8 0v4" to false) }
     val bt: ImageVector by lazy { icon("bt", false, "M7 7l10 10-5 4V3l5 4L7 17" to false) }
+    val eye: ImageVector by lazy { icon("eye", false, "M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z" to false, "M9,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" to false) }
+    val hcheck: ImageVector by lazy { icon("hcheck", false, "M4,10.5a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" to false, "M15.5 15.5 21 21" to false, "m7.8 10.6 2 2 3.4-3.8" to false) }
     val check: ImageVector by lazy { icon("check", false, "M5 12.5l4.5 4.5L19 7.5" to false) }
     val warn: ImageVector by lazy { icon("warn", false, "M12 3l9.5 17h-19z" to false, "M12 10v4.5M12 17.5v.3" to false) }
     val sound: ImageVector by lazy { icon("sound", false, "M4 9h4l5-4v14l-5-4H4z" to false, "M16.5 8.5a5 5 0 0 1 0 7" to false) }

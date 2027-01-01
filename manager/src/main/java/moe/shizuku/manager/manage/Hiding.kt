@@ -291,6 +291,10 @@ object Hiding {
     private fun isRedacted(key: SettingKey): Boolean =
         key.namespace == "global" && EnvironmentUtils.isDebugSwitchReadRedacted(key.name)
 
+    /** Whether Android already answers "off" for [signal] to every app that asks. */
+    internal fun isRedactedForApps(signal: Signal): Boolean =
+        signal.keys.isNotEmpty() && signal.keys.all(::isRedacted)
+
     private fun hiddenKeys(): Set<String> =
         ShizukuSettings.getPreferences()
             .getStringSet(PREF_HIDDEN_KEYS, emptySet()).orEmpty().toSet()
@@ -310,7 +314,7 @@ object Hiding {
     private fun hiddenSince(): Long =
         ShizukuSettings.getPreferences().getLong(PREF_HIDDEN_SINCE, 0L)
 
-    private fun forgetHiddenSince() {
+    internal fun forgetHiddenSince() {
         ShizukuSettings.getPreferences().edit().remove(PREF_HIDDEN_SINCE).apply()
     }
 
@@ -1690,7 +1694,7 @@ object Hiding {
     private fun trustworthy(key: SettingKey, value: String?): Boolean = value != key.hidden
 
     /** Whether this app holds a record (saved originals, VPN client, or redacted marker) for [signal]. */
-    private fun hasRecord(signal: Signal): Boolean = when (signal) {
+    internal fun hasRecord(signal: Signal): Boolean = when (signal) {
         Signal.VPN -> rememberedVpnClient() != null
         Signal.CUSTOM_KEYBOARD -> keyboardRecorded()
         else -> originals(signal).isNotEmpty() || run {
@@ -1845,6 +1849,16 @@ object Hiding {
         val info = ShizukuApplication.application.packageManager.getApplicationInfo(id.substringBefore('/'), 0)
         info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
     }.getOrDefault(false)
+
+    /**
+     * The keyboard an app would call custom, or null when there is none: the one in use unless the
+     * phone ships it or it is the safe one, and in the stronger mode also any other left turned on.
+     */
+    internal fun customKeyboard(): String? {
+        val safe = chosenSafeKeyboard()
+        val on = if (keyboardMode() == KeyboardMode.SWITCH_AND_DISABLE) KeyboardIds.ids(enabledList()) else emptyList()
+        return (listOfNotNull(currentKeyboard()) + on).firstOrNull { !KeyboardIds.same(it, safe) && !systemKeyboard(it) }
+    }
 
     /** In the stronger mode: every keyboard but the safe one that is the custom one or not the phone's own. */
     private fun mustTurnOff(id: String, safe: String, custom: String?): Boolean =

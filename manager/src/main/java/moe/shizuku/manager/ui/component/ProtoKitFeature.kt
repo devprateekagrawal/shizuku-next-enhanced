@@ -278,18 +278,20 @@ fun BoxScope.ProtoFloatActions(actions: List<ProtoAction>, bottomPadding: Dp) {
                         else -> cs.secondaryContainer to cs.onSecondaryContainer
                     }
                     val shape = RoundedCornerShape(if (first) 22.dp else 18.dp)
-                    val alpha = if (a.enabled) 1f else .38f
+                    // A greyed button fades onto the page, not onto the list scrolling under it.
+                    val fill = if (a.enabled) bg else bg.copy(alpha = .38f).compositeOver(cs.background)
+                    val ink = if (a.enabled) fg else fg.copy(alpha = .38f).compositeOver(cs.background)
                     Row(
                         Modifier.heightIn(min = if (first) 64.dp else 56.dp)
                             .then(if (a.enabled) Modifier.shadow(4.dp, shape) else Modifier)
-                            .clip(shape).background(bg.copy(alpha = bg.alpha * alpha))
+                            .clip(shape).background(fill)
                             .clickable(enabled = a.enabled, onClick = a.onClick)
                             .padding(horizontal = if (first) 26.dp else 22.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (a.icon != null) Icon(a.icon, null, Modifier.size(20.dp), tint = fg.copy(alpha = alpha))
-                        Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = fg.copy(alpha = alpha), maxLines = 1)
+                        if (a.icon != null) Icon(a.icon, null, Modifier.size(20.dp), tint = ink)
+                        Text(a.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
                     }
                 }
             }

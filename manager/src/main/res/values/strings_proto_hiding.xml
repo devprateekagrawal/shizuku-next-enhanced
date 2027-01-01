@@ -8,7 +8,17 @@
     <string name="proto_hiding_on">Hiding is on</string>
     <string name="proto_hiding_off">Hiding is off</string>
     <string name="proto_hiding_paused">Hiding is paused</string>
-    <string name="proto_hiding_on_plain">Watching your listed apps. %1$d settings hidden across %2$d apps.</string>
+    <!-- %1$s is proto_hiding_count_settings, %2$s is proto_hiding_count_apps. -->
+    <string name="proto_hiding_count">%1$s %2$s</string>
+    <plurals name="proto_hiding_count_settings">
+        <item quantity="one">%d setting hidden</item>
+        <item quantity="other">%d settings hidden</item>
+    </plurals>
+    <plurals name="proto_hiding_count_apps">
+        <item quantity="one">across %d app</item>
+        <item quantity="other">across %d apps</item>
+    </plurals>
+    <string name="proto_hiding_on_plain">Watching your listed apps. %1$s.</string>
     <string name="proto_hiding_off_plain">Listed apps see your real settings.</string>
     <string name="proto_hiding_paused_plain">Your settings are restored. Resume to hide them again for your listed apps.</string>
     <string name="proto_hiding_restore_now">Restore now</string>

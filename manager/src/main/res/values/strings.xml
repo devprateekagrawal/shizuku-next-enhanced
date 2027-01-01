@@ -1833,7 +1833,6 @@
     <string name="home_bento_sheet_pair_body">Pair this phone with the code from Wireless debugging.</string>
     <string name="home_bento_allowed_apps">Allowed apps</string>
     <string name="home_bento_allowed_unknown">Start Shizuku to see which apps can use it.</string>
-    <string name="home_bento_hidden_count">%1$d settings hidden across %2$d apps</string>
     <string name="home_bento_selinux_note">Security rules are applied — normal.</string>
     <string name="home_bento_seccomp_on">Enabled</string>
     <string name="home_bento_footer">Shizuku-Next-Enhanced is free and has no ads. Built on rushiranpise/Shizuku-Next and RikkaApps/Shizuku. Apache-2.0.</string>

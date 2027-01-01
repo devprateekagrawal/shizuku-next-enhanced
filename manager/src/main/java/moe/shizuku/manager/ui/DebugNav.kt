@@ -35,6 +35,9 @@ object DebugNav {
     /** `--es installer STATE`: App installer / uninstaller seeded with a fake state (feature #7). */
     var installer by mutableStateOf<String?>(null)
 
+    /** `--es hc STATE`: the Hiding check pages with the prototype's sample data (HidingCheckSeeds). */
+    var hc by mutableStateOf<String?>(null)
+
     /** `--ez alerts true`: show every Home alert (row 44 captures). */
     var alerts by mutableStateOf(false)
 
@@ -55,6 +58,7 @@ object DebugNav {
         }
         sub = intent.getStringExtra("sub")
         installer = intent.getStringExtra("installer")
+        hc = intent.getStringExtra("hc")
         alerts = intent.getBooleanExtra("alerts", false)
         // `--es hold PKG`: hold PKG as if it just left the screen, 6:41 of its grace left (row 6).
         moe.shizuku.manager.manage.Hiding.debugHold(intent.getStringExtra("hold"), 401_000L)

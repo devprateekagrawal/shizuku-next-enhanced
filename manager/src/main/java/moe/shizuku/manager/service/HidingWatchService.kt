@@ -32,6 +32,7 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.Hiding
+import moe.shizuku.manager.manage.HidingCheck
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.manage.Signal
@@ -154,7 +155,7 @@ class HidingWatchService : Service() {
          * not merely fail - it writes the toggle back on, undoing the hide it could not use.
          */
         @JvmStatic
-        fun holdingFor(): String? = holding.get() ?: Hiding.pendingOpening()
+        fun holdingFor(): String? = holding.get() ?: HidingCheck.holdingFor() ?: Hiding.pendingOpening()
 
         /**
          * Whether hiding is holding a toggle off, and a restart attempt would therefore fight it.
@@ -204,6 +205,9 @@ class HidingWatchService : Service() {
      * See [Hiding.restartMarkerAfter].
      */
     private var restartedFor: String? = null
+
+    /** Whether the last pass found hiding paused, so it is put back once and not every pass. */
+    private var paused = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -258,120 +262,132 @@ class HidingWatchService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * A pass every [POLL_MS], except while a hiding check runs: it hides and puts back by itself,
+     * and a pass in the middle of it would undo what it is measuring.
+     */
     private suspend fun watch() {
-        var paused = false
-
         while (scope.isActive) {
-            if (!isArmed()) {
+            val wait = if (HidingCheck.passLock.tryLock()) {
+                try {
+                    pass()
+                } finally {
+                    HidingCheck.passLock.unlock()
+                }
+            } else POLL_MS
+            delay(wait ?: return)
+        }
+    }
+
+    /** One look at the phone. Returns how long to wait for the next, or null when the watch is over. */
+    private fun pass(): Long? {
+        if (!isArmed()) {
+            holding.set(null)
+            Hiding.restoreAll()
+            ForceDark.restore()
+            RotationOverride.restore()
+            notify(notification(hidingFor = null, paused = false))
+            stopSelf()
+            return null
+        }
+
+        // Nothing can see the foreground, so nothing can know the app that made this
+        // necessary is still open - and a device left hidden by a watch that stopped
+        // watching is worse than not hiding at all. Everything goes back and it stands down.
+        //
+        // Only reached without usage access: with it, the platform answers this question
+        // whether or not Shizuku is running, which is what lets a list hide the very
+        // transport Shizuku is using.
+        if (!Hiding.canWatch()) {
+            Hiding.restoreAll()
+            RotationOverride.restore()
+            notify(notification(hidingFor = null, paused = false, unavailable = true))
+            stopSelf()
+            return null
+        }
+
+        // Rotation and force dark are rules of their own, and keep to them whether or not
+        // hiding is paused. Both need the same answer about the app in front, so it is asked
+        // once here rather than twice.
+        val foreground = runCatching { Hiding.foregroundPackage() }
+            .onFailure { Diag.warn(TAG, "the foreground read failed", it) }
+            .getOrNull()
+
+        runCatching {
+            if (RotationOverride.hasForceWork()) RotationOverride.applyFor(foreground)
+            else RotationOverride.restore()
+        }.onFailure { Diag.warn(TAG, "the rotation pass failed", it) }
+
+        runCatching {
+            if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground)
+            else ForceDark.restore()
+        }.onFailure { Diag.warn(TAG, "the force dark pass failed", it) }
+
+        if (Hiding.isPaused()) {
+            // Restored once on the way in, not once a second: hiding is suspended, so there
+            // is nothing to look at until somebody resumes it.
+            if (!paused) {
                 holding.set(null)
                 Hiding.restoreAll()
-                ForceDark.restore()
-                RotationOverride.restore()
-                notify(notification(hidingFor = null, paused = false))
-                stopSelf()
-                return
+                notify(notification(hidingFor = null, paused = true))
+                paused = true
             }
-
-            // Nothing can see the foreground, so nothing can know the app that made this
-            // necessary is still open - and a device left hidden by a watch that stopped
-            // watching is worse than not hiding at all. Everything goes back and it stands down.
-            //
-            // Only reached without usage access: with it, the platform answers this question
-            // whether or not Shizuku is running, which is what lets a list hide the very
-            // transport Shizuku is using.
-            if (!Hiding.canWatch()) {
-                Hiding.restoreAll()
-                RotationOverride.restore()
-                notify(notification(hidingFor = null, paused = false, unavailable = true))
-                stopSelf()
-                return
-            }
-
-            // Rotation and force dark are rules of their own, and keep to them whether or not
-            // hiding is paused. Both need the same answer about the app in front, so it is asked
-            // once here rather than twice.
-            val foreground = runCatching { Hiding.foregroundPackage() }
-                .onFailure { Diag.warn(TAG, "the foreground read failed", it) }
-                .getOrNull()
-
-            runCatching {
-                if (RotationOverride.hasForceWork()) RotationOverride.applyFor(foreground)
-                else RotationOverride.restore()
-            }.onFailure { Diag.warn(TAG, "the rotation pass failed", it) }
-
-            runCatching {
-                if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground)
-                else ForceDark.restore()
-            }.onFailure { Diag.warn(TAG, "the force dark pass failed", it) }
-
-            if (Hiding.isPaused()) {
-                // Restored once on the way in, not once a second: hiding is suspended, so there
-                // is nothing to look at until somebody resumes it.
-                if (!paused) {
-                    holding.set(null)
-                    Hiding.restoreAll()
-                    notify(notification(hidingFor = null, paused = true))
-                    paused = true
-                }
-                delay(IDLE_MS)
-                continue
-            }
-
-            paused = false
-
-            // A listed app that has just come to the front started before any of this, so it
-            // has read the settings it objects to. Only a new process can read the hidden ones,
-            // which is what the restart is for.
-            //
-            // Asked before this pass hides anything, not after: hiding the transport Shizuku runs
-            // on kills the shell, and a restart asked for after that found no shell and never
-            // happened. The restart hides and reopens on its own (see [Hiding.restartForLaunch]),
-            // so this pass stops there and the next one finds the app held.
-            //
-            // Once per app session: the relaunch is the same app in front again, and restarting
-            // that too would end where it started. Not for an app already held - it was opened
-            // with the settings hidden, or is being restarted now.
-            val restartTarget = foreground?.takeIf {
-                it != restartedFor &&
-                    it != holding.get() &&
-                    Hiding.isRestartOnOpenEnabled() &&
-                    !Hiding.isOpening(it) &&
-                    Hiding.isListed(it) &&
-                    // Not the app the user just closed, while the platform still names it.
-                    Hiding.mayActFor(it) &&
-                    Hiding.shellAvailable()
-            }
-            if (restartTarget != null) {
-                // Taken before the attempt, not only on success: a force-stop that failed would
-                // otherwise be asked for again on the next pass, once a second, over an app the
-                // user is looking at. One attempt per launch, and the way to try again is to
-                // leave the app and come back.
-                restartedFor = restartTarget
-                if (runCatching { Hiding.restartForLaunch(restartTarget) }.getOrDefault(false)) {
-                    Diag.info(TAG, "restarted $restartTarget so it reads the hidden settings")
-                }
-                delay(POLL_MS)
-                continue
-            }
-
-            val hidingFor = runCatching { Hiding.reconcile() }
-                .onFailure { Diag.warn(TAG, "the hiding pass failed", it) }
-                .getOrNull()
-            holding.set(hidingFor)
-
-            restartedFor = Hiding.restartMarkerAfter(restartedFor, foreground, packageName)
-            // A close ends the app's session even while it is still named in front, so the
-            // marker goes; the close itself, kept by [Hiding.mayActFor], keeps the app from
-            // being restarted until it is opened again.
-            Hiding.takeUserClose()?.let { closed ->
-                if (restartedFor == closed.first) restartedFor = null
-            }
-
-            notify(notification(hidingFor, paused = false, forcingDark = ForceDark.isApplied()))
-            logState(hidingFor)
-            askForTheServerBack(hidingFor)
-            delay(POLL_MS)
+            return IDLE_MS
         }
+
+        paused = false
+
+        // A listed app that has just come to the front started before any of this, so it
+        // has read the settings it objects to. Only a new process can read the hidden ones,
+        // which is what the restart is for.
+        //
+        // Asked before this pass hides anything, not after: hiding the transport Shizuku runs
+        // on kills the shell, and a restart asked for after that found no shell and never
+        // happened. The restart hides and reopens on its own (see [Hiding.restartForLaunch]),
+        // so this pass stops there and the next one finds the app held.
+        //
+        // Once per app session: the relaunch is the same app in front again, and restarting
+        // that too would end where it started. Not for an app already held - it was opened
+        // with the settings hidden, or is being restarted now.
+        val restartTarget = foreground?.takeIf {
+            it != restartedFor &&
+                it != holding.get() &&
+                Hiding.isRestartOnOpenEnabled() &&
+                !Hiding.isOpening(it) &&
+                Hiding.isListed(it) &&
+                // Not the app the user just closed, while the platform still names it.
+                Hiding.mayActFor(it) &&
+                Hiding.shellAvailable()
+        }
+        if (restartTarget != null) {
+            // Taken before the attempt, not only on success: a force-stop that failed would
+            // otherwise be asked for again on the next pass, once a second, over an app the
+            // user is looking at. One attempt per launch, and the way to try again is to
+            // leave the app and come back.
+            restartedFor = restartTarget
+            if (runCatching { Hiding.restartForLaunch(restartTarget) }.getOrDefault(false)) {
+                Diag.info(TAG, "restarted $restartTarget so it reads the hidden settings")
+            }
+            return POLL_MS
+        }
+
+        val hidingFor = runCatching { Hiding.reconcile() }
+            .onFailure { Diag.warn(TAG, "the hiding pass failed", it) }
+            .getOrNull()
+        holding.set(hidingFor)
+
+        restartedFor = Hiding.restartMarkerAfter(restartedFor, foreground, packageName)
+        // A close ends the app's session even while it is still named in front, so the
+        // marker goes; the close itself, kept by [Hiding.mayActFor], keeps the app from
+        // being restarted until it is opened again.
+        Hiding.takeUserClose()?.let { closed ->
+            if (restartedFor == closed.first) restartedFor = null
+        }
+
+        notify(notification(hidingFor, paused = false, forcingDark = ForceDark.isApplied()))
+        logState(hidingFor)
+        askForTheServerBack(hidingFor)
+        return POLL_MS
     }
 
     /**

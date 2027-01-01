@@ -603,7 +603,7 @@ internal fun BentoHidingTile(
             }
         }
         Text(
-            stringResource(R.string.home_bento_hidden_count, hiddenSettings, listedApps),
+            hiddenCountText(hiddenSettings, listedApps),
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 12.sp,
             color = soft

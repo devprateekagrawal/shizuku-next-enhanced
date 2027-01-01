@@ -13,7 +13,6 @@
     <string name="proto_home_pair">Pair &amp; other methods</string>
     <string name="proto_home_pair_plain">Pair with a code, start via System UID, or copy the ADB command for a computer.</string>
     <string name="proto_home_shortcuts">Shortcuts</string>
-    <string name="proto_home_hiding_plain">%1$d settings hidden across %2$d apps</string>
     <string name="proto_home_allowed">Allowed apps</string>
     <plurals name="proto_home_allowed_plain">
         <item quantity="one">%d app can use Shizuku</item>

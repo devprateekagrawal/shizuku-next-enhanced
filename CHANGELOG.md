@@ -2,6 +2,25 @@
 
 Older versions are described on the [Releases](https://github.com/devprateekagrawal/shizuku-next-enhanced/releases) page.
 
+## 14.1.25
+
+### New: Hiding check
+
+- **Test what an app can read before you open it.** Open Hiding > Hiding check, choose an app and press Test. The
+  settings are hidden as they would be when that app opens, each one is read the way any normal app reads it, and
+  everything is put back. The app itself is never opened.
+- Each of the 7 settings is shown as hidden or visible. For a visible one the page says why and has the button that
+  fixes it.
+- Results are kept for each app, and marked when you changed something after the test.
+- If a test is interrupted, your settings are put back the next time the app starts.
+
+### Small fixes
+
+- The Start icon in the "Shizuku is stopped" banner is easy to see on its button, on every screen.
+- The Hiding page and Home say "1 app" and "1 setting" instead of "1 apps" and "1 settings".
+- Home in the Apple and Material Expressive designs shows the real number of hidden settings and allowed apps. It always
+  said 0.
+
 ## 14.1.24
 
 The app's own native code is now written in Rust instead of C++. Nothing is meant to look or work differently: 14.1.21

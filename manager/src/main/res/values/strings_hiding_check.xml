@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hiding check: test what one app can read before it is opened. -->
+<resources>
+    <string name="hc_title">Hiding check</string>
+    <string name="hc_entry_plain">Test what an app can read before you open it.</string>
+    <string name="hc_entry_clean">Every tested app saw nothing.</string>
+    <plurals name="hc_entry_seen">
+        <item quantity="one">%d app could see a setting in the last test.</item>
+        <item quantity="other">%d apps could see a setting in the last test.</item>
+    </plurals>
+
+    <!-- The list -->
+    <string name="hc_intro">See what an app can read about this phone before you open it. Choose an app, then press Test.</string>
+    <string name="hc_loading">Reading your hiding lists…</string>
+    <string name="hc_empty_title">No app is on a hiding list</string>
+    <string name="hc_empty_plain">Open Hiding, tap a setting and choose the apps to hide it from. You can still test any app to see what it reads today.</string>
+    <string name="hc_not_tested_yet">Not tested yet</string>
+    <string name="hc_changed_since">%s · changed since then</string>
+    <string name="hc_n_visible">%d visible</string>
+    <string name="hc_all_hidden">All hidden</string>
+    <string name="hc_other">Test another app</string>
+    <string name="hc_other_plain">Any installed app, also one that is not on a hiding list.</string>
+    <string name="hc_search">Search apps</string>
+    <string name="hc_on_list">On a hiding list</string>
+    <string name="hc_not_on_list">Not on a hiding list</string>
+    <string name="hc_no_match">No app matches “%s”.</string>
+
+    <!-- When a test was made -->
+    <string name="hc_when_now">Just now</string>
+    <string name="hc_when_today">Today, %s</string>
+    <string name="hc_when_yesterday">Yesterday, %s</string>
+    <string name="hc_when_date">%1$s, %2$s</string>
+
+    <!-- What one setting reads as -->
+    <string name="hc_hidden">Hidden</string>
+    <string name="hc_visible">Visible</string>
+    <string name="hc_waiting">Waiting</string>
+    <string name="hc_not_tested">Not tested</string>
+    <string name="hc_ok_off">The app reads it as off.</string>
+    <string name="hc_ok_services">The app sees no services.</string>
+    <string name="hc_ok_vpn">The app sees no VPN.</string>
+    <string name="hc_ok_keyboard">The app sees %s.</string>
+    <string name="hc_sys">Android 17 never shows this to apps.</string>
+    <string name="hc_none_vpn">No VPN is running.</string>
+    <string name="hc_none_keyboard">No custom keyboard is in use.</string>
+    <string name="hc_none">Already off on this phone.</string>
+
+    <!-- Why a setting is visible, and what to do about it -->
+    <string name="hc_why_list">Not hidden for %s.</string>
+    <string name="hc_why_signal_off">This switch is off on the Hiding page, so it is hidden for no app.</string>
+    <string name="hc_why_session">Shizuku runs on %s, so it was left on. With Usage access, Hiding can hide it and start Shizuku again after.</string>
+    <string name="hc_why_vpn">Two VPN apps are installed. Choose the one Hiding should pause.</string>
+    <string name="hc_why_keyboard">No safe keyboard is chosen, so your own keyboard stays in use.</string>
+    <string name="hc_why_back">It was switched off, but another app or the phone turned it back on during the test. Test again. If it keeps coming back, it can\'t be hidden.</string>
+    <string name="hc_fix_list">Hide it</string>
+    <string name="hc_fix_signal_off">Turn on</string>
+    <string name="hc_fix_session">Allow Usage access</string>
+    <string name="hc_fix_vpn">Choose VPN app</string>
+    <string name="hc_fix_keyboard">Choose keyboard</string>
+    <string name="hc_toast_usage">Opens Usage access in Android settings</string>
+    <string name="hc_toast_hidden">Now hidden for %s. Test again to check.</string>
+
+    <!-- One app: not tested -->
+    <string name="hc_ready_title">%s is not tested yet</string>
+    <string name="hc_ready_plain">The test takes about 10 seconds. The app is not opened.</string>
+    <string name="hc_test">Test</string>
+    <string name="hc_steps">What happens</string>
+    <string name="hc_step_hide">Settings are hidden</string>
+    <string name="hc_step_hide_plain">Exactly as when %s opens.</string>
+    <string name="hc_step_read">Each one is read</string>
+    <string name="hc_step_read_plain">The same way any normal app reads it.</string>
+    <string name="hc_step_back">Everything is put back</string>
+    <string name="hc_step_back_plain">Your VPN and wireless debugging drop for a moment. Shizuku may restart.</string>
+
+    <!-- One app: testing -->
+    <string name="hc_run_title">Testing %s</string>
+    <string name="hc_run_plain">Keep this screen open. Your settings come back by themselves when the test ends.</string>
+    <string name="hc_stop">Stop</string>
+    <string name="hc_run_hiding">Hiding your settings…</string>
+    <string name="hc_run_reading">Reading %s…</string>
+    <string name="hc_run_back">Putting your settings back…</string>
+    <string name="hc_results">Results</string>
+    <string name="hc_toast_stopped">Test stopped · your settings are back</string>
+
+    <!-- One app: tested -->
+    <plurals name="hc_seen_title">
+        <item quantity="one">%1$s can see %2$d setting</item>
+        <item quantity="other">%1$s can see %2$d settings</item>
+    </plurals>
+    <plurals name="hc_seen_plain_easy">
+        <item quantity="one">Tested %s. Hide it, then test again.</item>
+        <item quantity="other">Tested %s. Hide them, then test again.</item>
+    </plurals>
+    <string name="hc_seen_plain">Tested %s. Each one below says what to do.</string>
+    <string name="hc_seen_plain_old">Something changed since this test. Test again to check.</string>
+    <string name="hc_stale_title">Test again to check</string>
+    <string name="hc_stale_plain">You changed what is hidden for %s since the last test.</string>
+    <string name="hc_clean_title">Everything is hidden from %s</string>
+    <string name="hc_clean_plain">Tested %s. None of these settings gives your phone away.</string>
+    <string name="hc_test_again">Test again</string>
+    <string name="hc_hide_all">Hide all %d</string>
+    <string name="hc_group_seen">Visible to %s</string>
+    <string name="hc_group_changed">Changed, not tested</string>
+    <string name="hc_changed_plain">Test again to see if it works.</string>
+    <string name="hc_group_hidden">Hidden from %s</string>
+    <string name="hc_group_none">Nothing to hide</string>
+    <string name="hc_group_opens">When %s opens</string>
+    <string name="hc_restart_on">It starts again, so it reads only hidden values.</string>
+    <string name="hc_restart_off">It can read your real settings in the first second.</string>
+    <string name="hc_drop_on">A connected computer is dropped first.</string>
+    <string name="hc_drop_off">Some bank apps refuse to open while a computer is connected.</string>
+    <string name="hc_foot">%s may also check for root, a work profile or its own server rules. This test can\'t see those, so a clean result does not promise that it opens.</string>
+
+    <!-- What stands in the way, or went wrong -->
+    <string name="hc_off_title">Hiding is off</string>
+    <string name="hc_off_plain">%s sees your real settings. Turn Hiding on to test it.</string>
+    <string name="hc_paused_title">Hiding is paused</string>
+    <string name="hc_paused_plain">%s sees your real settings. Resume Hiding to test it.</string>
+    <string name="hc_held_title">Settings are hidden for %s</string>
+    <string name="hc_held_plain">%1$s is still holding them. A test now would put them back too early. Wait for it to finish, or close %1$s.</string>
+    <string name="hc_held_again">Check again</string>
+    <string name="hc_failed_title">The test did not finish</string>
+    <string name="hc_failed_plain">Shizuku stopped halfway. Your settings are back as they were, and no result was saved.</string>
+    <string name="hc_notback_title">%s is still off</string>
+    <string name="hc_notback_plain">The test could not switch it back on. Your own setting is saved, so you can try again.</string>
+    <string name="hc_notback_act">Put it back</string>
+    <string name="hc_toast_back">%s is back</string>
+
+    <!-- Sheets -->
+    <string name="hc_row_none">There was nothing to hide.</string>
+    <string name="hc_row_hidden">Hidden from %s.</string>
+    <string name="hc_row_phone">On your phone</string>
+    <string name="hc_row_app">What %s reads</string>
+    <string name="hc_row_open">Open %s</string>
+    <string name="hc_value_automatic">Automatic</string>
+    <string name="hc_value_no_services">No services</string>
+    <string name="hc_value_no_vpn">No VPN</string>
+    <plurals name="hc_value_services">
+        <item quantity="one">%d service on</item>
+        <item quantity="other">%d services on</item>
+    </plurals>
+    <string name="hc_vpn_title">Which VPN app should Hiding pause?</string>
+    <string name="hc_vpn_plain">It is paused while a listed app is open, then started again.</string>
+</resources>

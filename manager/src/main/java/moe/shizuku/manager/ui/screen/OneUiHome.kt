@@ -135,7 +135,7 @@ internal fun OneUiShortcuts(
             {
                 ProtoRow(
                     stringResource(R.string.tab_hiding),
-                    plain = stringResource(R.string.proto_home_hiding_plain, hiddenSettings, listedApps),
+                    plain = hiddenCountText(hiddenSettings, listedApps),
                     lead = { ProtoRowIcon(ProtoIcons.hiding) },
                     onClick = onHiding,
                 ) {

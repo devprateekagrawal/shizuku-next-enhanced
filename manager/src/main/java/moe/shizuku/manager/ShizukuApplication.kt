@@ -104,6 +104,7 @@ class ShizukuApplication : Application() {
         // started from the background - which is what the start it does is for. A process woken
         // before the first unlock cannot start it yet; UserUnlockedStarter does it at the unlock.
         HidingWatchService.startIfArmed(context, "process start")
+        if (context.isUserUnlockedCompat()) moe.shizuku.manager.manage.HidingCheck.recover()
         // The sound lock has no keyguard change to listen to either, so the same process start,
         // unlock and boot paths that bring the hiding watch back bring it back too.
         RingerLockService.startIfEnabled(context, "process start")

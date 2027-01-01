@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Hiding
+import moe.shizuku.manager.manage.HidingCheck
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.receiver.HidingRestoreReceiver
@@ -98,7 +100,7 @@ internal fun Signal.protoIcon() = when (this) {
     Signal.CUSTOM_KEYBOARD -> ProtoIcons.kbd to "kbd"
 }
 
-private fun sendHidingAction(context: Context, action: String) {
+internal fun sendHidingAction(context: Context, action: String) {
     context.sendBroadcast(Intent(context, HidingRestoreReceiver::class.java).setAction(action))
 }
 
@@ -125,6 +127,8 @@ fun HidingScreen(
     var paused by remember { mutableStateOf(Hiding.isPaused()) }
     var listedApps by remember { mutableIntStateOf(0) }
     var maxGrace by remember { mutableIntStateOf(0) }
+    /** How many apps the Hiding check tested, and how many of them could see a setting. */
+    var checked by remember { mutableStateOf(0 to 0) }
     var refresh by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
 
@@ -150,7 +154,9 @@ fun HidingScreen(
             }
             val apps = Hiding.appsOnAnyList()
             val g = apps.maxOfOrNull { Hiding.graceMinutesFor(it) } ?: 0
-            withContext(Dispatchers.Main) { rows = r; listedApps = apps.size; maxGrace = g }
+            val tests = HidingCheck.results().values
+            val c = tests.size to tests.count { it.seen.isNotEmpty() }
+            withContext(Dispatchers.Main) { rows = r; listedApps = apps.size; maxGrace = g; checked = c }
         }
     }
 
@@ -193,7 +199,7 @@ fun HidingScreen(
     val heroTitle = stringResource(if (!hidingOn) R.string.proto_hiding_off else if (paused) R.string.proto_hiding_paused else R.string.proto_hiding_on)
     val heroPlain = if (!hidingOn) stringResource(R.string.proto_hiding_off_plain)
     else if (paused) stringResource(R.string.proto_hiding_paused_plain)
-    else stringResource(R.string.proto_hiding_on_plain, hiddenCount, listedApps)
+    else stringResource(R.string.proto_hiding_on_plain, hiddenCountText(hiddenCount, listedApps))
 
     val restoreLabel = stringResource(R.string.proto_hiding_restore_now)
     val resumeLabel = stringResource(R.string.hiding_resume)
@@ -304,6 +310,21 @@ fun HidingScreen(
                         plain = stringResource(R.string.proto_hiding_what_plain),
                         rows = modeRows
                     )
+                }
+                item("check") {
+                    val (tested, seeing) = checked
+                    ProtoGroup(rows = listOf<@Composable () -> Unit>({
+                        ProtoRow(
+                            label = stringResource(R.string.hc_title),
+                            plain = when {
+                                tested == 0 -> stringResource(R.string.hc_entry_plain)
+                                seeing == 0 -> stringResource(R.string.hc_entry_clean)
+                                else -> pluralStringResource(R.plurals.hc_entry_seen, seeing, seeing)
+                            },
+                            lead = { ProtoRowIcon(ProtoIcons.hcheck, "hcheck") },
+                            onClick = { onOpenDetail(Detail.HIDING_CHECK) },
+                        ) { ProtoChevron() }
+                    }))
                 }
                 item("when") {
                     ProtoGroup(
@@ -421,3 +442,11 @@ internal fun HidingNotifBlock(running: Boolean, idle: Boolean, inBlock: Boolean 
         )
     }
 }
+
+/** "3 settings hidden across 1 app", on the Hiding page and on Home. */
+@Composable
+internal fun hiddenCountText(settings: Int, apps: Int): String = stringResource(
+    R.string.proto_hiding_count,
+    pluralStringResource(R.plurals.proto_hiding_count_settings, settings, settings),
+    pluralStringResource(R.plurals.proto_hiding_count_apps, apps, apps)
+)

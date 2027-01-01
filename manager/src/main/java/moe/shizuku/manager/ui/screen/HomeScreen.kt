@@ -257,8 +257,6 @@ fun HomeScreen(
     var listedApps by remember { mutableStateOf(0) }
     var otherMethodsSheet by remember { mutableStateOf(false) }
     val bentoBoard = LocalDesign.current == Design.BENTO
-    // One UI's Shortcuts group counts the same lists Bento's tiles do.
-    val countLists = bentoBoard || LocalDesign.current == Design.ONEUI
     // Saved, so the section somebody opened is still open after a rotation.
     var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
@@ -416,26 +414,28 @@ fun HomeScreen(
             val (selinux, seccomp) = readDeviceStatus()
             selinuxRes = selinux
             seccompRes = seccomp
-            if (countLists) {
-                runCatching {
-                    hiddenSettings = Signal.entries.sumOf { Hiding.appsFor(it).size }
-                    listedApps = Hiding.appsOnAnyList().size
-                }
-                if (running) {
+            // The hidden and allowed counts are on Home in every design; the other two only on
+            // the Bento board.
+            runCatching {
+                hiddenSettings = Signal.entries.sumOf { Hiding.appsFor(it).size }
+                listedApps = Hiding.appsOnAnyList().size
+            }
+            if (running) {
+                if (bentoBoard) {
                     runCatching { firewallCount = PackageTools.readFirewallBlockedInstalled(context).size }
                     runCatching { autostartCount = PackageTools.readOpDeniedInstalled(AutoStartGate.OP).size }
-                    runCatching {
-                        val pm = context.packageManager
-                        val allowed = AuthorizationManager.getPackages(exclude = listOf(context.packageName))
-                            .filter { p ->
-                                val appUid = p.applicationInfo?.uid ?: return@filter false
-                                AuthorizationManager.granted(p.packageName, appUid)
-                            }
-                        allowedCount = allowed.size
-                        allowedAvatars = allowed.mapIndexed { i, p ->
-                            val label = p.applicationInfo?.let { pm.getApplicationLabel(it).toString() } ?: p.packageName
-                            BentoAvatar(label.trim().take(1).uppercase().ifEmpty { "?" }, bentoAvatarColor(i))
+                }
+                runCatching {
+                    val pm = context.packageManager
+                    val allowed = AuthorizationManager.getPackages(exclude = listOf(context.packageName))
+                        .filter { p ->
+                            val appUid = p.applicationInfo?.uid ?: return@filter false
+                            AuthorizationManager.granted(p.packageName, appUid)
                         }
+                    allowedCount = allowed.size
+                    allowedAvatars = allowed.mapIndexed { i, p ->
+                        val label = p.applicationInfo?.let { pm.getApplicationLabel(it).toString() } ?: p.packageName
+                        BentoAvatar(label.trim().take(1).uppercase().ifEmpty { "?" }, bentoAvatarColor(i))
                     }
                 }
             }
